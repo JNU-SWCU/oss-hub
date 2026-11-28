@@ -3,7 +3,6 @@ import { ApiError, apiPath } from '@/lib/api-client';
 import {
   ProfileResponseError,
   classifyProfileApiError,
-  completeMyProfile,
   getMyProfile,
   updateMyProfile,
 } from './api';
@@ -62,24 +61,6 @@ test('본인 프로필을 단일 API 클라이언트 경로로 조회한다', as
     apiPath('users/me/profile'),
     undefined,
   );
-});
-
-test('완료 프로필을 POST JSON 본문으로 저장한다', async () => {
-  const response = { ...completeProfile, isComplete: true };
-  const fetchMock = vi.fn().mockResolvedValue(
-    new Response(JSON.stringify(response), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' },
-    }),
-  );
-  vi.stubGlobal('fetch', fetchMock);
-
-  await expect(completeMyProfile(completeRequest)).resolves.toEqual(response);
-  expect(fetchMock).toHaveBeenCalledWith(apiPath('users/me/profile'), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(completeRequest),
-  });
 });
 
 test('완료 사용자는 이름·학과·전화번호만 PATCH하고 학번은 보내지 않는다', async () => {
@@ -355,7 +336,6 @@ test.each([null, 'STAFF-42'] as const)(
 test.each([
   [401, 'AUT_003', 'unauthorized'],
   [422, 'CON_003', 'consent-required'],
-  [409, 'USR_001', 'already-complete'],
 
   [409, 'USR_004', 'student-id-taken'],
   [500, 'SYS_001', 'generic'],

@@ -112,7 +112,6 @@ async function mockRanking(
         ],
         acceptedPolicyVersion: '2026-11-01',
         consented: true,
-        nextUrl: '/ranking',
       }),
     }),
   );

@@ -37,9 +37,7 @@ export function LandingEntryActionView({
     <Button asChild className={className} size="lg">
       <GitHubSignInLink
         returnTo={returnTo}
-        aria-label={
-          hasAuthError ? 'GitHub으로 다시 시도' : 'GitHub으로 시작하기'
-        }
+        aria-label={hasAuthError ? 'GitHub로 다시 시도' : 'GitHub로 시작하기'}
       >
         <GitHubMark className="size-4" />
         {hasAuthError ? '다시 시도' : '시작하기'}

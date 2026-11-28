@@ -32,14 +32,23 @@ export const CONSENTED_RESPONSE = {
   policyVersion: '2026-11-01',
   requiredItems: [
     {
-      key: 'privacy',
+      key: 'PRIVACY',
       label: '개인정보 수집·이용',
       documentUrl: '/policies/privacy',
+    },
+    {
+      key: 'GITHUB_ACTIVITY',
+      label: 'GitHub 활동 수집·공개 범위',
+      documentUrl: '/policies/github-activity',
+    },
+    {
+      key: 'ORG_REPOSITORY_TERMS',
+      label: 'Org 저장소 운영 약관',
+      documentUrl: '/policies/org-repository-terms',
     },
   ],
   acceptedPolicyVersion: '2026-11-01',
   consented: true,
-  nextUrl: '/dashboard',
 } as const;
 
 export async function fulfillJson(

@@ -97,7 +97,7 @@ function AdminAccessDetailContent({
           프로필 미완성 — 교직원 승인·부여 불가
         </p>
       )}
-      {isEditingProfile ? (
+      {isEditingProfile && detail.memberKind !== null ? (
         <AdminAccessProfileSection
           userId={detail.id}
           profile={detail.profile}
@@ -201,7 +201,8 @@ function AdminAccessDetailContent({
               type="button"
               variant="outline"
               size="sm"
-              aria-expanded={isEditingProfile}
+              disabled={detail.memberKind === null}
+              aria-expanded={isEditingProfile && detail.memberKind !== null}
               onClick={() => setIsEditingProfile((open) => !open)}
             >
               <Pencil aria-hidden="true" />

@@ -159,7 +159,6 @@ async function openEdit(
         ],
         acceptedPolicyVersion: '2026-11-01',
         consented: true,
-        nextUrl: '/dashboard',
       });
       return;
     }
@@ -191,10 +190,6 @@ async function openEdit(
         },
         viewer: { role: 'STAFF', applicationStatus: null },
       });
-      return;
-    }
-    if (path.endsWith('/onboarding/role')) {
-      await json(route, { selectedRole: null });
       return;
     }
     if (path.endsWith('/role-requests/me')) {

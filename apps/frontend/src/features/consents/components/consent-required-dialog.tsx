@@ -37,18 +37,14 @@ export function ConsentRequiredDialog({
         <DialogHeader>
           <DialogTitle>개인정보·활동 동의가 필요합니다</DialogTitle>
           <DialogDescription id="consent-required-description">
-            이 화면을 계속 이용하려면 변경된 필수 동의를 먼저 확인해 주세요.
+            약관이 바뀌었습니다. 다시 확인하세요.
           </DialogDescription>
         </DialogHeader>
         <div
           data-surface="inverted"
           className="rounded-card bg-cosmos-void p-6"
         >
-          <ConsentFlow
-            onCompleted={onCompleted}
-            policyPresentation="dialog"
-            headingPresentation="dialog"
-          />
+          <ConsentFlow onCompleted={onCompleted} />
         </div>
       </DialogContent>
     </Dialog>

@@ -7,13 +7,13 @@ import {
 } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
-import { DEPARTMENT_GROUPS, OTHER_DEPARTMENT } from '../../departments';
-import type { ProfileMemberKind } from '../../profile-requirements';
+import { DEPARTMENT_GROUPS, OTHER_DEPARTMENT } from '@/lib/departments';
+import type { ProfileMemberKind } from '@/lib/profile/profile-requirements';
 import {
   hasSavedStudentId,
   PROFILE_DEPARTMENT_MAX_LENGTH,
   PROFILE_NAME_MAX_LENGTH,
-} from '../../profile-state';
+} from '@/lib/profile/profile-state';
 import type { SettingsFormErrors, SettingsFormValues } from '../types';
 
 interface SettingsProfileSectionProps {

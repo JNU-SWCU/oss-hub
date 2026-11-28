@@ -2,7 +2,7 @@ import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { StaffAccessRequestStatus } from '@/features/roles/onboarding/types';
+import type { StaffAccessRequestStatus } from '@/features/signup/staff-request-types';
 import { githubLoginPath } from '@/features/auth/login-paths';
 import type { SessionRoleState } from './use-session-role';
 
@@ -62,7 +62,7 @@ describe('RoleGate 렌더', () => {
       hasAdminAccess: false,
       staffAccessRequestStatus: null,
       staffAccessRequestRejectionReason: null,
-      selectedRole: null,
+
       isProfileComplete: false,
       ...overrides,
     };
@@ -91,7 +91,11 @@ describe('RoleGate 렌더', () => {
 
   it('규칙이 인정한 미배정 사용자는 되돌리지 않고 안내와 자식을 함께 그린다', async () => {
     const text = await render(
-      { status: 'unassigned', staffAccessRequestStatus: 'PENDING' },
+      {
+        status: 'unassigned',
+        isProfileComplete: true,
+        staffAccessRequestStatus: 'PENDING',
+      },
       { unassignedAccess: OPEN, unassignedNotice: <p>{NOTICE}</p> },
     );
 
@@ -102,11 +106,15 @@ describe('RoleGate 렌더', () => {
 
   it('규칙이 거절한 미배정 사용자는 안내를 준 화면에서도 되돌린다', async () => {
     const text = await render(
-      { status: 'unassigned', staffAccessRequestStatus: 'REJECTED' },
+      {
+        status: 'unassigned',
+        isProfileComplete: true,
+        staffAccessRequestStatus: 'REJECTED',
+      },
       { unassignedAccess: () => false, unassignedNotice: <p>{NOTICE}</p> },
     );
 
-    expect(mocks.replace).toHaveBeenCalledWith('/onboarding/role');
+    expect(mocks.replace).toHaveBeenCalledWith('/signup/pending');
     expect(text).not.toContain(CHILD);
     expect(text).not.toContain(NOTICE);
   });
@@ -119,18 +127,26 @@ describe('RoleGate 렌더', () => {
     '아무것도 그리지 않는 %s 안내는 규칙 없이 권한을 열지 않는다',
     async (_label, notice) => {
       const text = await render(
-        { status: 'unassigned', staffAccessRequestStatus: 'PENDING' },
+        {
+          status: 'unassigned',
+          isProfileComplete: true,
+          staffAccessRequestStatus: 'PENDING',
+        },
         { unassignedNotice: notice },
       );
 
-      expect(mocks.replace).toHaveBeenCalledWith('/onboarding/pending');
+      expect(mocks.replace).toHaveBeenCalledWith('/signup/pending');
       expect(text).not.toContain(CHILD);
     },
   );
 
   it('규칙이 있으면 안내가 없어도 화면은 열린다 — 안내는 표시일 뿐이다', async () => {
     const text = await render(
-      { status: 'unassigned', staffAccessRequestStatus: 'PENDING' },
+      {
+        status: 'unassigned',
+        isProfileComplete: true,
+        staffAccessRequestStatus: 'PENDING',
+      },
       { unassignedAccess: OPEN },
     );
 
@@ -166,17 +182,18 @@ describe('RoleGate 렌더', () => {
   });
 
   it.each([
-    [null, '/onboarding/role'],
-    ['REVOKED', '/onboarding/role'],
-    ['PENDING', '/onboarding/pending'],
-    ['APPROVED', '/onboarding/pending'],
+    [null, '/signup/pending'],
+    ['REVOKED', '/signup/pending'],
+    ['PENDING', '/signup/pending'],
+    ['APPROVED', '/signup/pending'],
 
-    ['REJECTED', '/onboarding/role'],
+    ['REJECTED', '/signup/pending'],
   ] as readonly (readonly [StaffAccessRequestStatus | null, string])[])(
     '규칙을 주지 않은 화면은 %s 미배정 사용자를 %s 로 종전대로 되돌린다',
     async (staffAccessRequestStatus, path) => {
       const text = await render({
         status: 'unassigned',
+        isProfileComplete: true,
         staffAccessRequestStatus,
       });
 
@@ -201,7 +218,7 @@ describe('RoleGate 렌더', () => {
     expect(text).not.toContain(NOTICE);
   });
 
-  it('역할은 있지만 프로필이 비어 있으면 규칙과 무관하게 프로필 단계로 되돌린다', async () => {
+  it('역할은 있지만 프로필이 비어 있으면 규칙과 무관하게 세션 오류를 표시한다', async () => {
     const text = await render(
       {
         status: 'assigned',
@@ -212,7 +229,8 @@ describe('RoleGate 렌더', () => {
       { unassignedAccess: OPEN, unassignedNotice: <p>{NOTICE}</p> },
     );
 
-    expect(mocks.replace).toHaveBeenCalledWith('/onboarding/profile');
+    expect(mocks.replace).not.toHaveBeenCalled();
+    expect(text).toContain('로그인 정보를 확인하지 못했습니다');
     expect(text).not.toContain(CHILD);
   });
 
@@ -220,8 +238,8 @@ describe('RoleGate 렌더', () => {
     const snapshot = {
       ...state({
         status: 'unassigned',
+        isProfileComplete: true,
         staffAccessRequestStatus: 'PENDING',
-        selectedRole: 'STAFF',
       }),
       retry: () => {},
     };

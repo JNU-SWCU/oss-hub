@@ -118,7 +118,7 @@ describe('LoginButton 로그아웃 착지', () => {
     });
   }
 
-  it.each(['/dashboard', '/programs/42', '/consent', '/onboarding/role'])(
+  it.each(['/dashboard', '/programs/42', '/signup', '/signup'])(
     '확정된 로그아웃은 %s에서 로그아웃 표시가 붙은 홈으로 전체 이동한다',
     async (pathname) => {
       rememberLoginDestination(sessionStorage, '/programs/42/apply');

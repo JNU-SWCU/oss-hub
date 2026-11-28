@@ -1,30 +1,21 @@
+import type {
+  AcceptConsentRequest,
+  ConsentRequiredItem,
+} from '@/lib/consent-policy';
 import { ApiError, apiClient } from '@/lib/api-client';
 import { isInternalPath } from '@/lib/internal-path';
 import { isRecord } from '@/lib/is-record';
-
-export interface ConsentRequiredItem {
-  readonly key: string;
-  readonly label: string;
-  readonly documentUrl: string;
-}
 
 export interface CurrentConsent {
   readonly policyVersion: string;
   readonly requiredItems: readonly ConsentRequiredItem[];
   readonly consented: boolean;
   readonly acceptedPolicyVersion: string | null;
-  readonly nextUrl: string;
-}
-
-export interface AcceptConsentRequest {
-  readonly policyVersion: string;
-  readonly acceptedItems: readonly string[];
 }
 
 export interface AcceptedConsent {
   readonly policyVersion: string;
   readonly consentedAt: string;
-  readonly nextUrl: string;
 }
 
 export type ConsentApiErrorKind =
@@ -66,8 +57,7 @@ function parseCurrentConsent(value: unknown): CurrentConsent {
     !value.requiredItems.every(isRequiredItem) ||
     typeof value.consented !== 'boolean' ||
     (value.acceptedPolicyVersion !== null &&
-      !isNonEmptyString(value.acceptedPolicyVersion)) ||
-    !isInternalPath(value.nextUrl)
+      !isNonEmptyString(value.acceptedPolicyVersion))
   ) {
     throw new ConsentResponseError();
   }
@@ -82,7 +72,6 @@ function parseCurrentConsent(value: unknown): CurrentConsent {
     requiredItems: value.requiredItems.map((item) => ({ ...item })),
     consented: value.consented,
     acceptedPolicyVersion: value.acceptedPolicyVersion,
-    nextUrl: value.nextUrl,
   };
 }
 
@@ -91,8 +80,7 @@ function parseAcceptedConsent(value: unknown): AcceptedConsent {
     !isRecord(value) ||
     !isNonEmptyString(value.policyVersion) ||
     !isNonEmptyString(value.consentedAt) ||
-    !Number.isFinite(Date.parse(value.consentedAt)) ||
-    !isInternalPath(value.nextUrl)
+    !Number.isFinite(Date.parse(value.consentedAt))
   ) {
     throw new ConsentResponseError();
   }
@@ -100,7 +88,6 @@ function parseAcceptedConsent(value: unknown): AcceptedConsent {
   return {
     policyVersion: value.policyVersion,
     consentedAt: value.consentedAt,
-    nextUrl: value.nextUrl,
   };
 }
 

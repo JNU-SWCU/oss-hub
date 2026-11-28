@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import type { StaffAccessRequestStatus } from '@/features/roles/onboarding/types';
+import type { StaffAccessRequestStatus } from '@/features/signup/staff-request-types';
 import type { SessionRoleState } from './use-session-role';
 
 vi.mock('next/navigation', () => ({
@@ -22,7 +22,7 @@ function state(overrides: Partial<SessionRoleState> = {}): SessionRoleState {
     hasAdminAccess: false,
     staffAccessRequestStatus: null,
     staffAccessRequestRejectionReason: null,
-    selectedRole: null,
+
     isProfileComplete: false,
     ...overrides,
   };
@@ -59,7 +59,7 @@ describe('roleGateRedirectPath', () => {
     },
   );
 
-  it('역할은 있지만 프로필이 비어 있으면 프로필 단계로 되돌린다', () => {
+  it('역할은 있지만 프로필이 비어 있으면 세션 오류를 표시한다', () => {
     expect(
       roleGateRedirectPath(
         state({
@@ -69,22 +69,26 @@ describe('roleGateRedirectPath', () => {
           isProfileComplete: false,
         }),
       ),
-    ).toBe('/onboarding/profile');
+    ).toBeNull();
   });
 
   it.each([
-    [null, '/onboarding/role'],
-    ['REVOKED', '/onboarding/role'],
-    ['PENDING', '/onboarding/pending'],
-    ['APPROVED', '/onboarding/pending'],
+    [null, '/signup/pending'],
+    ['REVOKED', '/signup/pending'],
+    ['PENDING', '/signup/pending'],
+    ['APPROVED', '/signup/pending'],
 
-    ['REJECTED', '/onboarding/role'],
+    ['REJECTED', '/signup/pending'],
   ] as readonly (readonly [StaffAccessRequestStatus | null, string])[])(
     '%s 미배정 사용자의 온보딩 목적지는 %s 다',
     (staffAccessRequestStatus, path) => {
       expect(
         roleGateRedirectPath(
-          state({ status: 'unassigned', staffAccessRequestStatus }),
+          state({
+            status: 'unassigned',
+            isProfileComplete: true,
+            staffAccessRequestStatus,
+          }),
         ),
       ).toBe(path);
     },
@@ -128,8 +132,8 @@ describe('shouldOpenForUnassigned', () => {
     const seen: SessionRoleState[] = [];
     const given = state({
       status: 'unassigned',
+      isProfileComplete: true,
       staffAccessRequestStatus: 'PENDING',
-      selectedRole: 'STAFF',
     });
 
     shouldOpenForUnassigned(given, (value) => {

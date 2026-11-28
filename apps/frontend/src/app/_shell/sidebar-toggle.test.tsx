@@ -57,7 +57,7 @@ function mockSession(status: 'anonymous' | 'assigned'): void {
     isProfileComplete: status === 'assigned',
     staffAccessRequestStatus: null,
     staffAccessRequestRejectionReason: null,
-    selectedRole: null,
+
     retry: () => {},
   });
 }

@@ -14,7 +14,7 @@ const SNAPSHOT: SessionRoleResult = {
   hasAdminAccess: false,
   staffAccessRequestStatus: 'PENDING',
   staffAccessRequestRejectionReason: null,
-  selectedRole: 'STAFF',
+
   isProfileComplete: false,
   retry: () => {},
 };

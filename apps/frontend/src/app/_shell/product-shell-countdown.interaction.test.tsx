@@ -70,7 +70,7 @@ function mockSession(
     status: overrides.status ?? 'assigned',
     role,
     staffAccessRequestStatus: null,
-    selectedRole: null,
+
     memberKind: role === 'STAFF' || role === 'ADMIN' ? 'STAFF' : 'STUDENT',
     hasStaffAccess: role === 'STAFF' || role === 'ADMIN',
     hasAdminAccess: role === 'ADMIN',

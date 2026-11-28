@@ -2,11 +2,8 @@
 
 import { useCallback, useMemo } from 'react';
 import { useSession } from '@/features/auth/use-session';
-import { useOnboardingStatusQuery } from '@/features/roles/onboarding/queries';
-import type {
-  StaffAccessRequestStatus,
-  RoleSelection,
-} from '@/features/roles/onboarding/types';
+import { useStaffAccessRequestQuery } from '@/features/signup/staff-request-queries';
+import type { StaffAccessRequestStatus } from '@/features/signup/staff-request-types';
 import {
   EMPTY_MEMBER_ACCESS,
   memberSurfaces,
@@ -27,8 +24,6 @@ export interface SessionRoleState extends MemberAccess {
 
   readonly staffAccessRequestRejectionReason: string | null;
 
-  readonly selectedRole: RoleSelection | null;
-
   readonly isProfileComplete: boolean;
 }
 
@@ -41,7 +36,6 @@ const LOADING: SessionRoleState = {
   ...EMPTY_MEMBER_ACCESS,
   staffAccessRequestStatus: null,
   staffAccessRequestRejectionReason: null,
-  selectedRole: null,
   isProfileComplete: false,
 };
 const ERROR: SessionRoleState = {
@@ -49,7 +43,6 @@ const ERROR: SessionRoleState = {
   ...EMPTY_MEMBER_ACCESS,
   staffAccessRequestStatus: null,
   staffAccessRequestRejectionReason: null,
-  selectedRole: null,
   isProfileComplete: false,
 };
 const ANONYMOUS: SessionRoleState = {
@@ -57,27 +50,27 @@ const ANONYMOUS: SessionRoleState = {
   ...EMPTY_MEMBER_ACCESS,
   staffAccessRequestStatus: null,
   staffAccessRequestRejectionReason: null,
-  selectedRole: null,
   isProfileComplete: false,
 };
 
 function useOwnedSessionRole(enabled: boolean): SessionRoleResult {
   const session = useSession();
 
-  const onboardingSubject =
+  const staffSubject =
     enabled &&
     session.status === 'authenticated' &&
     session.user !== null &&
+    session.user.memberKind === 'STAFF' &&
     !hasUsableSurface(session.user)
       ? session.user.nickname
       : null;
 
-  const onboarding = useOnboardingStatusQuery(onboardingSubject);
-  const { refetch } = onboarding;
+  const staffRequest = useStaffAccessRequestQuery(staffSubject);
+  const { refetch } = staffRequest;
   const retry = useCallback(() => {
-    if (onboardingSubject !== null) void refetch();
+    if (staffSubject !== null) void refetch();
     session.retry();
-  }, [onboardingSubject, refetch, session]);
+  }, [staffSubject, refetch, session]);
 
   const state = useMemo<SessionRoleState>(() => {
     switch (session.status) {
@@ -98,14 +91,12 @@ function useOwnedSessionRole(enabled: boolean): SessionRoleResult {
             hasAdminAccess: user.hasAdminAccess,
             staffAccessRequestStatus: null,
             staffAccessRequestRejectionReason: null,
-            selectedRole: null,
             isProfileComplete: user.isProfileComplete,
           };
         }
-        if (onboardingSubject === null) {
-          return LOADING;
-        }
-        switch (onboarding.status) {
+        if (user.memberKind !== 'STAFF') return ERROR;
+        if (staffSubject === null) return LOADING;
+        switch (staffRequest.status) {
           case 'pending':
             return LOADING;
           case 'error':
@@ -116,16 +107,15 @@ function useOwnedSessionRole(enabled: boolean): SessionRoleResult {
               memberKind: user.memberKind,
               hasStaffAccess: user.hasStaffAccess,
               hasAdminAccess: user.hasAdminAccess,
-              staffAccessRequestStatus: onboarding.data.request?.status ?? null,
+              staffAccessRequestStatus: staffRequest.data?.status ?? null,
               staffAccessRequestRejectionReason:
-                onboarding.data.request?.status === 'REJECTED'
-                  ? (onboarding.data.request.rejectionReason ?? null)
+                staffRequest.data?.status === 'REJECTED'
+                  ? (staffRequest.data.rejectionReason ?? null)
                   : null,
-              selectedRole: onboarding.data.selection.selectedRole,
-              isProfileComplete: false,
+              isProfileComplete: user.isProfileComplete,
             };
           default: {
-            const exhaustive: never = onboarding;
+            const exhaustive: never = staffRequest;
             return exhaustive;
           }
         }
@@ -135,7 +125,7 @@ function useOwnedSessionRole(enabled: boolean): SessionRoleResult {
         return exhaustive;
       }
     }
-  }, [onboarding, onboardingSubject, session.status, session.user]);
+  }, [staffRequest, staffSubject, session.status, session.user]);
 
   return useMemo(() => ({ ...state, retry }), [retry, state]);
 }

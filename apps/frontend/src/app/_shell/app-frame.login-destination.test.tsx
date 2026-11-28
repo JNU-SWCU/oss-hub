@@ -35,7 +35,7 @@ const readySession: SessionRoleResult = {
   hasStaffAccess: false,
   hasAdminAccess: false,
   isProfileComplete: true,
-  selectedRole: null,
+
   staffAccessRequestStatus: null,
   staffAccessRequestRejectionReason: null,
   retry: () => undefined,
@@ -82,10 +82,8 @@ describe('AppFrame 로그인 목적지 복귀', () => {
     },
   );
   it.each([
-    '/consent',
-    '/onboarding/profile',
-    '/onboarding/role',
-    '/onboarding/pending',
+    '/signup',
+    '/signup/pending',
     '/account-deactivated',
     '/programs/42',
   ])('%s에서는 현재 절차를 가로채지 않는다', (path) => {

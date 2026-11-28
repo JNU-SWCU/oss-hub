@@ -20,8 +20,8 @@ describe('가입 화면 목록의 포함 관계', () => {
   });
 
   it('승인 대기 화면은 계정 표식 목록에만 있다', () => {
-    expect(SIGNUP_FLOW_PATHS.has('/onboarding/pending')).toBe(true);
-    expect(PRE_MEMBER_PATHS.has('/onboarding/pending')).toBe(false);
+    expect(SIGNUP_FLOW_PATHS.has('/signup/pending')).toBe(true);
+    expect(PRE_MEMBER_PATHS.has('/signup/pending')).toBe(false);
   });
 
   it('랜딩은 가입 절차 화면이 아니다', () => {

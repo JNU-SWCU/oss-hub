@@ -1,9 +1,8 @@
-import type {
-  AcceptConsentRequest,
-  AcceptedConsent,
-  ConsentApiErrorKind,
-  CurrentConsent,
-} from './api';
+import {
+  createConsentRequest,
+  type AcceptConsentRequest,
+} from '@/lib/consent-policy';
+import type { ConsentApiErrorKind, CurrentConsent } from './api';
 
 export type ConsentFlowState =
   | { readonly kind: 'loading' }
@@ -18,7 +17,7 @@ export type ConsentFlowState =
       readonly policy: CurrentConsent;
       readonly acceptedKeys: ReadonlySet<string>;
     }
-  | { readonly kind: 'redirecting'; readonly nextUrl: string }
+  | { readonly kind: 'complete' }
   | {
       readonly kind: 'error';
       readonly phase: 'load';
@@ -50,24 +49,9 @@ export interface ConsentFailureResult {
   } | null;
 }
 
-export function createConsentRequest(
-  policy: CurrentConsent,
-  acceptedKeys: ReadonlySet<string>,
-): AcceptConsentRequest | null {
-  const requiredKeys = policy.requiredItems.map((item) => item.key);
-  const isComplete =
-    requiredKeys.length > 0 &&
-    acceptedKeys.size === requiredKeys.length &&
-    requiredKeys.every((key) => acceptedKeys.has(key));
-
-  return isComplete
-    ? { policyVersion: policy.policyVersion, acceptedItems: requiredKeys }
-    : null;
-}
-
 export function applyCurrentConsent(policy: CurrentConsent): ConsentFlowState {
   return policy.consented
-    ? { kind: 'redirecting', nextUrl: policy.nextUrl }
+    ? { kind: 'complete' }
     : { kind: 'ready', policy, acceptedKeys: new Set() };
 }
 
@@ -103,7 +87,7 @@ export function startConsentSubmission(
       }
     case 'loading':
     case 'submitting':
-    case 'redirecting':
+    case 'complete':
     case 'refreshing':
       return null;
     default: {
@@ -111,12 +95,6 @@ export function startConsentSubmission(
       return exhaustive;
     }
   }
-}
-
-export function applyAcceptedConsent(
-  response: AcceptedConsent,
-): ConsentFlowState {
-  return { kind: 'redirecting', nextUrl: response.nextUrl };
 }
 
 export function applyConsentFailure(
@@ -169,7 +147,7 @@ export function applyRefreshedConsent(
   policy: CurrentConsent,
 ): ConsentFlowState {
   if (policy.consented) {
-    return { kind: 'redirecting', nextUrl: policy.nextUrl };
+    return { kind: 'complete' };
   }
   if (state.kind !== 'refreshing') {
     return applyCurrentConsent(policy);
@@ -241,7 +219,7 @@ export function toggleConsentSelection(
       }
     case 'loading':
     case 'submitting':
-    case 'redirecting':
+    case 'complete':
     case 'refreshing':
       return state;
     default: {

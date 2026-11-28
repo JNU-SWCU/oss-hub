@@ -2,18 +2,16 @@ import { act } from 'react';
 import { createQueryRoot as createRoot } from '../../../test-support/render-with-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { StaffAccessRequest } from '@/features/roles/onboarding/types';
+import type { StaffAccessRequest } from '@/features/signup/staff-request-types';
 import type { MemberAccess } from './member-access';
 
 const mocks = vi.hoisted(() => ({
   fetchMyStaffAccessRequest: vi.fn(),
-  fetchMyRoleSelection: vi.fn(),
   useSession: vi.fn(),
 }));
 
-vi.mock('@/features/roles/onboarding/api', () => ({
+vi.mock('@/features/signup/staff-request-api', () => ({
   fetchMyStaffAccessRequest: mocks.fetchMyStaffAccessRequest,
-  fetchMyRoleSelection: mocks.fetchMyRoleSelection,
   selectRole: vi.fn(),
   requestStaffRole: vi.fn(),
 }));
@@ -22,7 +20,7 @@ vi.mock('@/features/auth/use-session', () => ({
   useSession: mocks.useSession,
 }));
 
-import { onboardingPathFor } from './onboarding-route';
+import { roleGateRedirectPath } from './role-gate';
 import { useSessionRole, type SessionRoleResult } from './use-session-role';
 import {
   ASSIGNED_PERSONAS,
@@ -42,7 +40,6 @@ describe('면이 없는 회원의 분류', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.fetchMyRoleSelection.mockResolvedValue({ selectedRole: null });
     mocks.fetchMyStaffAccessRequest.mockResolvedValue(null);
     container = document.createElement('div');
     document.body.append(container);
@@ -93,9 +90,7 @@ describe('면이 없는 회원의 분류', () => {
         staffAccessRequest({ status: 'PENDING' }),
       );
 
-      expect(onboardingPathFor(state.staffAccessRequestStatus)).toBe(
-        '/onboarding/pending',
-      );
+      expect(roleGateRedirectPath(state)).toBe('/signup/pending');
     });
 
     it.each(['REJECTED', 'REVOKED'] as const)(
@@ -113,9 +108,7 @@ describe('면이 없는 회원의 분류', () => {
         expect(state.status).toBe('unassigned');
         expect(state.memberKind).toBe('STAFF');
         expect(state.staffAccessRequestStatus).toBe(status);
-        expect(onboardingPathFor(state.staffAccessRequestStatus)).toBe(
-          '/onboarding/role',
-        );
+        expect(roleGateRedirectPath(state)).toBe('/signup/pending');
       },
     );
   });

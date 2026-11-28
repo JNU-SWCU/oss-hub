@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Skeleton, SkeletonBlock } from '@/components/ui/skeleton';
 import type { UserParticipation } from '@/lib/user-participation';
 import { cn } from '@/lib/utils';
-import type { ProfileMemberKind } from '../../profile-requirements';
+import type { ProfileMemberKind } from '@/lib/profile/profile-requirements';
 import type {
   SettingsFormErrors,
   SettingsFormValues,

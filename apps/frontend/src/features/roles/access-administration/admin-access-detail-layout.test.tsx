@@ -189,6 +189,30 @@ describe('레이아웃 컨텍스트(standalone/overlay) — landmark·제목 레
 });
 
 describe('관리자 전용 구역 — 프로필 카드 아래에 관리자 동작만 모은다', () => {
+  it('가입을 초기화한 계정은 프로필을 수정할 수 없다', () => {
+    act(() =>
+      root.render(
+        <AdminAccessDetailContentForState
+          state={{
+            kind: 'ready',
+            detail: adminDetail({
+              memberKind: null,
+              role: null,
+              accountStatus: 'DEACTIVATED',
+            }),
+            history: adminHistory(),
+          }}
+          onRetry={() => {}}
+          mutation={adminMutation()}
+        />,
+      ),
+    );
+    const trigger = button('프로필 수정');
+    expect(trigger.disabled).toBe(true);
+    act(() => trigger.click());
+    expect(container.querySelector('#admin-profile-name')).toBeNull();
+  });
+
   it('사용자 상세는 프로필 카드, 관리자 전용 구역, 접근 변경, 이력 순으로 한 줄로 쌓는다', () => {
     const html = renderToStaticMarkup(ready());
     const order = [

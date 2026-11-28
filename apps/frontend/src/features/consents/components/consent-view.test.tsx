@@ -5,12 +5,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { CurrentConsent } from '../api';
-import type { ConsentPolicyPresentation } from '../consent-policy-presentation';
-import {
-  ConsentForm,
-  ConsentPolicyInline,
-  consentPolicyDialogClassName,
-} from './consent-view';
+import { consentPolicyDialogClassName } from '@/components/consent/consent-policy-dialog';
+import { ConsentForm } from './consent-view';
 
 const policy: CurrentConsent = {
   policyVersion: 'policy-popup-test',
@@ -23,18 +19,12 @@ const policy: CurrentConsent = {
   ],
   consented: false,
   acceptedPolicyVersion: null,
-  nextUrl: '/onboarding/role',
 };
 
-function renderForm(
-  presentation: ConsentPolicyPresentation = 'dialog',
-  openPolicyKey: string | null = null,
-): string {
+function renderForm(): string {
   return renderToStaticMarkup(
     <ConsentForm
       state={{ kind: 'ready', policy, acceptedKeys: new Set() }}
-      presentation={presentation}
-      openPolicyKey={openPolicyKey}
       onToggle={vi.fn()}
       onSubmit={vi.fn()}
       onOpenPolicy={vi.fn()}
@@ -76,63 +66,17 @@ describe('ConsentForm', () => {
     expect(text).not.toContain('모두 동의하고 계속');
   });
 
-  it('주 버튼 바로 위에 거부 안내를 붉은 글씨로 둔다', () => {
-    const html = renderForm();
-
-    expect(textOf(html)).toContain('비동의시 서비스 이용이 어렵습니다.');
-    expect(html).toContain('text-cosmos-danger');
-
-    expect(html.indexOf('비동의시')).toBeLessThan(
-      html.indexOf('type="submit"'),
+  it('체크리스트 아래에 약관 메타데이터나 거부 안내를 표시하지 않는다', () => {
+    expect(textOf(renderForm())).not.toMatch(
+      /정책 버전|비동의시 서비스 이용이 어렵습니다/,
     );
   });
 
-  it('좁은 화면에서는 팝업을 연다고 알린다', () => {
-    const html = renderForm('dialog');
+  it('전문 버튼은 대화상자를 연다고 알린다', () => {
+    const html = renderForm();
 
     expect(html).toContain('aria-haspopup="dialog"');
     expect(html).not.toContain('aria-expanded');
-  });
-
-  it('넓은 화면에서는 같은 화면의 영역을 펼친다고 알린다', () => {
-    const closed = renderForm('inline');
-    const open = renderForm('inline', 'PRIVACY');
-
-    expect(closed).not.toContain('aria-haspopup');
-    expect(closed).toContain('aria-expanded="false"');
-    expect(open).toContain('aria-expanded="true"');
-    expect(open).toContain('aria-controls="consent-policy-document"');
-  });
-});
-
-describe('ConsentPolicyInline', () => {
-  function renderInline(): string {
-    return renderToStaticMarkup(
-      <ConsentPolicyInline item={policy.requiredItems[0]} onClose={vi.fn()} />,
-    );
-  }
-
-  it('팝업이 아니라 같은 화면의 영역으로 그린다', () => {
-    const html = renderInline();
-
-    expect(html).toContain('id="consent-policy-document"');
-    expect(html).toContain('data-slot="consent-policy-inline"');
-    expect(html).not.toContain('role="dialog"');
-    expect(html).not.toContain('aria-modal');
-    expect(html).not.toContain('fixed inset-0');
-  });
-
-  it('제목과 닫기를 갖추고 전문은 sandbox iframe으로 띄운다', () => {
-    const html = renderInline();
-
-    expect(textOf(html)).toContain('개인정보 제공 동의 전문');
-    expect(html).toContain('data-slot="consent-policy-close"');
-    expect(html).toContain('sandbox=""');
-    expect(html).toContain('src="/policies/privacy"');
-  });
-
-  it('초점을 받을 수 있는 영역이다', () => {
-    expect(renderInline()).toContain('tabindex="-1"');
   });
 });
 
@@ -142,7 +86,10 @@ describe('좁은 화면 전문 팝업의 높이 계약', () => {
     .filter((token) => !token.startsWith('sm:'));
 
   const source = readFileSync(
-    path.resolve(__dirname, './consent-policy-dialog.tsx'),
+    path.resolve(
+      __dirname,
+      '../../../components/consent/consent-policy-dialog.tsx',
+    ),
     'utf-8',
   );
 

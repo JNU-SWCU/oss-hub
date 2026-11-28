@@ -34,7 +34,7 @@ const STAFF: SessionRoleResult = {
   hasAdminAccess: false,
   staffAccessRequestStatus: null,
   staffAccessRequestRejectionReason: null,
-  selectedRole: null,
+
   isProfileComplete: true,
   retry: vi.fn(),
 };
@@ -46,7 +46,7 @@ const STUDENT: SessionRoleResult = {
   hasAdminAccess: false,
   staffAccessRequestStatus: null,
   staffAccessRequestRejectionReason: null,
-  selectedRole: null,
+
   isProfileComplete: true,
   retry: vi.fn(),
 };

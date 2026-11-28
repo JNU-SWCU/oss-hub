@@ -73,7 +73,7 @@ function render(
         : session.hasAdminAccess,
     staffAccessRequestStatus: null,
     staffAccessRequestRejectionReason: null,
-    selectedRole: null,
+
     isProfileComplete: session.isProfileComplete,
     retry: () => {},
   });
@@ -100,7 +100,7 @@ function mainContentTag(html: string): string {
 
 describe('AppFrame', () => {
   it('모든 라우트에 공통 상단 NavBar가 있다', () => {
-    for (const path of ['/', '/consent', '/dashboard', '/programs']) {
+    for (const path of ['/', '/signup', '/dashboard', '/programs']) {
       expect(render(path), path).toContain('data-slot="nav-bar"');
     }
   });
@@ -113,7 +113,7 @@ describe('AppFrame', () => {
   });
 
   it('가입 화면에는 사이드바를 달지 않는다', () => {
-    for (const path of ['/consent', '/onboarding/role']) {
+    for (const path of ['/signup']) {
       const html = render(path);
       expect(html, path).not.toContain('data-slot="app-sidebar"');
       expect(html, path).toContain('data-slot="nav-bar"');
@@ -181,7 +181,7 @@ describe('AppFrame', () => {
   });
 
   it('접힌 상단 메뉴는 랜딩·가입 화면에만 있고 제품 셸에는 없다', () => {
-    for (const path of ['/', '/consent']) {
+    for (const path of ['/', '/signup']) {
       const html = render(path, ANONYMOUS);
       expect(html, path).toContain('data-slot="nav-bar-menu"');
       expect(breakpointVisibility(html, 'nav-bar-items'), path).toBe('wide');
@@ -207,7 +207,7 @@ describe('AppFrame', () => {
         /<nav[^>]*aria-label="섹션"[^>]*data-slot="bottom-tab-bar"/,
       );
     }
-    for (const path of ['/', '/consent', '/onboarding/role']) {
+    for (const path of ['/', '/signup']) {
       expect(render(path, ANONYMOUS), path).not.toContain(
         'data-slot="bottom-tab-bar"',
       );
@@ -244,14 +244,11 @@ describe('AppFrame', () => {
     expect(render('/dashboard')).toContain('id="main-content"');
   });
 
-  it.each(['/consent', '/onboarding/role', '/onboarding/profile'])(
-    '%s 는 본문 전체를 반전 표면으로 둔다',
-    (path) => {
-      expect(mainContentTag(render(path))).toContain('data-surface="inverted"');
-    },
-  );
+  it.each(['/signup'])('%s 는 본문 전체를 반전 표면으로 둔다', (path) => {
+    expect(mainContentTag(render(path))).toContain('data-surface="inverted"');
+  });
 
-  it.each(['/', '/onboarding/pending', '/dashboard'])(
+  it.each(['/', '/signup/pending', '/dashboard'])(
     '%s 는 흰 화면이라 본문에 반전 표면을 두지 않는다',
     (path) => {
       expect(mainContentTag(render(path))).not.toContain('data-surface=');
@@ -275,7 +272,7 @@ describe('AppFrame', () => {
       hasAdminAccess: false,
       staffAccessRequestStatus: null,
       staffAccessRequestRejectionReason: null,
-      selectedRole: null,
+
       isProfileComplete: true,
       retry: () => {},
     });

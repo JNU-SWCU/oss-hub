@@ -171,6 +171,41 @@ describe('shared access controls', () => {
       ),
     ).toBe(true);
   });
+  it.each(['field', 'cell', 'stacked'] as const)(
+    'blocks reactivating a type-null reset account in %s layout',
+    (layout) => {
+      renderAll(
+        item({
+          memberKind: null,
+          role: null,
+          accountStatus: 'DEACTIVATED',
+          isProfileComplete: false,
+        }),
+        layout,
+      );
+      expect(
+        container.querySelector<HTMLButtonElement>(
+          '#row-1-access-status-control',
+        )?.disabled,
+      ).toBe(true);
+      expect(
+        container.querySelector<HTMLButtonElement>(
+          '#row-1-admin-access-control',
+        )?.disabled,
+      ).toBe(true);
+    },
+  );
+  it('blocks resetting a deactivated member without blocking reactivation', () => {
+    const request = renderAll(item({ accountStatus: 'DEACTIVATED' }), 'field');
+    const reset = trigger('회원 유형 변경');
+    expect(reset.disabled).toBe(true);
+    expect(
+      container.querySelector<HTMLButtonElement>('#row-1-access-status-control')
+        ?.disabled,
+    ).toBe(false);
+    act(() => reset.click());
+    expect(request).not.toHaveBeenCalled();
+  });
   it('keeps incomplete profile admin grants blocked', () => {
     const incomplete = item({ isProfileComplete: false });
     renderAll(incomplete, 'cell');

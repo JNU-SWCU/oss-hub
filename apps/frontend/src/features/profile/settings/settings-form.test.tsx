@@ -9,18 +9,18 @@ function renderToStaticMarkup(element: React.ReactNode) {
   );
 }
 import { describe, expect, it } from 'vitest';
-import { OTHER_DEPARTMENT } from '../departments';
+import { OTHER_DEPARTMENT } from '@/lib/departments';
 import {
   PROFILE_DEPARTMENT_MAX_LENGTH,
   PROFILE_NAME_MAX_LENGTH,
-} from '../profile-state';
+} from '@/lib/profile/profile-state';
 import { SettingsForm, SettingsSkeleton } from './components/settings-form';
 import {
   notificationUnavailableMessage,
   validateSettingsForm,
 } from './settings-state';
 import type { UserParticipation } from '@/lib/user-participation';
-import type { ProfileRole } from '../profile-requirements';
+import type { ProfileRole } from '@/lib/profile/profile-requirements';
 import type { SettingsFormValues } from './types';
 
 const noOp = () => undefined;

@@ -39,7 +39,7 @@ function session(
     hasAdminAccess,
     staffAccessRequestStatus: null,
     staffAccessRequestRejectionReason: null,
-    selectedRole: null,
+
     isProfileComplete: true,
     retry: () => {},
   };

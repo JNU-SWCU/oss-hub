@@ -29,7 +29,7 @@ function sessionFor(role: AppRole): SessionRoleResult {
     isProfileComplete: true,
     staffAccessRequestStatus: null,
     staffAccessRequestRejectionReason: null,
-    selectedRole: null,
+
     retry: vi.fn(),
   };
 }

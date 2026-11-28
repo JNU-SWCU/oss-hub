@@ -104,7 +104,6 @@ async function mockRanking(page: Page) {
         ],
         acceptedPolicyVersion: '2026-11-01',
         consented: true,
-        nextUrl: '/ranking',
       }),
     }),
   );

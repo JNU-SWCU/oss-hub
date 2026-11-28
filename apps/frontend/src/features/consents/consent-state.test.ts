@@ -1,12 +1,11 @@
+import { createConsentRequest } from '@/lib/consent-policy';
 import { expect, test } from 'vitest';
 
-import type { AcceptedConsent, CurrentConsent } from './api';
+import type { CurrentConsent } from './api';
 import {
-  applyAcceptedConsent,
   applyConsentFailure,
   applyCurrentConsent,
   applyRefreshedConsent,
-  createConsentRequest,
   startConsentSubmission,
   toggleConsentSelection,
   type ConsentFlowState,
@@ -20,7 +19,6 @@ const currentPolicy: CurrentConsent = {
   ],
   consented: false,
   acceptedPolicyVersion: null,
-  nextUrl: '/next-from-server',
 };
 
 test.each([
@@ -71,8 +69,7 @@ test('현재 동의 여부에 따라 빈 ready 또는 응답 경로 redirecting�
     acceptedPolicyVersion: null,
   };
   expect(applyCurrentConsent(consentedPolicy)).toEqual({
-    kind: 'redirecting',
-    nextUrl: '/next-from-server',
+    kind: 'complete',
   });
 });
 
@@ -106,19 +103,6 @@ test('완전한 ready만 submitting으로 전환하고 진행 중 재호출은 �
   ).toBeNull();
 });
 
-test('성공 응답의 nextUrl만 redirecting 상태에 전달한다', () => {
-  const response: AcceptedConsent = {
-    policyVersion: 'policy-test-v2',
-    consentedAt: '2026-07-21T00:00:00.000Z',
-    nextUrl: '/destination-from-response',
-  };
-
-  expect(applyAcceptedConsent(response)).toEqual({
-    kind: 'redirecting',
-    nextUrl: '/destination-from-response',
-  });
-});
-
 test('stale 후 정책 버전이나 항목이 바뀌면 선택을 초기화하고 자동 제출하지 않는다', () => {
   const refreshing: ConsentFlowState = {
     kind: 'refreshing',
@@ -133,7 +117,6 @@ test('stale 후 정책 버전이나 항목이 바뀌면 선택을 초기화하�
     ],
     consented: false,
     acceptedPolicyVersion: null,
-    nextUrl: '/changed-next-from-server',
   };
 
   const result = applyRefreshedConsent(refreshing, changedPolicy);

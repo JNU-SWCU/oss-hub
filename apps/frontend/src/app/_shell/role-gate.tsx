@@ -4,7 +4,6 @@ import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { AccessDenied } from './access-denied';
 import { LoginRequiredNotice } from './login-required-notice';
-import { onboardingPathFor } from './onboarding-route';
 import { SessionError } from './session-error';
 import { SessionRoleProvider } from './session-role-context';
 import { useIndependentSessionRole } from './use-session-role';
@@ -22,10 +21,10 @@ export function roleGateRedirectPath(state: SessionRoleState): string | null {
     case 'anonymous':
       return null;
     case 'unassigned':
-      return onboardingPathFor(state.staffAccessRequestStatus);
+      return state.isProfileComplete ? '/signup/pending' : null;
 
     case 'assigned':
-      return state.isProfileComplete ? null : '/onboarding/profile';
+      return null;
     default: {
       const exhaustive: never = state.status;
       return exhaustive;
@@ -89,7 +88,11 @@ export function RoleGate({
     state.isProfileComplete;
 
   let content: ReactNode;
-  if (status === 'error') {
+  if (
+    status === 'error' ||
+    ((status === 'assigned' || status === 'unassigned') &&
+      !state.isProfileComplete)
+  ) {
     content = <SessionError onRetry={retry} />;
   } else if (status === 'anonymous') {
     content = <LoginRequiredNotice />;
