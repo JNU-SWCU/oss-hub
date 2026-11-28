@@ -1,3 +1,4 @@
+import { SignupProfileValidationService } from './signup-profile-validation.service';
 import { requestHistory } from './user-history.integration-fixture';
 
 import { AdminRepository } from './admin.repository';
@@ -27,6 +28,7 @@ export const compatibilityUsers = new UsersService(
   new UserHistoryRepository(new UserTransitionRepository()),
   new HistoryMetadataService(),
   new UserProfileService(),
+  new SignupProfileValidationService(new UserProfileService()),
 );
 export const compatibilityAccess = new AdminAccessService(
   new AdminAccessRepository(

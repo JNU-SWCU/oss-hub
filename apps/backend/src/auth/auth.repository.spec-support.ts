@@ -90,7 +90,8 @@ export function buildRepository(
         typeof input.data.avatarUrl === 'string'
           ? { avatarUrl: input.data.avatarUrl }
           : {}),
-        ...(typeof input.data.notificationEmail === 'string'
+        ...(typeof input.data.notificationEmail === 'string' ||
+        input.data.notificationEmail === null
           ? { notificationEmail: input.data.notificationEmail }
           : {}),
         ...(typeof input.data.approvalStatus === 'string'
@@ -115,6 +116,7 @@ export function buildRepository(
   });
   return {
     repository: new AuthRepository(prisma),
+    storedUser: () => stored,
     createMany,
     update,
     adminCreate,

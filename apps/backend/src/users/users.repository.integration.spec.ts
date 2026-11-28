@@ -1,3 +1,4 @@
+import { SignupProfileValidationService } from './signup-profile-validation.service';
 import { userAuditRows } from './user-history.integration-fixture';
 
 import { UserTransitionRepository } from './user-transition.repository';
@@ -60,6 +61,7 @@ const service = new UsersService(
   new UserHistoryRepository(new UserTransitionRepository()),
   new HistoryMetadataService(),
   new UserProfileService(),
+  new SignupProfileValidationService(new UserProfileService()),
 );
 const recordPhoneAudit = jest
   .fn<Promise<void>, Parameters<PhoneAuditCallback>>()
@@ -748,6 +750,7 @@ it('사번 감사 기록이 실패하면 프로필 변경도 롤백한다', asyn
     { record: jest.fn().mockRejectedValue(failure) },
     new HistoryMetadataService(),
     new UserProfileService(),
+    new SignupProfileValidationService(new UserProfileService()),
   );
   await expect(
     rejectingService.patchMyProfile(rollbackGithubId, {

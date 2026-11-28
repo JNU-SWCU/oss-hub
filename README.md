@@ -182,6 +182,8 @@ SEED_PROFILE=demo pnpm db:seed
 3. To get an administrator account, set `AUTH_INITIAL_ROLES` to `<numeric GitHub ID>:ADMIN` before the first sign-in. Separate several entries with commas. The role can be `ADMIN`, `STAFF`, or `STUDENT`. Find a numeric ID at `https://api.github.com/users/<login>`. The value applies only to an active account that has no role or profile yet.
 4. Run `source .envrc` again and restart `pnpm dev`.
 
+To bootstrap the first administrator from an existing active account, run `pnpm --filter backend exec ts-node src/cli.ts bootstrap-admin <github-id> <operator-receipt>`. This requires a numeric GitHub ID, an operator authorization receipt, and no existing administrator or administrator history.
+
 The server starts with the GitHub App values blank. Fill them in only to try repository creation and activity collection. Git ignores `.envrc` and `secrets/`, and neither should ever be committed. `.env.example` lists production Compose values and is not for local development.
 
 To remove the demo data, run this command.

@@ -1,3 +1,4 @@
+import { SignupProfileValidationService } from './signup-profile-validation.service';
 import { MemberKind } from './user-contract.config';
 import { PrismaService } from '../platform/prisma.service';
 import type { UserHistoryRepository } from './user-history.repository';
@@ -9,7 +10,8 @@ import type {
   UsersRepositoryPort,
 } from './users.repository';
 import { profileRecord } from './member-authority-test-fixtures';
-import { UsersService, type PatchUserProfileInput } from './users.service';
+import type { PatchUserProfileInput } from './profile-validation.config';
+import { UsersService } from './users.service';
 import {
   USER_PROFILE_AUDIT_ACTIONS,
   USER_PHONE_AUDIT_TRANSITIONS,
@@ -168,6 +170,7 @@ function buildService(
       userHistory,
       new HistoryMetadataService(),
       new UserProfileService(),
+      new SignupProfileValidationService(new UserProfileService()),
     ),
     requireCurrent,
     findByGithubId,

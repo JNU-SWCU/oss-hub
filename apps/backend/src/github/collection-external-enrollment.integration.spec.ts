@@ -1,3 +1,4 @@
+import { RequiredConsentService } from '../users/required-consent.service';
 import { deleteRepos, seedRepo } from '../../test/repo-ledger.fixture';
 import { PlatformRepository } from '../platform/platform.repository';
 import { assertIsolatedIntegrationDatabase } from '../../test/integration-database.guard';
@@ -268,7 +269,10 @@ describe('external repository enrollment integration', () => {
         nickname: 'synthetic-own-enrollment-consent-user',
       },
     });
-    const consents = new ConsentsService(new UserPolicyRepository(prisma));
+    const consents = new ConsentsService(
+      new UserPolicyRepository(prisma),
+      new RequiredConsentService(),
+    );
     const service = new RepositoryOwnEnrollmentService(consents, enrollment);
     const input = {
       applicantGithubId: CONSENT_GITHUB_ID,

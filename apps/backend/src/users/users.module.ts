@@ -31,6 +31,9 @@ import { RoleRequestsController } from './role-requests.controller';
 import { AdminAccessMutationService } from './admin-access-mutation.service';
 import { AdminProfileMutationService } from './admin-profile-mutation.service';
 
+import { RequiredConsentService } from './required-consent.service';
+import { SignupProfileValidationService } from './signup-profile-validation.service';
+
 @Module({
   imports: [PlatformModule],
 
@@ -64,6 +67,8 @@ import { AdminProfileMutationService } from './admin-profile-mutation.service';
     UsersRepository,
     UsersService,
     ConsentsService,
+    RequiredConsentService,
+    SignupProfileValidationService,
     MemberOnboardingRepository,
     MemberOnboardingService,
     UserProfileService,

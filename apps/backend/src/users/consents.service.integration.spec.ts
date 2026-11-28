@@ -1,3 +1,4 @@
+import { RequiredConsentService } from './required-consent.service';
 import { TEST_READ_LIMIT } from '../../test/test-read-limit.config';
 import { UserPolicyRepository } from './user-policy.repository';
 import { assertIsolatedIntegrationDatabase } from '../../test/integration-database.guard';
@@ -22,7 +23,10 @@ const allRequiredKeys = CURRENT_CONSENT_POLICY.requiredItems.map(
 );
 describe('ConsentsService integration (seed auth 시나리오)', () => {
   const prismaService = new PrismaService();
-  const service = new ConsentsService(new UserPolicyRepository(prismaService));
+  const service = new ConsentsService(
+    new UserPolicyRepository(prismaService),
+    new RequiredConsentService(),
+  );
   beforeAll(async () => {
     await prismaService.$connect();
     await runProfile('auth', new SeedStats());

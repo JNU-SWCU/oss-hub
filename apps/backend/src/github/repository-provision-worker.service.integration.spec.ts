@@ -1,3 +1,4 @@
+import { RequiredConsentService } from '../users/required-consent.service';
 import { TEST_READ_LIMIT } from '../../test/test-read-limit.config';
 import {
   deleteRepos,
@@ -180,6 +181,7 @@ describe('RepositoryProvisionWorkerService integration', () => {
 
     const { policy } = await new ConsentsService(
       new UserPolicyRepository(prisma),
+      new RequiredConsentService(),
     ).getCurrent(APPLICANT_GITHUB_ID);
     await prisma.userPolicy.create({
       data: {
@@ -1654,7 +1656,10 @@ function programId(teamId: string): string {
 
 function ownEnrollment(): RepositoryOwnEnrollmentService {
   return new RepositoryOwnEnrollmentService(
-    new ConsentsService(new UserPolicyRepository(prisma)),
+    new ConsentsService(
+      new UserPolicyRepository(prisma),
+      new RequiredConsentService(),
+    ),
     new CollectionIncrementalRepository(prisma, new PlatformRepository()),
   );
 }

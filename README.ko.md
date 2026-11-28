@@ -172,6 +172,8 @@ SEED_PROFILE=demo pnpm db:seed
 3. 관리자 계정이 필요하면 첫 로그인 전에 `AUTH_INITIAL_ROLES`를 `<GitHub 숫자 ID>:ADMIN` 형식으로 적습니다. 여러 명은 쉼표로 잇습니다. 역할은 `ADMIN`, `STAFF`, `STUDENT` 중에서 고릅니다. 숫자 ID는 `https://api.github.com/users/<아이디>`에서 봅니다. 이 값은 역할과 프로필이 아직 없는 활성 계정에만 적용됩니다.
 4. `source .envrc`를 다시 실행하고 `pnpm dev`를 재시작합니다.
 
+기존 활성 계정을 첫 관리자로 지정하려면 `pnpm --filter backend exec ts-node src/cli.ts bootstrap-admin <github-id> <operator-receipt>`를 실행합니다. GitHub 숫자 ID와 운영자 승인 증빙이 필요하며, 기존 관리자와 관리자 이력이 모두 없어야 합니다.
+
 GitHub App 관련 값은 비워 두어도 서버가 뜹니다. 저장소 발급과 활동 수집을 시험할 때만 채웁니다. `.envrc`와 `secrets/`는 Git이 무시합니다. 커밋하면 안 됩니다. `.env.example`은 운영 Compose용 목록이므로 로컬 개발에는 쓰지 않습니다.
 
 시연 데이터를 지울 때는 다음 명령을 실행합니다.

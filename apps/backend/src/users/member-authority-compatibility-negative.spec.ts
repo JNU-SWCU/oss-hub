@@ -1,18 +1,14 @@
+import { SignupProfileValidationService } from './signup-profile-validation.service';
 import { DepartmentType, MemberKind } from './user-contract.config';
 import { DomainException } from '../platform/error-code.error';
 import { SystemErrorCode } from '../platform/system-error-code.error';
 import { profileRecord } from './member-authority-test-fixtures';
 import type { UsersRepositoryPort } from './users.repository';
-import { UsersService, type PatchUserProfileInput } from './users.service';
+import type { PatchUserProfileInput } from './profile-validation.config';
+import { UsersService } from './users.service';
 import { HistoryMetadataService } from '../platform/history-metadata.service';
 import { UserProfileService } from './user-profile.service';
-const usersService = new UsersService(
-  undefined as never,
-  undefined as never,
-  undefined as never,
-  new HistoryMetadataService(),
-  new UserProfileService(),
-);
+const validator = new SignupProfileValidationService(new UserProfileService());
 const student = profileRecord('negative-student');
 const staff = profileRecord('negative-staff', {
   memberKind: MemberKind.STAFF,
@@ -47,7 +43,7 @@ describe('member authority completion negative contract', () => {
       },
     ],
     [
-      'partial affiliation name',
+      'missing student phone',
       {
         name: '합성 학생',
         studentId: '801022',
@@ -57,16 +53,16 @@ describe('member authority completion negative contract', () => {
   ] satisfies readonly (readonly [string, PatchUserProfileInput])[])(
     '%s fails closed',
     (_label, input) => {
-      expect(
-        errorCode(() => usersService.buildProfileCompletion(student, input)),
-      ).toBe(SystemErrorCode.VALIDATION_FAILED);
+      expect(errorCode(() => validator.validate(student, input))).toBe(
+        SystemErrorCode.VALIDATION_FAILED,
+      );
     },
   );
   it('blank affiliation fails closed after normalization', () => {
     const input = { ...validStudentInput, department: '   ' };
-    expect(
-      errorCode(() => usersService.buildProfileCompletion(student, input)),
-    ).toBe(SystemErrorCode.VALIDATION_FAILED);
+    expect(errorCode(() => validator.validate(student, input))).toBe(
+      SystemErrorCode.VALIDATION_FAILED,
+    );
   });
   it.each([
     [
@@ -85,9 +81,9 @@ describe('member authority completion negative contract', () => {
     typeof student,
     PatchUserProfileInput,
   ])[])('%s fails closed', (_label, target, input) => {
-    expect(
-      errorCode(() => usersService.buildProfileCompletion(target, input)),
-    ).toBe(SystemErrorCode.VALIDATION_FAILED);
+    expect(errorCode(() => validator.validate(target, input))).toBe(
+      SystemErrorCode.VALIDATION_FAILED,
+    );
   });
   it('duplicate student ID maps to the stable conflict code', async () => {
     const completeProfileIfUnchanged = jest
@@ -106,6 +102,7 @@ describe('member authority completion negative contract', () => {
       { record: jest.fn() },
       new HistoryMetadataService(),
       new UserProfileService(),
+      new SignupProfileValidationService(new UserProfileService()),
     );
     const completion = service.completeMyProfile(801020n, validStudentInput);
     await expect(completion).rejects.toMatchObject({
