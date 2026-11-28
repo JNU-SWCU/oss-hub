@@ -106,14 +106,16 @@ export function SignupForm({
     submitting.current = true;
     setSaving(true);
     setError(null);
+    let navigating = false;
     try {
       const result = await createSignup(request);
-      const destination = signupDestination(result);
-      rememberSignupCompletion(destination);
       if (!result.sessionIssued) {
         setError('session-not-issued');
         return;
       }
+      const destination = signupDestination(result);
+      rememberSignupCompletion(destination);
+      navigating = true;
       window.location.assign(destination);
     } catch (cause: unknown) {
       const failure = signupError(cause);
@@ -125,8 +127,10 @@ export function SignupForm({
         await onRefresh();
       }
     } finally {
-      submitting.current = false;
-      setSaving(false);
+      if (!navigating) {
+        submitting.current = false;
+        setSaving(false);
+      }
     }
   }
 

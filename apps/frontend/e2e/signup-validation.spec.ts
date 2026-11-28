@@ -247,6 +247,11 @@ for (const [options, message] of [
       page.getByRole('button', { name: '저장', exact: true }),
     ).toHaveCount(0);
     await expect(page).toHaveURL(/\/signup$/);
+    expect(
+      await page.evaluate(() =>
+        window.sessionStorage.getItem('oss-hub-signup-completed'),
+      ),
+    ).toBeNull();
     expect(wire.counts()).toEqual({ signupPosts: 1, consentPosts: 0 });
   });
 }
