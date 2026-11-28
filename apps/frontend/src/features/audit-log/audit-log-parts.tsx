@@ -3,14 +3,13 @@ import { Button } from '@/components/ui/button';
 import {
   actionLabel,
   actorLabel,
-  changeLabel,
   roleLabel,
   targetLabel,
   type ChangeLabel,
 } from './audit-log-format';
 import type { AuditLogRecord } from './types';
 
-export function AuditLogActor({
+function AuditLogActor({
   record,
 }: {
   readonly record: AuditLogRecord;
@@ -134,13 +133,4 @@ export function AuditLogChange({
       ) : null}
     </span>
   );
-}
-
-export function AuditLogChangeValue({
-  record,
-}: {
-  readonly record: AuditLogRecord;
-}): ReactElement | null {
-  const label = changeLabel(record);
-  return label === null ? null : <AuditLogChange label={label} />;
 }

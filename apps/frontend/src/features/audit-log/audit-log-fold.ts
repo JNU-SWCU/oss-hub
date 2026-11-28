@@ -28,7 +28,7 @@ export interface AuditFeedDay {
   readonly items: readonly AuditFeedItem[];
 }
 
-export function auditLogRecordKey(record: AuditLogRecord): string {
+function auditLogRecordKey(record: AuditLogRecord): string {
   return JSON.stringify(record, (_key, value: unknown) => {
     if (value === null || typeof value !== 'object' || Array.isArray(value)) {
       return value;
