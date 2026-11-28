@@ -57,6 +57,18 @@ describe('AuditLogTable', () => {
     ).toEqual(records.map((record) => record.occurredAt));
   });
 
+  it('names the request id in the time tooltip', async () => {
+    await render([{ ...records[0], requestId: 'req-42' }, records[1]]);
+    const [withRequest, withoutRequest] = Array.from(
+      container.querySelectorAll('tbody time'),
+    );
+
+    expect(withRequest.getAttribute('title')).toMatch(
+      / · 업무 요청 ID req-42$/,
+    );
+    expect(withoutRequest.hasAttribute('title')).toBe(false);
+  });
+
   it('searches the actor of a row', async () => {
     const onSearchPerson = await render();
     const index = records.findIndex((record) => record.actor?.login);

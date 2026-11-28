@@ -191,6 +191,14 @@ describe('AuditLogView', () => {
     expect(props.onSearchPerson).toHaveBeenCalledWith('synthetic-admin');
   });
 
+  it('names the request id in the feed time tooltip', async () => {
+    await render({ records: [{ ...change, requestId: 'req-42' }] });
+
+    expect(element(container, 'li time').getAttribute('title')).toMatch(
+      / · 업무 요청 ID req-42$/,
+    );
+  });
+
   it('keeps a single change on one line without a disclosure', async () => {
     await render({ records: [change] });
 
