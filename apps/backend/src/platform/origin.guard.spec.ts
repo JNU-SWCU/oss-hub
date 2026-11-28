@@ -11,6 +11,7 @@ function contextWithHeaders(
   return {
     switchToHttp: () => ({
       getRequest: () => ({ headers }),
+      getResponse: () => ({ setHeader: jest.fn() }),
     }),
   } as unknown as ExecutionContext;
 }

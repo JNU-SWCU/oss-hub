@@ -188,6 +188,7 @@ it.each([
 ] as const)('fails closed for Origin headers %p', async (headers) => {
   const response = await post(headers);
   expect(response.status).toBe(403);
+  expect(response.headers.get('cache-control')).toBe('private, no-store');
   expect(repository.register).not.toHaveBeenCalled();
 });
 
@@ -241,6 +242,7 @@ it('sets the member session only after commit and starts collection even if logi
   expect(await response.json()).toEqual({
     memberKind: 'STUDENT',
     approvalStatus: 'NOT_REQUIRED',
+    sessionIssued: true,
   });
   expect(calls).toEqual(['commit', 'collection', 'history']);
   expect(observePrivate).toHaveBeenCalledWith(
@@ -261,6 +263,45 @@ it('sets the member session only after commit and starts collection even if logi
   await expect(
     session.verifySessionToken(sessionSecret, sessionToken),
   ).resolves.toEqual({ githubId: 54321n, sessionVersion: 3 });
+});
+
+it('reports a committed signup without a session and does not record login when signing fails', async () => {
+  const calls: string[] = [];
+  repository.register.mockImplementation(() => {
+    calls.push('commit');
+    return {
+      kind: 'registered',
+      userId: 'signup-user',
+      githubId: 54321n,
+      sessionVersion: 3,
+      memberKind: 'STUDENT',
+      approvalStatus: 'NOT_REQUIRED',
+    };
+  });
+  observePrivate.mockImplementation(() => calls.push('collection'));
+  const sign = jest
+    .spyOn(AuthSessionService.prototype, 'issueSessionToken')
+    .mockImplementationOnce(() => {
+      calls.push('sign');
+      return Promise.reject(new Error('session signing failed'));
+    });
+  try {
+    const response = await post();
+    expect(response.status).toBe(201);
+    await expect(response.json()).resolves.toEqual({
+      memberKind: 'STUDENT',
+      approvalStatus: 'NOT_REQUIRED',
+      sessionIssued: false,
+    });
+    expect(response.headers.getSetCookie()).toEqual([
+      session.serializeSignupCookie(true),
+      session.serializeClearedSessionCookie(true),
+    ]);
+    expect(calls).toEqual(['commit', 'collection', 'sign']);
+    expect(recordLogin).not.toHaveBeenCalled();
+  } finally {
+    sign.mockRestore();
+  }
 });
 
 it.each(['ALREADY_MEMBER', 'STUDENT_ID_TAKEN'] as const)(

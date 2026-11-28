@@ -171,7 +171,7 @@ export class AuthFlowService {
     req: Request,
     res: Response,
     input: MemberSignupInput,
-  ): Promise<MemberSignupOutcome> {
+  ): Promise<MemberSignupOutcome & { sessionIssued: boolean }> {
     const secure = this.config.useSecureCookies;
     const context = await this.requireSignup(req);
     try {
@@ -185,6 +185,10 @@ export class AuthFlowService {
         'Set-Cookie',
         this.authSessionService.serializeSignupCookie(secure),
       );
+      const outcome = {
+        memberKind: result.memberKind,
+        approvalStatus: result.approvalStatus,
+      };
       try {
         const token = await this.authSessionService.issueSessionToken(
           this.config.sessionSecret,
@@ -201,12 +205,14 @@ export class AuthFlowService {
         );
       } catch {
         this.logger.error('Session signing failed after signup commit');
+        res.append(
+          'Set-Cookie',
+          this.authSessionService.serializeClearedSessionCookie(secure),
+        );
+        return { ...outcome, sessionIssued: false };
       }
       await this.recordLoginHistory(result.userId);
-      return {
-        memberKind: result.memberKind,
-        approvalStatus: result.approvalStatus,
-      };
+      return { ...outcome, sessionIssued: true };
     } catch (error) {
       if (
         error instanceof DomainException &&

@@ -5939,11 +5939,15 @@
               "PENDING"
             ],
             "type": "string"
+          },
+          "sessionIssued": {
+            "type": "boolean"
           }
         },
         "required": [
           "memberKind",
-          "approvalStatus"
+          "approvalStatus",
+          "sessionIssued"
         ]
       },
       "LogoutResponseDto": {

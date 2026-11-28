@@ -108,17 +108,22 @@ async function inFixture(check: (url: string) => Promise<void>) {
 
 const preserved = `SELECT to_jsonb(u) FROM "User" u WHERE id NOT IN ('active-a','missing-id') ORDER BY id`;
 const allState = `SELECT jsonb_build_array((SELECT jsonb_agg(to_jsonb(u) ORDER BY id) FROM "User" u), (SELECT jsonb_agg(to_jsonb(h) ORDER BY id) FROM "UserHistory" h))`;
+const bareStaffSelection = `UPDATE "User" SET type='STAFF', "approvalStatus"='PENDING' WHERE id='active-a'`;
+
+async function preflight(url: string): Promise<unknown> {
+  const diagnostic = (await sql(url, preflightSql))
+    .split('\n')
+    .find((line) => line.startsWith('{'));
+  if (!diagnostic) throw new Error('Preflight counts were not emitted');
+  return JSON.parse(diagnostic);
+}
 
 it.each([false, true])(
   'reconciles retirement with retained backup = %s',
   async (backup) => {
     await inFixture(async (url) => {
       const before = await sql(url, preserved);
-      const diagnostic = (await sql(url, preflightSql))
-        .split('\n')
-        .find((line) => line.startsWith('{'));
-      if (!diagnostic) throw new Error('Preflight counts were not emitted');
-      expect(JSON.parse(diagnostic)).toMatchObject({
+      expect(await preflight(url)).toMatchObject({
         A: 1,
         B: 1,
         D: 1,
@@ -210,11 +215,41 @@ it.each([false, true])(
   },
 );
 
+it('migrates bare legacy staff selection without treating it as an approval request', async () => {
+  await inFixture(async (url) => {
+    await sql(url, bareStaffSelection);
+    expect(await preflight(url)).toMatchObject({
+      A: 0,
+      B: 2,
+      moveSetWithApproval: 0,
+    });
+    await sql(url, migrationSql);
+    expect(
+      await sql(
+        url,
+        `SELECT type IS NULL AND "accountStatus"='DEACTIVATED' AND "approvalStatus"='NOT_REQUIRED' FROM "User" WHERE id='active-a'`,
+      ),
+    ).toBe('t');
+    expect(
+      await sql(
+        url,
+        `SELECT data#>>'{before,type}' FROM "UserHistory" WHERE "sourceId"='active-a' AND "sourcePart"='type-retirement'`,
+      ),
+    ).toBe('STAFF');
+  });
+});
+
 it.each([
   ['E', `UPDATE "User" SET "accountStatus"='DEACTIVATED' WHERE id='active-a'`],
   [
-    'incomplete staff with pending approval',
-    `UPDATE "User" SET type='STAFF', "approvalStatus"='PENDING' WHERE id='active-a'`,
+    'real staff request',
+    `${bareStaffSelection}; UPDATE "User" SET "approvalRequestId"='real-request', "approvalRequestedAt"=now() WHERE id='active-a'`,
+    1,
+  ],
+  [
+    'approval history without current request',
+    `${bareStaffSelection}; INSERT INTO "UserHistory" (id,"userId",event,source,data) VALUES ('old-request','active-a','APPROVAL_REQUESTED','APPLICATION','{"schemaVersion":1,"recordKind":"REQUEST_TRANSITION"}')`,
+    1,
   ],
   [
     'domain activity',
@@ -224,22 +259,28 @@ it.each([
     'administrator',
     `INSERT INTO "Admin" ("userId",origin) VALUES ('active-a','BOOTSTRAP')`,
   ],
-])('aborts before writes for %s', async (_reason, arrange) => {
-  await inFixture(async (url) => {
-    await sql(url, arrange);
-    const before = await sql(url, allState);
-    await expect(
-      sql(url, `SET signup.retain_retirement_backup='on';\n${migrationSql}`),
-    ).rejects.toThrow(/preflight guard failed/);
-    expect(await sql(url, allState)).toBe(before);
-    expect(
-      await sql(
-        url,
-        "SELECT to_regnamespace('user_type_retirement_backup') IS NULL",
-      ),
-    ).toBe('t');
-  });
-});
+])(
+  'aborts before writes for %s',
+  async (_reason, arrange, approvalRows = 0) => {
+    await inFixture(async (url) => {
+      await sql(url, arrange);
+      expect(await preflight(url)).toMatchObject({
+        moveSetWithApproval: approvalRows,
+      });
+      const before = await sql(url, allState);
+      await expect(
+        sql(url, `SET signup.retain_retirement_backup='on';\n${migrationSql}`),
+      ).rejects.toThrow(/preflight guard failed/);
+      expect(await sql(url, allState)).toBe(before);
+      expect(
+        await sql(
+          url,
+          "SELECT to_regnamespace('user_type_retirement_backup') IS NULL",
+        ),
+      ).toBe('t');
+    });
+  },
+);
 
 it('rolls back an aborted deploy, permits an approved retry, and never reapplies a successful entry', async () => {
   await cp(

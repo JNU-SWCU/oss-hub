@@ -9,10 +9,16 @@ export class SignupResponseDto {
   @ApiProperty({ enum: ['NOT_REQUIRED', 'PENDING'] })
   declare readonly approvalStatus: MemberSignupOutcome['approvalStatus'];
 
-  static from(result: MemberSignupOutcome): SignupResponseDto {
+  @ApiProperty({ type: Boolean })
+  declare readonly sessionIssued: boolean;
+
+  static from(
+    result: MemberSignupOutcome & { sessionIssued: boolean },
+  ): SignupResponseDto {
     return {
       memberKind: result.memberKind,
       approvalStatus: result.approvalStatus,
+      sessionIssued: result.sessionIssued,
     };
   }
 }
