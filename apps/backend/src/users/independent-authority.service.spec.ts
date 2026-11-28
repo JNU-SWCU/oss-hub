@@ -116,6 +116,16 @@ it.each([
     target({ hasAdminAccess: true }),
   ],
   [
+    '초기화 계정에 관리자 접근 부여',
+    ADMIN_ACCESS_COMMANDS.GRANT,
+    target({
+      memberKind: null,
+      selectedMemberKind: null,
+      approvalStatus: 'NOT_REQUIRED',
+      accountStatus: 'DEACTIVATED',
+    }),
+  ],
+  [
     '이미 꺼진 교직원 접근에 다시 보낸 회수',
     STAFF_ACCESS_COMMANDS.REVOKE,
     target({ hasStaffAccess: false }),

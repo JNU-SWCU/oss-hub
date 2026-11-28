@@ -5,10 +5,7 @@ import type { UserHistoryRepository } from './user-history.repository';
 import { DomainException } from '../platform/error-code.error';
 import { SystemErrorCode } from '../platform/system-error-code.error';
 import { UsersErrorCode } from './users-error-code.error';
-import type {
-  ProfileCompletionOutcome,
-  UsersRepositoryPort,
-} from './users.repository';
+import type { UsersRepositoryPort } from './users.repository';
 import { profileRecord } from './member-authority-test-fixtures';
 import type { PatchUserProfileInput } from './profile-validation.config';
 import { UsersService } from './users.service';
@@ -57,7 +54,6 @@ type StoredUser = {
 function buildService(
   overrides: {
     readonly user?: StoredUser | null;
-    readonly completed?: ProfileCompletionOutcome;
     readonly studentIdFill?: StudentIdFillOutcome;
     readonly consentError?: Error;
     readonly phoneAudit?: PhoneAuditChange;
@@ -104,20 +100,6 @@ function buildService(
   if (overrides.auditError) {
     record.mockRejectedValue(overrides.auditError);
   }
-  const completeProfileIfUnchanged = jest
-    .fn<
-      Promise<ProfileCompletionOutcome>,
-      Parameters<UsersRepositoryPort['completeProfileIfUnchanged']>
-    >()
-    .mockImplementation(async (_expected, completion, recordPhoneAudit) => {
-      const outcome = overrides.completed ?? 'completed';
-      const phoneAudit =
-        completion.phone === undefined ? undefined : overrides.phoneAudit;
-      if (phoneAudit && outcome === 'completed') {
-        await recordPhoneAudit({ userHistoryWriter }, phoneAudit);
-      }
-      return outcome;
-    });
   const updateProfileFields = jest
     .fn<Promise<void>, Parameters<UsersRepositoryPort['updateProfileFields']>>()
     .mockImplementation(
@@ -155,7 +137,6 @@ function buildService(
   const repository: UsersRepositoryPort = {
     findByGithubId,
     listParticipationMemberships,
-    completeProfileIfUnchanged,
     fillStudentId,
     updateProfileFields,
   };
@@ -175,7 +156,6 @@ function buildService(
     requireCurrent,
     findByGithubId,
     listParticipationMemberships,
-    completeProfileIfUnchanged,
     fillStudentId,
     updateProfileFields,
     record,
@@ -286,69 +266,22 @@ it('동의 확인이 실패하면 사용자 조회를 시작하지 않는다', a
   await expect(service.getMyProfile(githubId)).rejects.toBe(consentError);
   expect(findByGithubId).not.toHaveBeenCalled();
 });
-it('빈 프로필을 한 번만 저장하고 완료 응답을 반환한다', async () => {
-  const { service, completeProfileIfUnchanged, updateProfileFields } =
-    buildService();
-  await expect(service.completeMyProfile(githubId, input)).resolves.toEqual({
-    githubLogin: 'synthetic-user',
-    memberKind: MemberKind.STUDENT,
-    ...input,
-    staffNumber: null,
-    isComplete: true,
-    participations: [],
-  });
-  expect(completeProfileIfUnchanged).toHaveBeenCalledWith(
-    expect.objectContaining({
+it('이미 완료된 프로필의 학번을 다른 값으로 바꾸려 하면 USR_003으로 거부한다', async () => {
+  const { service, updateProfileFields } = buildService({
+    user: {
       id: 'synthetic-user',
-      selectedMemberKind: MemberKind.STUDENT,
-    }),
-    {
       name: input.name,
       studentId,
-      department: input.department,
+      department: input.department ?? null,
       phone: input.phone,
-      memberKind: MemberKind.STUDENT,
-      departmentType: 'DEPARTMENT',
-      requestsStaffAccess: false,
+      role: 'STUDENT',
     },
-    expect.any(Function),
-  );
-  expect(updateProfileFields).not.toHaveBeenCalled();
-});
-it('미완료 프로필에 학번이 없으면 400 검증 오류로 거부한다', async () => {
-  const { service, completeProfileIfUnchanged, updateProfileFields } =
-    buildService();
-  const error = await captureDomainException(() =>
-    service.completeMyProfile(githubId, {
-      name: input.name,
-      department: input.department,
-    }),
-  );
-  expect(error.errorCode).toMatchObject({
-    code: SystemErrorCode.VALIDATION_FAILED,
-    status: 400,
   });
-  expect(completeProfileIfUnchanged).not.toHaveBeenCalled();
-  expect(updateProfileFields).not.toHaveBeenCalled();
-});
-it('이미 완료된 프로필의 학번을 다른 값으로 바꾸려 하면 USR_003으로 거부한다', async () => {
-  const { service, completeProfileIfUnchanged, updateProfileFields } =
-    buildService({
-      user: {
-        id: 'synthetic-user',
-        name: input.name,
-        studentId,
-        department: input.department ?? null,
-        phone: input.phone,
-        role: 'STUDENT',
-      },
-    });
   const error = await captureDomainException(() =>
     service.patchMyProfile(githubId, { ...input, studentId: '9'.repeat(6) }),
   );
   expect(error.errorCode.code).toBe(UsersErrorCode.STUDENT_ID_IMMUTABLE);
   expect(error.errorCode.status).toBe(400);
-  expect(completeProfileIfUnchanged).not.toHaveBeenCalled();
   expect(updateProfileFields).not.toHaveBeenCalled();
 });
 it('완료된 프로필의 연락처를 PATCH로 변경한다', async () => {
@@ -421,11 +354,6 @@ it('완료된 프로필의 형식화된 연락처 PATCH를 400 검증 오류로 
   expect(updateProfileFields).not.toHaveBeenCalled();
 });
 describe('저장소가 넘긴 감사 콜백', () => {
-  const auditedEmptyUser = {
-    ...profileRecord('synthetic-user', { name: 'GitHub 합성 이름' }),
-    githubId,
-    githubLogin,
-  };
   const auditedStudent = {
     ...profileRecord('synthetic-user', {
       name: input.name,
@@ -489,26 +417,6 @@ describe('저장소가 넘긴 감사 콜백', () => {
       },
     };
   }
-  it('가입 완료의 첫 연락처 저장을 SET 전이 감사로 남긴다', async () => {
-    const { service, record, userHistoryWriter } = buildService({
-      user: auditedEmptyUser,
-      phoneAudit: { user: auditedEmptyUser, transition: 'set' },
-    });
-    await expect(service.completeMyProfile(githubId, input)).resolves.toEqual({
-      githubLogin,
-      memberKind: MemberKind.STUDENT,
-      ...input,
-      staffNumber: null,
-      isComplete: true,
-      participations: [],
-    });
-    expect(record).toHaveBeenCalledTimes(1);
-    expect(record).toHaveBeenCalledWith(
-      expectedPhoneAudit(auditedEmptyUser, USER_PHONE_AUDIT_TRANSITIONS.SET),
-      userHistoryWriter,
-    );
-    expect(record.mock.calls[0]?.[1]).toBe(userHistoryWriter);
-  });
   it('완료된 프로필의 연락처 교체를 REPLACED 전이 감사로 남긴다', async () => {
     const { service, record, userHistoryWriter, updateProfileFields } =
       buildService({

@@ -45,7 +45,6 @@ const usersService = {
     isComplete: false,
     participations: [],
   }),
-  completeMyProfile: jest.fn().mockResolvedValue(completeProfileResponse),
   patchMyProfile: jest.fn().mockResolvedValue(completeProfileResponse),
 };
 
@@ -54,7 +53,7 @@ let baseUrl = '';
 let sessionCookie = '';
 
 async function write(
-  method: 'POST' | 'PATCH',
+  method: 'PATCH',
   body: unknown,
   origin = allowedOrigin,
 ): Promise<Response> {
@@ -68,10 +67,6 @@ async function write(
     },
     body: JSON.stringify(body),
   });
-}
-
-async function post(body: unknown, origin = allowedOrigin): Promise<Response> {
-  return write('POST', body, origin);
 }
 
 async function patch(body: unknown, origin = allowedOrigin): Promise<Response> {
@@ -163,20 +158,6 @@ it('인증된 GET 프로필 응답은 staffNumber를 nullable 필드로 포함�
   await expect(response.json()).resolves.toHaveProperty('staffNumber', null);
 });
 
-it('유효한 POST를 정규화해 가입을 마친다', async () => {
-  const response = await post({
-    ...validBody,
-    name: `  ${validBody.name}  `,
-  });
-
-  expect(response.status).toBe(201);
-  await expect(response.json()).resolves.toEqual(completeProfileResponse);
-  expect(usersService.completeMyProfile).toHaveBeenCalledWith(
-    githubId,
-    validBody,
-  );
-});
-
 it('유효한 PATCH를 정규화해 갱신한다', async () => {
   const response = await patch({
     ...validBody,
@@ -246,25 +227,11 @@ it('연락처 구분자가 있는 PATCH 입력을 400 SYS_003으로 거부한다
   expect(usersService.patchMyProfile).not.toHaveBeenCalled();
 });
 
-it('학번 없는 name·department POST도 DTO 검증을 통과한다', async () => {
-  const response = await post({
-    name: validBody.name,
-    department: validBody.department,
-  });
-
-  expect(response.status).toBe(201);
-  expect(usersService.completeMyProfile).toHaveBeenCalledWith(githubId, {
-    name: validBody.name,
-    department: validBody.department,
-  });
-});
-
 it('학과가 없는 이름만의 요청을 400 SYS_003으로 거부한다', async () => {
-  const response = await post({ name: validBody.name });
+  const response = await patch({ name: validBody.name });
 
   expect(response.status).toBe(400);
   await expect(response.json()).resolves.toMatchObject({ code: 'SYS_003' });
-  expect(usersService.completeMyProfile).not.toHaveBeenCalled();
   expect(usersService.patchMyProfile).not.toHaveBeenCalled();
 });
 
@@ -322,7 +289,6 @@ it.each([
 
   expect(response.status).toBe(400);
   await expect(response.json()).resolves.toMatchObject({ code: 'SYS_003' });
-  expect(usersService.completeMyProfile).not.toHaveBeenCalled();
   expect(usersService.patchMyProfile).not.toHaveBeenCalled();
 });
 

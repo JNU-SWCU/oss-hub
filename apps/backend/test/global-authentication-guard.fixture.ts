@@ -87,7 +87,7 @@ export async function databaseSessionPrincipal(
   if (user === null || user.accountStatus !== AccountStatus.ACTIVE)
     throw new DomainException(AUTH_ERROR_CODES[AuthErrorCode.UNAUTHENTICATED]);
   const profileService = new UserProfileService();
-  const memberKind = user.type === 'UNSELECTED' ? null : user.type;
+  const memberKind = user.type;
   return {
     id: user.id,
     githubId: user.githubId,

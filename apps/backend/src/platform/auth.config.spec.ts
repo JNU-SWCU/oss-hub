@@ -3,87 +3,6 @@ import { randomBytes } from 'node:crypto';
 import { Test } from '@nestjs/testing';
 import { loadRuntimeConfig } from './runtime-config.config';
 
-describe('initial-roles', () => {
-  describe('parseInitialRoles', () => {
-    it('유효한 githubId와 설정 값을 canonical 사실로 펼친다', () => {
-      expect(
-        AuthConfig.parseInitialRoles('101:ADMIN,202:STAFF,303:STUDENT'),
-      ).toEqual(
-        new Map([
-          [
-            101n,
-            { memberKind: null, hasStaffAccess: false, hasAdminAccess: true },
-          ],
-          [
-            202n,
-            {
-              memberKind: 'STAFF',
-              hasStaffAccess: true,
-              hasAdminAccess: false,
-            },
-          ],
-          [
-            303n,
-            {
-              memberKind: 'STUDENT',
-              hasStaffAccess: false,
-              hasAdminAccess: false,
-            },
-          ],
-        ]),
-      );
-    });
-
-    it('항목 경계의 공백은 허용한다', () => {
-      expect(AuthConfig.parseInitialRoles(' 101:STAFF , 202:STUDENT ')).toEqual(
-        new Map([
-          [
-            101n,
-            {
-              memberKind: 'STAFF',
-              hasStaffAccess: true,
-              hasAdminAccess: false,
-            },
-          ],
-          [
-            202n,
-            {
-              memberKind: 'STUDENT',
-              hasStaffAccess: false,
-              hasAdminAccess: false,
-            },
-          ],
-        ]),
-      );
-    });
-
-    it.each(['0:ADMIN', '-1:ADMIN', '+1:ADMIN', '1 01:ADMIN'])(
-      'canonical positive decimal githubId가 아니면 거부한다',
-      (raw) => {
-        expect(() => AuthConfig.parseInitialRoles(raw)).toThrow(
-          'AUTH_INITIAL_ROLES',
-        );
-      },
-    );
-
-    it('알 수 없는 역할을 거부한다', () => {
-      expect(() => AuthConfig.parseInitialRoles('101:OWNER')).toThrow(
-        'AUTH_INITIAL_ROLES',
-      );
-    });
-
-    it('중복 githubId를 거부한다', () => {
-      expect(() => AuthConfig.parseInitialRoles('101:ADMIN,101:STAFF')).toThrow(
-        '중복',
-      );
-    });
-
-    it.each([undefined, '', '   '])('빈 값은 빈 맵이다', (raw) => {
-      expect(AuthConfig.parseInitialRoles(raw)).toEqual(new Map());
-    });
-  });
-});
-
 const BASE_ENV = { ...process.env };
 const AUTH_ENV_KEYS = [
   'NODE_ENV',
@@ -92,7 +11,6 @@ const AUTH_ENV_KEYS = [
   'GITHUB_OAUTH_CLIENT_ID',
   'GITHUB_OAUTH_CLIENT_SECRET',
   'GITHUB_OAUTH_CALLBACK_URL',
-  'AUTH_INITIAL_ROLES',
 ] as const;
 
 function withEnv(env: NodeJS.ProcessEnv, run: () => void): void {
@@ -324,29 +242,6 @@ describe('AuthConfig', () => {
         expect(() => authConfig()).toThrow('SESSION_SECRET');
       },
     );
-  });
-});
-
-describe('AuthConfig 초기 역할 시드', () => {
-  it('설정되면 역할을, 미등록·미설정이면 null을 반환한다', () => {
-    withEnv(requiredAuthEnv({ AUTH_INITIAL_ROLES: '101:STAFF' }), () => {
-      const config = authConfig();
-      expect(config.resolveInitialRole(101n)).toEqual({
-        memberKind: 'STAFF',
-        hasStaffAccess: true,
-        hasAdminAccess: false,
-      });
-      expect(config.resolveInitialRole(999n)).toBeNull();
-    });
-    withEnv(requiredAuthEnv(), () => {
-      expect(authConfig().resolveInitialRole(101n)).toBeNull();
-    });
-  });
-
-  it('형식 오류는 validate에서 즉시 실패한다', () => {
-    withEnv(requiredAuthEnv({ AUTH_INITIAL_ROLES: '0:ADMIN' }), () => {
-      expect(() => authConfig()).toThrow('AUTH_INITIAL_ROLES');
-    });
   });
 });
 

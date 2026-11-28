@@ -248,7 +248,11 @@ it('rolls back a staff link when the team history write fails', async () => {
 
 it('answers a non-leader member with 404 before GitHub', async () => {
   const successor = await prisma.user.create({
-    data: { githubId: targetGithubId + 5n, nickname: 'synthetic-successor' },
+    data: {
+      githubId: targetGithubId + 5n,
+      nickname: 'synthetic-successor',
+      type: 'STUDENT',
+    },
   });
   await prisma.teamMember.create({
     data: { teamId, programId, userId: successor.id },

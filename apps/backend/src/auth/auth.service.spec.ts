@@ -1,11 +1,8 @@
+import { SignupTokenService } from '../platform/signup-token.service';
 import { MemberKind } from '../users/user-contract.config';
 import { type LoginHistoryPage, type AuthUser } from './http-auth.types';
 import { LOGIN_HISTORY_EVENTS, AuthConfig } from '../platform/auth.config';
-import {
-  LoginHistoryRepository,
-  type AuthRepository,
-  type AuthTransactionStore,
-} from './auth.repository';
+import { LoginHistoryRepository, type AuthRepository } from './auth.repository';
 import { LoginHistoryService, AuthService } from './auth.service';
 import { AccountStatus, ActivityVisibility } from '@prisma/client';
 import { decodeJwt } from 'jose';
@@ -98,16 +95,10 @@ function jsonResponse(status: number, body: unknown): Response {
   } as Response;
 }
 describe('AuthService', () => {
-  const upsertUser = jest.fn();
-  const withTransaction = jest
-    .fn()
-    .mockImplementation(
-      (operation: (store: AuthTransactionStore) => Promise<unknown>) =>
-        operation({ upsertUser }),
-    );
+  const refreshIdentity = jest.fn();
   const findByGithubId = jest.fn();
   const repository = {
-    withTransaction,
+    refreshIdentity,
     findByGithubId,
   } as unknown as AuthRepository;
   let service: AuthService;
@@ -115,7 +106,8 @@ describe('AuthService', () => {
   let activityDb: PrismaService;
   beforeEach(() => {
     jest.clearAllMocks();
-    upsertUser.mockResolvedValue({ user: syntheticUser, isNew: true });
+    findByGithubId.mockReset().mockResolvedValue(syntheticUser);
+    refreshIdentity.mockResolvedValue(syntheticUser);
     fetchMock = jest.spyOn(globalThis, 'fetch');
     activityDb = new PrismaService();
     const publicTokens = new CollectionPublicTokenService(
@@ -130,6 +122,7 @@ describe('AuthService', () => {
         new CollectionUserActivityRepository(activityDb),
         new CollectionDiscoveryClient({}, publicTokens),
       ),
+      new SignupTokenService(buildConfig()),
     );
   });
   afterEach(async () => {
@@ -170,7 +163,7 @@ describe('AuthService', () => {
       url.searchParams.get('state'),
     );
   });
-  it('happy path: code 교환 → 프로필·이메일 조회 → upsert, 토큰은 반환값에 없다', async () => {
+  it('happy path: code 교환 → 프로필·이메일 조회 → 회원 정보 갱신, 토큰은 반환값에 없다', async () => {
     const observePrivate = jest
       .spyOn(CollectionUserActivityService.prototype, 'observePrivate')
       .mockResolvedValue(undefined);
@@ -196,15 +189,17 @@ describe('AuthService', () => {
       state: flow.state,
       flowCookie: authSessionService.encodeFlowCookie(flow),
     });
-    expect(login).toEqual({ user: syntheticUser, isNew: true });
-    expect(upsertUser).toHaveBeenCalledWith({
-      githubId: 424242n,
-      login: 'synthetic-login',
-      name: null,
-      avatarUrl: null,
-      email: 'primary@example.com',
-    });
-    expect(withTransaction).toHaveBeenCalledTimes(1);
+    expect(login).toEqual({ user: syntheticUser, kind: 'MEMBER' });
+    expect(refreshIdentity).toHaveBeenCalledWith(
+      {
+        githubId: 424242n,
+        login: 'synthetic-login',
+        name: null,
+        avatarUrl: null,
+        email: 'primary@example.com',
+      },
+      syntheticUser.sessionVersion,
+    );
     expect(fetchMock).toHaveBeenCalledTimes(3);
     const emailCall = fetchMock.mock.calls[2] as
       [string, RequestInit] | undefined;
@@ -234,8 +229,7 @@ describe('AuthService', () => {
         errorCode: { code: AuthErrorCode.OAUTH_FLOW_INVALID },
       });
       expect(fetchMock).not.toHaveBeenCalled();
-      expect(withTransaction).not.toHaveBeenCalled();
-      expect(upsertUser).not.toHaveBeenCalled();
+      expect(refreshIdentity).not.toHaveBeenCalled();
     },
   );
   it('code 교환 응답에 access_token이 없으면 실패한다 (DB 쓰기 없음)', async () => {
@@ -248,9 +242,55 @@ describe('AuthService', () => {
         flowCookie: authSessionService.encodeFlowCookie(flow),
       }),
     ).rejects.toThrow('access_token');
-    expect(withTransaction).not.toHaveBeenCalled();
-    expect(upsertUser).not.toHaveBeenCalled();
+    expect(refreshIdentity).not.toHaveBeenCalled();
   });
+  it.each([
+    [null, 'NEW'],
+    [{ ...syntheticUser, accountStatus: AccountStatus.DEACTIVATED }, 'REENTRY'],
+    [
+      {
+        ...syntheticUser,
+        accountStatus: AccountStatus.DEACTIVATED,
+        memberKind: 'STAFF',
+      },
+      'BLOCKED',
+    ],
+  ] as const)(
+    'does not write or collect before signup (%s)',
+    async (user, mode) => {
+      findByGithubId.mockResolvedValueOnce(user);
+      const flow = authSessionService.createFlowState();
+      fetchMock
+        .mockResolvedValueOnce(
+          jsonResponse(200, { access_token: 'synthetic-token' }),
+        )
+        .mockResolvedValueOnce(
+          jsonResponse(200, { id: 424242, login: 'synthetic-login' }),
+        )
+        .mockResolvedValueOnce(jsonResponse(200, []));
+      const result = await service.completeLogin({
+        code: 'synthetic',
+        state: flow.state,
+        flowCookie: authSessionService.encodeFlowCookie(flow),
+      });
+      if (mode === 'BLOCKED') {
+        expect(result).toEqual({ kind: 'BLOCKED' });
+      } else {
+        expect(result.kind).toBe('SIGNUP');
+        if (result.kind !== 'SIGNUP') throw new Error('Expected signup token');
+        await expect(
+          new SignupTokenService(buildConfig()).read(result.token),
+        ).resolves.toMatchObject({
+          mode,
+          githubId: '424242',
+          accessToken: 'synthetic-token',
+          ...(user ? { uid: user.id, sv: user.sessionVersion } : {}),
+        });
+      }
+      expect(refreshIdentity).not.toHaveBeenCalled();
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+    },
+  );
   describe('로그인 후 비공개 기여', () => {
     const token = 'synthetic-private-access-token';
     const observedAt = new Date('2026-12-31T15:00:01.000Z');
@@ -296,8 +336,7 @@ describe('AuthService', () => {
     }
     function expectNoTokenInRepositoriesOrLogs() {
       const calls: unknown = [
-        withTransaction.mock.calls,
-        upsertUser.mock.calls,
+        refreshIdentity.mock.calls,
         findByGithubId.mock.calls,
         privateUpsert.mock.calls,
         databaseWrite.mock.calls,
@@ -344,7 +383,7 @@ describe('AuthService', () => {
     it('동일한 서울 연도 구간을 조회해 필드별 차이를 PRIVATE으로 저장한다', async () => {
       const input = prepareLogin();
       fetchMock.mockImplementation((_url, init) => {
-        expect(upsertUser).toHaveBeenCalledTimes(1);
+        expect(refreshIdentity).toHaveBeenCalledTimes(1);
         return Promise.resolve(
           metricsResponse(
             new Headers(init?.headers).get('Authorization') ===
@@ -354,7 +393,7 @@ describe('AuthService', () => {
       });
       const login = await service.completeLogin(input);
       await flushPromises();
-      expect(login).toEqual({ user: syntheticUser, isNew: true });
+      expect(login).toEqual({ user: syntheticUser, kind: 'MEMBER' });
       expect(privateUpsert).toHaveBeenCalledTimes(1);
       expect(privateUpsert).toHaveBeenCalledWith({
         githubId: 424242n,
@@ -427,7 +466,7 @@ describe('AuthService', () => {
         });
         const login = await service.completeLogin(input);
         await flushPromises();
-        expect(login).toEqual({ user: syntheticUser, isNew: true });
+        expect(login).toEqual({ user: syntheticUser, kind: 'MEMBER' });
         expect(fetchMock.mock.calls.length).toBeGreaterThanOrEqual(5);
         expect(privateUpsert).not.toHaveBeenCalled();
         expect(warn).toHaveBeenCalledTimes(1);
@@ -440,7 +479,7 @@ describe('AuthService', () => {
       fetchMock.mockResolvedValue(metricsResponse(true));
       const login = await service.completeLogin(input);
       await flushPromises();
-      expect(login).toEqual({ user: syntheticUser, isNew: true });
+      expect(login).toEqual({ user: syntheticUser, kind: 'MEMBER' });
       expect(privateUpsert).toHaveBeenCalledTimes(1);
       expect(databaseWrite).toHaveBeenCalledTimes(2);
       expect(warn).not.toHaveBeenCalled();
@@ -451,7 +490,7 @@ describe('AuthService', () => {
       databaseWrite.mockRejectedValue(new Error(`database failure ${token}`));
       const login = await service.completeLogin(input);
       await flushPromises();
-      expect(login.user).toEqual(syntheticUser);
+      expect(login).toEqual({ user: syntheticUser, kind: 'MEMBER' });
       expect(databaseWrite).toHaveBeenCalledTimes(1);
       expect(warn).toHaveBeenCalledTimes(1);
       expect(warn).toHaveBeenCalledWith({ kind: 'UNKNOWN' });
@@ -468,7 +507,7 @@ describe('AuthService', () => {
       fetchMock.mockReturnValue(pendingQuery);
       const login = await service.completeLogin(input);
       await flushPromises();
-      expect(login.user).toEqual(syntheticUser);
+      expect(login).toEqual({ user: syntheticUser, kind: 'MEMBER' });
       expect(fetchMock).toHaveBeenCalledTimes(5);
       expect(privateUpsert).not.toHaveBeenCalled();
       finishQuery(metricsResponse(true));
@@ -487,7 +526,7 @@ describe('AuthService', () => {
     };
     findByGithubId.mockResolvedValueOnce({
       ...staffUser,
-      selectedMemberKind: 'STAFF',
+
       approvalStatus: 'APPROVED',
       profileCreatedAt: new Date('2026-01-01'),
       studentId: null,

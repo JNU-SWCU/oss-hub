@@ -241,7 +241,7 @@ export class TeamInvitationsService {
       account?.accountStatus === AccountStatus.ACTIVE &&
       this.userProfileService.isStaffEligible({
         accountStatus: account.accountStatus,
-        memberKind: account.type === 'UNSELECTED' ? null : account.type,
+        memberKind: account.type,
         hasStaffAccess:
           account.type === 'STAFF' && account.approvalStatus === 'APPROVED',
         isProfileComplete:

@@ -24,6 +24,36 @@ import { HistoryMetadataService } from '../platform/history-metadata.service';
 import { AdminAccessMutationService } from './admin-access-mutation.service';
 import { UserProfileService } from './user-profile.service';
 describe('AdminAccessService mutation', () => {
+  it('rejects reactivation of a reset account without writing', async () => {
+    const repository = new InMemoryAdminAccessRepository();
+    repository.target = accessUser({
+      memberKind: null,
+      selectedMemberKind: null,
+      accountStatus: AccountStatus.DEACTIVATED,
+    });
+    const audit = auditLogHarness();
+    const service = new AdminAccessService(
+      repository,
+      audit.service,
+      new AdminAccessMutationService(
+        new HistoryMetadataService(),
+        new UserProfileService(),
+      ),
+    );
+    await expect(
+      service.patchAccess(ADMIN_GITHUB_ID, 'target', {
+        expectedRole: null,
+        desiredRole: null,
+        expectedAccountStatus: AccountStatus.DEACTIVATED,
+        desiredAccountStatus: AccountStatus.ACTIVE,
+        expectedPendingRequest: null,
+      }),
+    ).rejects.toMatchObject({
+      errorCode: { code: RolesErrorCode.ACCESS_STATE_MISMATCH, status: 409 },
+    });
+    expect(repository.userUpdates).toEqual([]);
+    expect(audit.record).not.toHaveBeenCalled();
+  });
   it('rejects a stale expected role, account status, or pending request', async () => {
     const repository = new InMemoryAdminAccessRepository();
     const audit = auditLogHarness();
@@ -406,6 +436,7 @@ describe('AdminAccessService mutation', () => {
     const repository = new InMemoryAdminAccessRepository();
     repository.target = accessUser({
       ...roleFacts('ADMIN'),
+      memberKind: 'STUDENT',
       hasStaffAccess: false,
       hasAdminAccess: true,
     });
@@ -474,7 +505,7 @@ describe('AdminAccessService mutation', () => {
   ])('refuses to clear a confirmed %s role', async (_label, role) => {
     const repository = new InMemoryAdminAccessRepository();
     repository.target = accessUser({
-      memberKind: role === 'STUDENT' ? MemberKind.STUDENT : null,
+      memberKind: MemberKind.STUDENT,
       hasAdminAccess: role === 'ADMIN',
       pendingRequest: null,
     });

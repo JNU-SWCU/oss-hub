@@ -76,6 +76,7 @@ describe('external repository enrollment integration', () => {
         id: MEMBER_USER_ID,
         githubId: MEMBER_GITHUB_ID,
         nickname: 'synthetic-external-enrollment-member',
+        type: 'STUDENT',
       },
     });
     await seedRepo(prisma, {
@@ -267,6 +268,7 @@ describe('external repository enrollment integration', () => {
         id: CONSENT_USER_ID,
         githubId: CONSENT_GITHUB_ID,
         nickname: 'synthetic-own-enrollment-consent-user',
+        type: 'STUDENT',
       },
     });
     const consents = new ConsentsService(

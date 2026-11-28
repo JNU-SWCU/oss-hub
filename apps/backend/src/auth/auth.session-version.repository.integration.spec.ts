@@ -1,6 +1,7 @@
 import { assertIsolatedIntegrationDatabase } from '../../test/integration-database.guard';
 import { PrismaService } from '../platform/prisma.service';
 import { AuthRepository } from './auth.repository';
+import { canonicalUserCreate } from '../users/canonical-user-fixture';
 assertIsolatedIntegrationDatabase({
   databaseUrl: process.env.DATABASE_URL,
   runnerSentinel: process.env.OSS_HUB_INTEGRATION_RUNNER,
@@ -8,29 +9,23 @@ assertIsolatedIntegrationDatabase({
 const githubId = 9600000000009101n;
 const prisma = new PrismaService();
 const repository = new AuthRepository(prisma);
-type SessionVersionRow = {
-  readonly sessionVersion: number;
-};
 async function createSyntheticUser(): Promise<void> {
   await prisma.user.upsert({
     where: { githubId },
     update: { sessionVersion: 0 },
-    create: {
+    create: canonicalUserCreate({
+      id: 'test:auth:session-version',
       githubId,
       nickname: 'synthetic-session-version-user',
-    },
+    }),
   });
 }
 async function readSessionVersion(): Promise<number> {
-  const [row] = await prisma.$queryRaw<SessionVersionRow[]>`
-    SELECT "sessionVersion"
-    FROM "User"
-    WHERE "githubId" = ${githubId}
-  `;
-  if (row === undefined) {
-    throw new Error('Synthetic session-version user was not found');
-  }
-  return row.sessionVersion;
+  const { sessionVersion } = await prisma.user.findUniqueOrThrow({
+    where: { githubId },
+    select: { sessionVersion: true },
+  });
+  return sessionVersion;
 }
 beforeAll(async () => {
   await prisma.$connect();

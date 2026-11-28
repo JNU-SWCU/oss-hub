@@ -167,6 +167,7 @@ export async function createScaleCollectionFixture(
         id: `${CONTRIBUTOR_PREFIX}${index}`,
         githubId: BigInt(contributorId(index)),
         nickname: `synthetic-contributor-${index}`,
+        type: 'STUDENT',
       })),
     });
     await prisma.program.createMany({

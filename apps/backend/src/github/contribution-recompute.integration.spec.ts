@@ -73,6 +73,7 @@ describe('Contribution 재계산 (실 Postgres)', () => {
         id: `${PREFIX}-user`,
         githubId: MEMBER,
         nickname: `${PREFIX}-member`,
+        type: 'STUDENT',
       },
     });
   });

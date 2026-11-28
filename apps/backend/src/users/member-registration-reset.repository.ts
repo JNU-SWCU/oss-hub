@@ -130,12 +130,15 @@ export class MemberRegistrationResetRepository implements MemberRegistrationRese
     const changed = await transaction.user.updateMany({
       where: {
         id: target.id,
+        accountStatus: 'ACTIVE',
         type: target.type,
         approvalStatus: target.approvalStatus,
         approvalRequestId: target.approvalRequestId,
       },
       data: {
-        type: 'UNSELECTED',
+        type: null,
+        accountStatus: 'DEACTIVATED',
+        sessionVersion: { increment: 1 },
         approvalStatus: 'NOT_REQUIRED',
         approvalRequestId: null,
         approvalRequestedAt: null,

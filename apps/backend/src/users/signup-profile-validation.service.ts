@@ -6,63 +6,60 @@ import type {
   UserProfileRecord,
 } from './profile-validation.config';
 import { DepartmentType, MemberKind } from './user-contract.config';
+import type { SignupProfile } from './member-signup.types';
 import { UserProfileService } from './user-profile.service';
-import type { CompleteUserProfileInput } from './users.repository';
 
 @Injectable()
 export class SignupProfileValidationService {
   constructor(private readonly profile: UserProfileService) {}
 
   validate(
-    user: UserProfileRecord,
+    memberKind: MemberKind,
     input: PatchUserProfileInput,
-  ): CompleteUserProfileInput {
-    if (input.staffNumber !== undefined) {
-      throw this.invalidProfile(
-        '교직원 번호는 가입 완료 후 수정할 수 있습니다.',
-      );
-    }
-    const memberKind = user.selectedMemberKind ?? user.memberKind ?? null;
-    if (memberKind === null) {
-      throw this.invalidProfile('회원 유형을 먼저 선택해 주세요.');
-    }
+  ): SignupProfile {
     const name = this.profile.normalizeProfileText(input.name);
     if (!this.profile.isValidUserName(name)) {
       throw this.invalidProfile('이름 형식이 올바르지 않습니다.');
     }
     const { department, departmentType } = this.resolveProfileDepartment(
-      user,
+      {},
       input,
     );
     this.requireAllowedDepartmentType(memberKind, departmentType);
-    const isApprovedStaff =
-      memberKind === MemberKind.STAFF && user.approvalStatus === 'APPROVED';
+    const staffNumber = input.staffNumber ?? null;
+    if (
+      staffNumber !== null &&
+      (memberKind !== MemberKind.STAFF ||
+        !this.profile.isValidStaffNumber(staffNumber))
+    ) {
+      throw this.invalidProfile('교직원 번호 형식이 올바르지 않습니다.');
+    }
 
     return {
       name,
-      studentId: this.completionStudentId(memberKind, user, input),
+      studentId: this.signupStudentId(memberKind, input),
       department,
-      ...this.completionPhone(memberKind, user, input),
+      ...this.signupPhone(memberKind, input),
       memberKind,
       departmentType,
-      requestsStaffAccess: memberKind === MemberKind.STAFF && !isApprovedStaff,
+      staffNumber:
+        staffNumber === null
+          ? null
+          : this.profile.normalizeStaffNumber(staffNumber),
     };
   }
 
-  private completionStudentId(
+  private signupStudentId(
     memberKind: MemberKind,
-    user: UserProfileRecord,
     input: PatchUserProfileInput,
   ): string | null {
     switch (memberKind) {
       case MemberKind.STUDENT: {
-        const studentId = input.studentId ?? user.studentId;
-        const valid =
-          studentId !== null &&
-          (input.studentId === undefined
-            ? this.profile.isStoredStudentId(studentId)
-            : this.profile.isValidStudentId(studentId));
-        if (!valid) {
+        const studentId = input.studentId;
+        if (
+          studentId === undefined ||
+          !this.profile.isValidStudentId(studentId)
+        ) {
           throw this.invalidProfile('학생 가입에는 학번이 필요합니다.');
         }
         return studentId;
@@ -75,17 +72,12 @@ export class SignupProfileValidationService {
     }
   }
 
-  private completionPhone(
+  private signupPhone(
     memberKind: MemberKind,
-    user: UserProfileRecord,
     input: PatchUserProfileInput,
   ): { readonly phone?: string } {
     const phone = this.resolveProfilePhone(input);
-    if (
-      memberKind === MemberKind.STUDENT &&
-      phone.phone === undefined &&
-      (user.phone === null || user.phone === undefined)
-    ) {
+    if (memberKind === MemberKind.STUDENT && phone.phone === undefined) {
       throw this.invalidProfile('학생 가입에는 연락처가 필요합니다.');
     }
     return phone;
@@ -104,7 +96,7 @@ export class SignupProfileValidationService {
   }
 
   resolveProfileDepartment(
-    user: UserProfileRecord,
+    user: Pick<UserProfileRecord, 'departmentType'>,
     input: PatchUserProfileInput,
   ): { readonly department: string; readonly departmentType: DepartmentType } {
     if (input.department === undefined) {

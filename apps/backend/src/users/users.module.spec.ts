@@ -14,9 +14,9 @@ import { UsersModule } from './users.module';
 import { UsersService } from './users.service';
 import { ConsentsController } from './consents.controller';
 import { ConsentsService } from './consents.service';
-import { MemberOnboardingRepository } from './member-onboarding.repository';
-import { MemberOnboardingService } from './member-onboarding.service';
-import { OnboardingController } from './onboarding.controller';
+import { MemberSignupService } from './member-signup.service';
+import { StaffAccessRequestRepository } from './staff-access-request.repository';
+import { StaffAccessRequestService } from './staff-access-request.service';
 import { RoleRequestsController } from './role-requests.controller';
 
 describe('UsersModule admin access wiring', () => {
@@ -43,6 +43,7 @@ describe('UsersModule admin access wiring', () => {
     );
 
     expect(exports).toEqual([
+      MemberSignupService,
       UsersService,
       ConsentsService,
       AdminAccessMutationService,
@@ -63,7 +64,6 @@ describe('UsersModule admin access wiring', () => {
     expect(controllers).toEqual([
       AccountDeactivationController,
       UsersController,
-      OnboardingController,
       RoleRequestsController,
       ConsentsController,
     ]);
@@ -77,20 +77,20 @@ describe('UsersModule admin access wiring', () => {
 
     expect(providers).toEqual(
       expect.arrayContaining([
-        MemberOnboardingRepository,
-        MemberOnboardingService,
+        StaffAccessRequestRepository,
+        StaffAccessRequestService,
       ]),
     );
     expect(
       (
         Reflect.getMetadata(
           'design:paramtypes',
-          MemberOnboardingService,
+          StaffAccessRequestService,
         ) as unknown[]
       )[0],
-    ).toBe(MemberOnboardingRepository);
+    ).toBe(StaffAccessRequestRepository);
     expect(
-      Reflect.getMetadata('self:paramtypes', MemberOnboardingService),
+      Reflect.getMetadata('self:paramtypes', StaffAccessRequestService),
     ).toEqual([{ index: 1, param: ConsentsService }]);
   });
 });

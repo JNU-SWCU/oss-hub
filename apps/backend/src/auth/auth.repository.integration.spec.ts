@@ -14,7 +14,6 @@ assertIsolatedIntegrationDatabase({
 const prisma = new PrismaService();
 const repository = new AuthRepository(prisma);
 const githubId = 9600000000009001n;
-const staffGithubId = 9600000000009002n;
 const pendingStaffGithubId = 9600000000009003n;
 const revokedStaffGithubId = 9600000000009004n;
 const rejectedStaffGithubId = 9600000000009005n;
@@ -27,75 +26,50 @@ const profile = {
   email: null,
 };
 function login(id: bigint) {
-  return repository.withTransaction((store) =>
-    store.upsertUser({
-      ...profile,
-      githubId: id,
-      login: `synthetic-oauth-${id}`,
-    }),
+  return repository.refreshIdentity(
+    { ...profile, githubId: id, login: `synthetic-oauth-${id}` },
+    0,
   );
 }
 beforeAll(() => prisma.$connect());
 afterAll(() => prisma.$disconnect());
 
-it('동시 최초 로그인은 GitHub 이름을 저장하지 않고 이후 로그인은 사용자 입력 이름을 보존한다', async () => {
-  const firstLogins = await Promise.all([
-    repository.withTransaction((store) => store.upsertUser(profile)),
-    repository.withTransaction((store) => store.upsertUser(profile)),
-  ]);
-  expect(firstLogins.filter((result) => result.isNew)).toHaveLength(1);
-  const user = await prisma.user.findUniqueOrThrow({ where: { githubId } });
-  expect(user).toMatchObject({
-    name: null,
-    profileCreatedAt: null,
-    type: 'UNSELECTED',
-  });
-  await prisma.user.update({
-    where: { id: user.id },
+it('refreshes GitHub identity without overwriting a profile name or notification email', async () => {
+  const user = await prisma.user.create({
     data: {
-      type: 'STUDENT',
-      name: '사용자 입력 이름',
-      studentId: '900001',
-      department: '인공지능학부',
-      departmentType: 'DEPARTMENT',
-      profileCreatedAt: new Date(),
-      profileUpdatedAt: new Date(),
+      ...canonicalUserCreate({
+        id: 'test:auth:student',
+        githubId,
+        nickname: 'synthetic-oauth-user',
+        memberKind: 'STUDENT',
+      }),
+      notificationEmail: 'retained@example.com',
     },
   });
-  const returning = await repository.withTransaction((store) =>
-    store.upsertUser({
+  const returning = await repository.refreshIdentity(
+    {
       ...profile,
       login: 'synthetic-oauth-user-renamed',
-      name: '변경된 GitHub 이름',
-    }),
+      email: 'upstream@example.com',
+    },
+    user.sessionVersion,
   );
   expect(returning).toMatchObject({
-    isNew: false,
-    user: {
-      nickname: 'synthetic-oauth-user-renamed',
-      name: '사용자 입력 이름',
-    },
+    nickname: 'synthetic-oauth-user-renamed',
+    name: user.name,
   });
   await expect(
-    prisma.userHistory.count({
-      where: { userId: user.id, event: 'SIGNED_UP' },
+    prisma.user.findUniqueOrThrow({
+      where: { githubId },
+      select: { notificationEmail: true },
     }),
-  ).resolves.toBe(1);
-});
-
-it('최초 로그인은 예전 STAFF 시드 대상도 자동 승인하지 않는다', async () => {
-  await login(staffGithubId);
-  const user = await prisma.user.findUniqueOrThrow({
-    where: { githubId: staffGithubId },
-    include: { admin: true },
-  });
-  expect(user).toMatchObject({
-    type: 'UNSELECTED',
-    approvalStatus: 'NOT_REQUIRED',
-    approvalRequestId: null,
-    admin: null,
-  });
-  await expect(requestHistory(prisma, user.id)).resolves.toEqual([]);
+  ).resolves.toMatchObject({ notificationEmail: 'retained@example.com' });
+  await expect(
+    repository.refreshIdentity(profile, user.sessionVersion + 1),
+  ).resolves.toBeNull();
+  await expect(
+    prisma.userHistory.count({ where: { userId: user.id } }),
+  ).resolves.toBe(0);
 });
 
 it.each([
@@ -119,13 +93,14 @@ it.each([
     });
     const before = await requestHistory(prisma, user.id);
     const result = await login(id);
-    expect(result.user).toMatchObject({
+    expect(result).toMatchObject({
       memberKind: 'STAFF',
       approvalStatus: status,
       hasAdminAccess: false,
     });
     const stored = await prisma.user.findUniqueOrThrow({
       where: { id: user.id },
+      select: { approvalStatus: true, approvalRequestId: true },
     });
     expect(stored).toMatchObject({
       approvalStatus: status,
@@ -157,9 +132,12 @@ it('회수 뒤 다시 승인된 계정은 로그인해도 확정된 승인과 �
   });
   const before = await requestHistory(prisma, user.id);
   const result = await login(reapprovedStaffGithubId);
-  expect(result.user.approvalStatus).toBe('APPROVED');
+  expect(result?.approvalStatus).toBe('APPROVED');
   await expect(
-    prisma.user.findUniqueOrThrow({ where: { id: user.id } }),
+    prisma.user.findUniqueOrThrow({
+      where: { id: user.id },
+      select: { approvalStatus: true, approvalRequestId: true },
+    }),
   ).resolves.toMatchObject({
     approvalStatus: 'APPROVED',
     approvalRequestId: approved.id,

@@ -30,6 +30,16 @@
     "access": "OPTIONAL_SESSION"
   },
   {
+    "method": "GET",
+    "path": "/api/v1/auth/signup",
+    "access": "PUBLIC"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/signup",
+    "access": "PUBLIC"
+  },
+  {
     "method": "POST",
     "path": "/api/v1/consents",
     "access": "PROTECTED"
@@ -152,16 +162,6 @@
   {
     "method": "GET",
     "path": "/api/v1/milestones/:milestoneId/documents/collection/archive",
-    "access": "PROTECTED"
-  },
-  {
-    "method": "GET",
-    "path": "/api/v1/onboarding/role",
-    "access": "PROTECTED"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/onboarding/role",
     "access": "PROTECTED"
   },
   {
@@ -691,11 +691,6 @@
   },
   {
     "method": "PATCH",
-    "path": "/api/v1/users/me/profile",
-    "access": "PROTECTED"
-  },
-  {
-    "method": "POST",
     "path": "/api/v1/users/me/profile",
     "access": "PROTECTED"
   }

@@ -217,7 +217,8 @@ it('counts only student authors in program and public totals', async () => {
     unselected: {
       id: `${scope}-unselected`,
       githubId: base + 4n,
-      type: 'UNSELECTED',
+      accountStatus: 'DEACTIVATED',
+      type: null,
     },
   } as const;
   const unregistered = base + 5n;

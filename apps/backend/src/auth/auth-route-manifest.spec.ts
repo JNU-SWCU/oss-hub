@@ -83,13 +83,13 @@ describe('authentication route metadata manifest', () => {
     expect(routesByAccess[AUTH_ROUTE_ACCESS.PUBLIC]).toEqual(
       EXPECTED_PUBLIC_AUTH_ROUTES,
     );
-    expect(routesByAccess[AUTH_ROUTE_ACCESS.PUBLIC]).toHaveLength(12);
+    expect(routesByAccess[AUTH_ROUTE_ACCESS.PUBLIC]).toHaveLength(14);
     expect(routesByAccess[AUTH_ROUTE_ACCESS.OPTIONAL_SESSION]).toEqual(
       EXPECTED_OPTIONAL_SESSION_AUTH_ROUTES,
     );
     expect(routesByAccess[AUTH_ROUTE_ACCESS.OPTIONAL_SESSION]).toHaveLength(6);
-    expect(routesByAccess[AUTH_ROUTE_ACCESS.PROTECTED]).toHaveLength(122);
-    expect(manifest).toHaveLength(140);
+    expect(routesByAccess[AUTH_ROUTE_ACCESS.PROTECTED]).toHaveLength(119);
+    expect(manifest).toHaveLength(139);
     expect(
       manifest.filter(
         ({ method, path }) =>

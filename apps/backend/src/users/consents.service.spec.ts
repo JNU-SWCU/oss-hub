@@ -3,7 +3,7 @@ import { UserPolicyRepository } from './user-policy.repository';
 import { AccountStatus } from '@prisma/client';
 import { DomainException } from '../platform/error-code.error';
 import { ConsentErrorCode } from './consent-error-code.error';
-import { ConsentRecord } from './member-onboarding.repository';
+import { ConsentRecord } from './user-policy.repository';
 import {
   ConsentsService,
   CONSENT_POLICY_VERSION,
@@ -75,7 +75,6 @@ describe('ConsentsService.getCurrent', () => {
     const status = await service.getCurrent(syntheticGithubId);
     expect(status.consented).toBe(false);
     expect(status.policy).toBe(CURRENT_CONSENT_POLICY);
-    expect(status.policy.nextUrl).toBe('/onboarding/role');
     expect(findConsent).toHaveBeenCalledWith(
       syntheticUserId,
       CURRENT_CONSENT_POLICY.policyVersion,
@@ -186,7 +185,7 @@ describe('ConsentsService.requireCurrent', () => {
       service.requireCurrent(syntheticGithubId),
     ).resolves.toBeUndefined();
   });
-  it('현행 정책 동의가 있으면 후속 온보딩을 허용한다', async () => {
+  it('현행 정책 동의가 있으면 동의 요건을 통과한다', async () => {
     const { service } = buildService({
       findConsent: jest.fn().mockResolvedValue(syntheticConsent),
     });
@@ -218,7 +217,7 @@ describe('ConsentsService.accept', () => {
     });
     expect(createConsent).not.toHaveBeenCalled();
   });
-  it('현행 버전 + 필수 항목 전체 동의는 레코드를 만들고 nextUrl을 돌려준다', async () => {
+  it('현행 버전 + 필수 항목 전체 동의는 레코드를 만들고 동의 결과를 돌려준다', async () => {
     const { service, createConsent } = buildService();
     const grant = await service.accept(syntheticGithubId, {
       policyVersion: CURRENT_CONSENT_POLICY.policyVersion,
@@ -231,7 +230,6 @@ describe('ConsentsService.accept', () => {
     expect(grant).toEqual({
       policyVersion: CURRENT_CONSENT_POLICY.policyVersion,
       consentedAt: syntheticConsent.consentedAt,
-      nextUrl: '/onboarding/role',
     });
   });
   it('acceptedItems 순서는 판정에 영향을 주지 않는다', async () => {
@@ -240,7 +238,7 @@ describe('ConsentsService.accept', () => {
       policyVersion: CURRENT_CONSENT_POLICY.policyVersion,
       acceptedItems: [...allRequiredKeys].reverse(),
     });
-    expect(grant.nextUrl).toBe('/onboarding/role');
+    expect(grant.policyVersion).toBe(CURRENT_CONSENT_POLICY.policyVersion);
   });
   it('과거 policyVersion은 항목도 잘못됐을 때 409 CON_002를 우선한다', async () => {
     const { service, createConsent } = buildService();

@@ -2,19 +2,11 @@ import { SignupProfileValidationService } from './signup-profile-validation.serv
 import { DepartmentType, MemberKind } from './user-contract.config';
 import { DomainException } from '../platform/error-code.error';
 import { SystemErrorCode } from '../platform/system-error-code.error';
-import { profileRecord } from './member-authority-test-fixtures';
-import type { UsersRepositoryPort } from './users.repository';
 import type { PatchUserProfileInput } from './profile-validation.config';
-import { UsersService } from './users.service';
-import { HistoryMetadataService } from '../platform/history-metadata.service';
 import { UserProfileService } from './user-profile.service';
 const validator = new SignupProfileValidationService(new UserProfileService());
-const student = profileRecord('negative-student');
-const staff = profileRecord('negative-staff', {
-  memberKind: MemberKind.STAFF,
-  hasStaffAccess: true,
-  selectedMemberKind: MemberKind.STAFF,
-});
+const student = MemberKind.STUDENT;
+const staff = MemberKind.STAFF;
 const validStudentInput = {
   name: '합성 학생',
   studentId: '801020',
@@ -30,9 +22,9 @@ function errorCode(operation: () => unknown): string {
     }
     throw error;
   }
-  throw new TypeError('Expected profile completion to fail');
+  throw new TypeError('Expected profile signup to fail');
 }
-describe('member authority completion negative contract', () => {
+describe('member authority signup negative contract', () => {
   it.each([
     [
       'partial affiliation kind',
@@ -78,36 +70,11 @@ describe('member authority completion negative contract', () => {
     ['staff student ID', staff, validStudentInput],
   ] satisfies readonly (readonly [
     string,
-    typeof student,
+    MemberKind,
     PatchUserProfileInput,
   ])[])('%s fails closed', (_label, target, input) => {
     expect(errorCode(() => validator.validate(target, input))).toBe(
       SystemErrorCode.VALIDATION_FAILED,
     );
-  });
-  it('duplicate student ID maps to the stable conflict code', async () => {
-    const completeProfileIfUnchanged = jest
-      .fn()
-      .mockResolvedValue('student-id-taken');
-    const repository: UsersRepositoryPort = {
-      findByGithubId: jest.fn().mockResolvedValue(student),
-      listParticipationMemberships: jest.fn().mockResolvedValue([]),
-      completeProfileIfUnchanged,
-      fillStudentId: jest.fn(),
-      updateProfileFields: jest.fn(),
-    };
-    const service = new UsersService(
-      repository,
-      { requireCurrent: () => Promise.resolve(undefined) },
-      { record: jest.fn() },
-      new HistoryMetadataService(),
-      new UserProfileService(),
-      new SignupProfileValidationService(new UserProfileService()),
-    );
-    const completion = service.completeMyProfile(801020n, validStudentInput);
-    await expect(completion).rejects.toMatchObject({
-      errorCode: { code: 'USR_004', status: 409 },
-    });
-    expect(completeProfileIfUnchanged).toHaveBeenCalledTimes(1);
   });
 });

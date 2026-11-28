@@ -7,13 +7,8 @@ import { assertIsolatedIntegrationDatabase } from '../../test/integration-databa
 import { UserHistoryRepository } from './user-history.repository';
 import { PrismaService } from '../platform/prisma.service';
 import { ReadCapExceededError } from '../platform/read-cap.error';
-import { canonicalCompletion } from './member-authority-test-fixtures';
 import { UsersService } from './users.service';
-import {
-  UsersRepository,
-  type ProfileCompletionOutcome,
-  type UsersRepositoryPort,
-} from './users.repository';
+import { UsersRepository, type UsersRepositoryPort } from './users.repository';
 import { HistoryMetadataService } from '../platform/history-metadata.service';
 import { UserProfileService } from './user-profile.service';
 const userProfileService = new UserProfileService();
@@ -48,8 +43,8 @@ type StoredProfileFields = {
   readonly departmentType: DepartmentType;
 };
 type PhoneAuditCallback = Parameters<
-  UsersRepositoryPort['completeProfileIfUnchanged']
->[2];
+  UsersRepositoryPort['updateProfileFields']
+>[3];
 type StaffNumberAuditCallback = Parameters<
   UsersRepositoryPort['updateProfileFields']
 >[2];
@@ -78,16 +73,17 @@ async function completeProfileFor(
   },
   memberKind: MemberKind = MemberKind.STUDENT,
   departmentType: DepartmentType = DepartmentType.DEPARTMENT,
-): Promise<ProfileCompletionOutcome> {
-  const current = await repository.findByGithubId(profileGithubId);
-  if (!current) {
-    throw new Error('합성 프로필 사용자가 존재해야 합니다.');
-  }
-  return repository.completeProfileIfUnchanged(
-    current,
-    canonicalCompletion(profile, memberKind, departmentType),
-    recordPhoneAudit,
-  );
+): Promise<void> {
+  await prisma.user.update({
+    where: { githubId: profileGithubId },
+    data: {
+      ...profile,
+      type: memberKind,
+      departmentType,
+      profileCreatedAt: new Date(),
+      profileUpdatedAt: new Date(),
+    },
+  });
 }
 async function completeCurrentProfile(
   profile: {
@@ -97,7 +93,7 @@ async function completeCurrentProfile(
   },
   memberKind: MemberKind = MemberKind.STUDENT,
   departmentType: DepartmentType = DepartmentType.DEPARTMENT,
-): Promise<ProfileCompletionOutcome> {
+): Promise<void> {
   return completeProfileFor(githubId, profile, memberKind, departmentType);
 }
 async function currentStoredProfile(id: bigint) {
@@ -160,7 +156,7 @@ beforeEach(async () => {
       profileCreatedAt: null,
       profileUpdatedAt: null,
       phone: null,
-      type: 'UNSELECTED',
+      type: 'STUDENT',
       approvalStatus: 'NOT_REQUIRED',
       approvalRequestId: null,
       approvalRequestedAt: null,
@@ -209,7 +205,7 @@ afterAll(async () => {
       profileCreatedAt: null,
       profileUpdatedAt: null,
       phone: null,
-      type: 'UNSELECTED',
+      type: 'STUDENT',
       approvalStatus: 'NOT_REQUIRED',
       approvalRequestId: null,
       approvalRequestedAt: null,
@@ -221,7 +217,7 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 it('학번·학과를 User에 저장하고 다시 조회한다', async () => {
-  await expect(completeCurrentProfile(firstProfile)).resolves.toBe('completed');
+  await expect(completeCurrentProfile(firstProfile)).resolves.toBeUndefined();
   const profileCreatedAt: unknown = expect.any(Date);
   await expect(repository.findByGithubId(githubId)).resolves.toEqual({
     id: userId,
@@ -311,7 +307,7 @@ it('학번 없는 교직원 프로필은 User 행으로 저장된다', async () 
       MemberKind.STAFF,
       DepartmentType.PROGRAM_OFFICE,
     ),
-  ).resolves.toBe('completed');
+  ).resolves.toBeUndefined();
   await expect(readProfileRow()).resolves.toEqual([
     {
       name: '합성 교직원',
@@ -330,7 +326,7 @@ it('학번 없는 교직원 프로필은 User 행으로 저장된다', async () 
     department: '인공지능학부',
     approvalStatus: 'PENDING',
     hasAdminAccess: false,
-    hasPendingStaffRequest: true,
+    hasPendingStaffRequest: false,
   });
 });
 it('완료된 프로필의 이름·소속을 갱신할 수 있다', async () => {
@@ -348,7 +344,7 @@ it('완료된 프로필의 이름·소속을 갱신할 수 있다', async () => 
       MemberKind.STAFF,
       DepartmentType.PROGRAM_OFFICE,
     ),
-  ).resolves.toBe('completed');
+  ).resolves.toBeUndefined();
   await repository.updateProfileFields(
     await currentStoredProfile(githubId),
     {
@@ -370,20 +366,8 @@ it('완료된 프로필의 이름·소속을 갱신할 수 있다', async () => 
     },
   ]);
 });
-it('프로필 저장은 User 한 행에 canonical 사실을 남긴다', async () => {
-  const expected = firstProfile;
-  await expect(completeCurrentProfile(expected)).resolves.toBe('completed');
-  await expect(readProfileRow()).resolves.toEqual([
-    {
-      ...expected,
-      staffNumber: null,
-      memberKind: MemberKind.STUDENT,
-      departmentType: DepartmentType.DEPARTMENT,
-    },
-  ]);
-});
 it('완료 후 이름·학과 수정도 User만 갱신한다', async () => {
-  await expect(completeCurrentProfile(firstProfile)).resolves.toBe('completed');
+  await expect(completeCurrentProfile(firstProfile)).resolves.toBeUndefined();
   const mutableFields = {
     name: '합성 수정 사용자',
     department: '컴퓨터공학과',
@@ -421,7 +405,7 @@ it('교직원 번호를 설정해도 학번·회원 유형·권한과 완료 상
       MemberKind.STAFF,
       DepartmentType.PROGRAM_OFFICE,
     ),
-  ).resolves.toBe('completed');
+  ).resolves.toBeUndefined();
   await prisma.user.update({
     where: { id: staffNumberSetUserId },
     data: { admin: { create: { origin: 'BOOTSTRAP' } } },
@@ -452,7 +436,7 @@ it('교직원 번호를 설정해도 학번·회원 유형·권한과 완료 상
     memberKind: MemberKind.STAFF,
     approvalStatus: 'PENDING',
     hasAdminAccess: true,
-    hasPendingStaffRequest: true,
+    hasPendingStaffRequest: false,
   });
   if (!after) throw new TypeError('Expected saved profile fixture');
   expect(userProfileService.isCompleteUserProfile(after)).toBe(true);
@@ -485,7 +469,7 @@ it('교직원 번호 교체 감사는 잠긴 현재값을 before로 남긴다', 
       MemberKind.STAFF,
       DepartmentType.PROGRAM_OFFICE,
     ),
-  ).resolves.toBe('completed');
+  ).resolves.toBeUndefined();
   const initial = await repository.findByGithubId(staffNumberReplaceGithubId);
   if (!initial || initial.name === null || initial.department === null) {
     throw new Error('번호 교체 합성 사용자가 존재해야 합니다.');
@@ -575,7 +559,7 @@ it('교직원 번호를 null로 보내면 canonical 값을 지우고 감사한�
       MemberKind.STAFF,
       DepartmentType.PROGRAM_OFFICE,
     ),
-  ).resolves.toBe('completed');
+  ).resolves.toBeUndefined();
   const initial = await repository.findByGithubId(staffNumberClearGithubId);
   if (!initial || initial.name === null || initial.department === null) {
     throw new Error('번호 삭제 합성 사용자가 존재해야 합니다.');
@@ -651,7 +635,7 @@ it('교직원 번호를 생략하면 기존 canonical 값과 감사 이력을 �
       MemberKind.STAFF,
       DepartmentType.PROGRAM_OFFICE,
     ),
-  ).resolves.toBe('completed');
+  ).resolves.toBeUndefined();
   const initial = await repository.findByGithubId(staffNumberOmittedGithubId);
   if (!initial || initial.name === null || initial.department === null) {
     throw new Error('번호 생략 합성 사용자가 존재해야 합니다.');
@@ -695,7 +679,7 @@ it('교직원 번호 no-op은 canonical 값을 유지하고 새 감사 없이 �
       MemberKind.STAFF,
       DepartmentType.PROGRAM_OFFICE,
     ),
-  ).resolves.toBe('completed');
+  ).resolves.toBeUndefined();
   const initial = await repository.findByGithubId(staffNumberNoopGithubId);
   if (!initial || initial.name === null || initial.department === null) {
     throw new Error('번호 no-op 합성 사용자가 존재해야 합니다.');

@@ -552,7 +552,10 @@ export class AdminAccessMutationService {
         if (!before || !beforeRow) {
           throw this.roleError(RolesErrorCode.USER_NOT_FOUND);
         }
-        if (!this.matchesExpectedAccessState(before, input.command)) {
+        if (
+          beforeRow.memberKind === null ||
+          !this.matchesExpectedAccessState(before, input.command)
+        ) {
           throw this.staleAccessError(before);
         }
 
@@ -603,7 +606,7 @@ export class AdminAccessMutationService {
         const userUpdated = await store.compareAndSwapAccess({
           userId: input.userId,
           actorId: actor.id,
-          expectedType: beforeRow.memberKind ?? 'UNSELECTED',
+          expectedType: beforeRow.memberKind,
           expectedApprovalStatus: beforeRow.approvalStatus,
           expectedApprovalRequestId: beforeRow.approvalRequestId,
           expectedHasStaffAccess:

@@ -1,3 +1,5 @@
+import type { MemberSignupService } from '../users/member-signup.service';
+import type { SignupTokenService } from '../platform/signup-token.service';
 import { AuthFlowService } from './auth-flow.service';
 import { AccountStatus } from '@prisma/client';
 import type { Response } from 'express';
@@ -64,6 +66,8 @@ describe('AuthController logout', () => {
       } as unknown as AuthConfig,
       { recordLogout } as unknown as LoginHistoryService,
       new AuthSessionService(),
+      {} as SignupTokenService,
+      {} as MemberSignupService,
     ),
   );
 
@@ -110,7 +114,10 @@ describe('AuthController logout', () => {
     expect(result).toEqual({ isAuthenticated: false });
     expect(res.setHeader).toHaveBeenCalledWith(
       'Set-Cookie',
-      expect.stringContaining('Max-Age=0'),
+      expect.arrayContaining([
+        expect.stringContaining('__Host-oss_session=;'),
+        expect.stringContaining('__Host-oss_signup=;'),
+      ]),
     );
   });
 });

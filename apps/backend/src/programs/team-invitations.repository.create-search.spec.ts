@@ -266,7 +266,7 @@ describe('TeamInvitationsRepository.createInvitation', () => {
         nickname: 'synthetic-invitee',
         name: null,
         department: null,
-        type: 'UNSELECTED',
+        type: null,
         profileCreatedAt: null,
       },
     });

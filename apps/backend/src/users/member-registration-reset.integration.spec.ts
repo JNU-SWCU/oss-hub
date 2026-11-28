@@ -1,10 +1,7 @@
-import { SignupProfileValidationService } from './signup-profile-validation.service';
+import { MemberSignupRepository } from './member-signup.repository';
+import { UserPolicyRepository } from './user-policy.repository';
 import { TEST_READ_LIMIT } from '../../test/test-read-limit.config';
 import { AuthRepository } from '../auth/auth.repository';
-import { MemberOnboardingRepository } from './member-onboarding.repository';
-import { MemberOnboardingService } from './member-onboarding.service';
-import { UsersRepository } from './users.repository';
-import { UsersService } from './users.service';
 import { Prisma } from '@prisma/client';
 import { assertIsolatedIntegrationDatabase } from '../../test/integration-database.guard';
 import { PrismaService } from '../platform/prisma.service';
@@ -24,6 +21,15 @@ import { UserHistoryRepository } from './user-history.repository';
 import { TeamInvitationsRepository } from '../programs/team-invitations.repository';
 import { TeamHistoryRepository } from '../programs/team-history.repository';
 import { PlatformRepository } from '../platform/platform.repository';
+import { randomBytes } from 'node:crypto';
+import { type ExecutionContext } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import { AuthenticationGuard } from '../auth/authentication.guard';
+import { type AuthService } from '../auth/auth.service';
+import { AuthConfig } from '../platform/auth.config';
+import { AuthSessionService } from '../platform/auth-session.service';
+import { loadRuntimeConfig } from '../platform/runtime-config.config';
+import { databaseSessionPrincipal } from '../../test/global-authentication-guard.fixture';
 assertIsolatedIntegrationDatabase({
   databaseUrl: process.env.DATABASE_URL,
   runnerSentinel: process.env.OSS_HUB_INTEGRATION_RUNNER,
@@ -84,12 +90,12 @@ async function actor() {
   return create({ admin: { create: { origin: 'BOOTSTRAP' } } });
 }
 function expectState(user: {
-  type: 'UNSELECTED' | 'STUDENT' | 'STAFF';
+  type: null | 'STUDENT' | 'STAFF';
   approvalStatus:
     'NOT_REQUIRED' | 'PENDING' | 'APPROVED' | 'REJECTED' | 'REVOKED';
   approvalRequestId: string | null;
 }) {
-  if (user.type === 'UNSELECTED')
+  if (user.type === null)
     throw new TypeError('This test requires a selected type');
   return {
     expectedMemberKind: user.type,
@@ -209,41 +215,102 @@ describe('registration reset persistence', () => {
       prisma.teamHistory.count({ where: { sourceId: invitationId } }),
     ).resolves.toBe(1);
   });
-  it('keeps the session identity, clears membership and returns staff re-registration to normal approval', async () => {
+  it('invalidates the pre-reset session and re-registers the same user through signup', async () => {
     const admin = await actor();
     const user = await create();
+    const config = new AuthConfig(
+      loadRuntimeConfig({
+        SESSION_SECRET: randomBytes(48).toString('base64url'),
+        FRONTEND_URL: 'http://localhost:3000',
+        GITHUB_OAUTH_CLIENT_ID: 'synthetic-client',
+        GITHUB_OAUTH_CLIENT_SECRET: 'synthetic-secret',
+      }),
+    );
+    const sessions = new AuthSessionService();
+    const guard = new AuthenticationGuard(
+      new Reflector(),
+      config,
+      {
+        getMe: (githubId: bigint) => databaseSessionPrincipal(prisma, githubId),
+      } as AuthService,
+      sessions,
+    );
+    const requestContext = async (
+      version: number,
+    ): Promise<ExecutionContext> => {
+      const token = await sessions.issueSessionToken(
+        config.sessionSecret,
+        user.githubId,
+        version,
+      );
+      const cookie = `${sessions.sessionCookieName(config.useSecureCookies)}=${token}`;
+      return {
+        getClass: () => MemberRegistrationResetService,
+        getHandler: () => requestContext,
+        switchToHttp: () => ({
+          getRequest: () => ({ headers: { cookie } }),
+          getResponse: () => undefined,
+        }),
+      } as unknown as ExecutionContext;
+    };
+    const oldSession = await requestContext(user.sessionVersion);
+    await expect(guard.canActivate(oldSession)).resolves.toBe(true);
     await service.resetFromRequest(admin.githubId, user.id, expectState(user));
     expect(
       await new AuthRepository(prisma).findByGithubId(user.githubId),
     ).toMatchObject({
       id: user.id,
-      sessionVersion: user.sessionVersion,
+      sessionVersion: user.sessionVersion + 1,
+      accountStatus: 'DEACTIVATED',
       memberKind: null,
       profileCreatedAt: null,
     });
-    const consents = { requireCurrent: async () => {} };
-    const onboarding = new MemberOnboardingService(
-      new MemberOnboardingRepository(prisma, transitions),
-      consents,
-      profiles,
+    const signup = new MemberSignupRepository(
+      prisma,
+      new UserPolicyRepository(prisma),
+      transitions,
     );
-    expect(await onboarding.selectMemberKind(user.githubId, 'STAFF')).toEqual({
-      selectedMemberKind: 'STAFF',
-      redirectTo: '/onboarding/profile',
-    });
-    const users = new UsersService(
-      new UsersRepository(prisma, transitions),
-      consents,
-      audit,
-      new HistoryMetadataService(),
-      profiles,
-      new SignupProfileValidationService(profiles),
-    );
-    await users.completeMyProfile(user.githubId, {
+    const context = {
+      mode: 'REENTRY',
+      uid: user.id,
+      sv: user.sessionVersion + 1,
+      fid: 'synthetic-flow',
+      exp: Math.floor(Date.now() / 1000) + 600,
+      githubId: user.githubId.toString(),
+      login: user.nickname,
+      name: null,
+      avatarUrl: null,
+      email: null,
+      accessToken: 'synthetic-token',
+    } as const;
+    const profile = {
+      memberKind: 'STAFF',
       name: 'Synthetic staff',
       department: 'Synthetic department',
       departmentType: 'PROGRAM_OFFICE',
+      studentId: null,
+      staffNumber: null,
+    } as const;
+    await expect(
+      signup.register(
+        { ...context, sv: user.sessionVersion },
+        profile,
+        'reset-test',
+      ),
+    ).resolves.toEqual({ kind: 'SIGNUP_CONTEXT_CHANGED' });
+    await expect(
+      signup.register(context, profile, 'reset-test'),
+    ).resolves.toMatchObject({
+      kind: 'registered',
+      userId: user.id,
+      sessionVersion: user.sessionVersion + 2,
     });
+    await expect(guard.canActivate(oldSession)).rejects.toMatchObject({
+      errorCode: { status: 401 },
+    });
+    await expect(
+      guard.canActivate(await requestContext(user.sessionVersion + 2)),
+    ).resolves.toBe(true);
     expect(
       await prisma.user.findUniqueOrThrow({ where: { id: user.id } }),
     ).toMatchObject({
@@ -274,7 +341,8 @@ describe('registration reset persistence', () => {
         where: { id: user.id },
       });
       expect(stored).toMatchObject({
-        type: 'UNSELECTED',
+        type: null,
+        accountStatus: 'DEACTIVATED',
         approvalStatus: 'NOT_REQUIRED',
         approvalRequestId: null,
         name: null,
@@ -285,7 +353,7 @@ describe('registration reset persistence', () => {
         phone: null,
         profileCreatedAt: null,
         profileUpdatedAt: null,
-        sessionVersion: user.sessionVersion,
+        sessionVersion: user.sessionVersion + 1,
       });
       const events = await prisma.userHistory.findMany({
         take: TEST_READ_LIMIT,

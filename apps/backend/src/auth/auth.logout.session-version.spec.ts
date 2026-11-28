@@ -1,3 +1,5 @@
+import type { MemberSignupService } from '../users/member-signup.service';
+import type { SignupTokenService } from '../platform/signup-token.service';
 import { AuthFlowService } from './auth-flow.service';
 import { randomBytes } from 'node:crypto';
 import type { ExecutionContext } from '@nestjs/common';
@@ -100,6 +102,8 @@ function controllerWith(authService: AuthService): AuthController {
         recordLogout: jest.fn(),
       } as unknown as LoginHistoryService,
       new AuthSessionService(),
+      {} as SignupTokenService,
+      {} as MemberSignupService,
     ),
   );
 }
@@ -191,7 +195,10 @@ describe('AuthController logout session revocation', () => {
     );
     expect(res.setHeader).toHaveBeenCalledWith(
       'Set-Cookie',
-      expect.stringContaining('Max-Age=0'),
+      expect.arrayContaining([
+        expect.stringContaining('__Host-oss_session=;'),
+        expect.stringContaining('__Host-oss_signup=;'),
+      ]),
     );
   });
 });

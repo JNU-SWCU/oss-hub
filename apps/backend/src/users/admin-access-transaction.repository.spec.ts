@@ -1,6 +1,6 @@
 import { Prisma, type ApprovalStatus } from '@prisma/client';
 import { PrismaService } from '../platform/prisma.service';
-import { buildRow } from '../auth/auth.repository.spec-support';
+import { buildRow } from './member-registration-reset.spec-support';
 import { AdminRepository } from './admin.repository';
 import { UserTransitionRepository } from './user-transition.repository';
 import { AdminAccessReadOrderingRepository } from './admin-access-read-ordering.repository';

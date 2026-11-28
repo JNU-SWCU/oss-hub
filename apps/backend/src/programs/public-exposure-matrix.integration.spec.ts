@@ -371,6 +371,7 @@ describe('public/admin exposure matrix (todo 23) — outcome 1–9', () => {
         id: REVIEWER_ID,
         githubId: REVIEWER_GITHUB_ID,
         nickname: `${PREFIX}-reviewer-login`,
+        type: MemberKind.STUDENT,
         ...{ admin: { create: { origin: 'MIGRATION' as const } } },
       },
     });

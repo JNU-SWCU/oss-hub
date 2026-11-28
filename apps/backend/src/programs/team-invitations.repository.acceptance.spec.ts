@@ -52,7 +52,7 @@ describe('TeamInvitationsRepository.withAcceptTransaction', () => {
     readonly invitee?: {
       readonly id: string;
       readonly accountStatus: AccountStatus;
-      readonly type: MemberKind | 'UNSELECTED';
+      readonly type: MemberKind | null;
     } | null;
     readonly membership?: { readonly userId: string } | null;
     readonly memberCount?: number;

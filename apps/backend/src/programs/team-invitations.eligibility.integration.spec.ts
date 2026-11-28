@@ -59,18 +59,21 @@ async function seedEligibilityFixture(): Promise<void> {
         id: LEADER_ID,
         githubId: 9_300_000_001n,
         nickname: 'eligibility-leader',
+        type: UserType.STUDENT,
         accountStatus: AccountStatus.ACTIVE,
       },
       {
         id: INVITEE_ID,
         githubId: 9_300_000_002n,
         nickname: 'eligibility-invitee',
+        type: UserType.STUDENT,
         accountStatus: AccountStatus.ACTIVE,
       },
       {
         id: ACTIVE_STUDENT_ID,
         githubId: 9_300_000_003n,
         nickname: `${CANDIDATE_QUERY}-student`,
+        type: UserType.STUDENT,
         accountStatus: AccountStatus.ACTIVE,
       },
       {
@@ -90,6 +93,7 @@ async function seedEligibilityFixture(): Promise<void> {
         id: ADMIN_ID,
         githubId: 9_300_000_005n,
         nickname: `${CANDIDATE_QUERY}-admin`,
+        type: UserType.STUDENT,
         accountStatus: AccountStatus.ACTIVE,
         ...{ admin: { create: { origin: 'MIGRATION' as const } } },
       },
@@ -103,7 +107,7 @@ async function seedEligibilityFixture(): Promise<void> {
         id: UNASSIGNED_ROLE_ID,
         githubId: 9_300_000_007n,
         nickname: `${CANDIDATE_QUERY}-unassigned`,
-        accountStatus: AccountStatus.ACTIVE,
+        accountStatus: AccountStatus.DEACTIVATED,
       },
     ].map((data) => prisma.user.create({ data })),
   );

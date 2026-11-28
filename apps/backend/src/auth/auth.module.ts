@@ -8,11 +8,13 @@ import { LoginHistoryService, AuthService } from './auth.service';
 import { AuthenticationGuard } from './authentication.guard';
 import { AuthController } from './auth.controller';
 import { GithubModule } from '../github/github.module';
+import { SignupTokenService } from '../platform/signup-token.service';
 
 @Module({
   imports: [UsersModule, GithubModule],
   controllers: [AuthController, LoginHistoryController],
   providers: [
+    SignupTokenService,
     AuthFlowService,
     AuthService,
     AuthRepository,

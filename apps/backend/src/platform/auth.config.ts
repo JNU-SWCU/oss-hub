@@ -1,38 +1,6 @@
-import { MemberKind } from '../users/user-contract.config';
 import { Inject, Injectable } from '@nestjs/common';
 import type { RuntimeConfig } from './runtime-config.config';
 import { RUNTIME_CONFIG } from './runtime-config-instance.config';
-
-export type InitialAccountSeed = {
-  readonly memberKind: MemberKind | null;
-  readonly hasStaffAccess: boolean;
-  readonly hasAdminAccess: boolean;
-};
-
-export type InitialAccountSeedMap = ReadonlyMap<bigint, InitialAccountSeed>;
-
-const ENTRY_RE = /^([1-9][0-9]*):(ADMIN|STAFF|STUDENT)$/;
-
-const INITIAL_ACCOUNT_SEEDS: Record<
-  'ADMIN' | 'STAFF' | 'STUDENT',
-  InitialAccountSeed
-> = {
-  STUDENT: {
-    memberKind: MemberKind.STUDENT,
-    hasStaffAccess: false,
-    hasAdminAccess: false,
-  },
-  STAFF: {
-    memberKind: MemberKind.STAFF,
-    hasStaffAccess: true,
-    hasAdminAccess: false,
-  },
-  ADMIN: {
-    memberKind: null,
-    hasStaffAccess: false,
-    hasAdminAccess: true,
-  },
-};
 
 export interface OauthSettings {
   clientId: string;
@@ -48,7 +16,6 @@ interface AuthSettings {
   readonly frontendUrl: string;
   readonly useSecureCookies: boolean;
   readonly oauth: OauthSettings;
-  readonly initialRoleMap: InitialAccountSeedMap;
 }
 
 @Injectable()
@@ -79,37 +46,6 @@ export class AuthConfig {
     this.loadedSettings();
   }
 
-  static parseInitialRoles(raw: string | undefined): InitialAccountSeedMap {
-    if (!raw?.trim()) {
-      return new Map();
-    }
-
-    const map = new Map<bigint, InitialAccountSeed>();
-    for (const piece of raw.split(',')) {
-      const entry = piece.trim();
-      const match = ENTRY_RE.exec(entry);
-      const idRaw = match?.[1];
-      const setting = match?.[2] as
-        keyof typeof INITIAL_ACCOUNT_SEEDS | undefined;
-      if (!idRaw || !setting) {
-        throw new Error(
-          'AUTH_INITIAL_ROLES 항목 형식은 "githubId:ADMIN|STAFF|STUDENT" 입니다.',
-        );
-      }
-
-      const githubId = BigInt(idRaw);
-      if (map.has(githubId)) {
-        throw new Error('AUTH_INITIAL_ROLES에 중복된 githubId가 있습니다.');
-      }
-      map.set(githubId, INITIAL_ACCOUNT_SEEDS[setting]);
-    }
-    return map;
-  }
-
-  resolveInitialRole(githubId: bigint): InitialAccountSeed | null {
-    return this.loadedSettings().initialRoleMap.get(githubId) ?? null;
-  }
-
   requireOauth(): OauthSettings {
     return this.loadedSettings().oauth;
   }
@@ -127,9 +63,6 @@ export class AuthConfig {
       frontendUrl: frontend.origin,
       useSecureCookies: frontend.useSecureCookies,
       oauth: this.loadOauthSettings(frontend.origin),
-      initialRoleMap: AuthConfig.parseInitialRoles(
-        this.runtimeConfig.AUTH_INITIAL_ROLES,
-      ),
     };
   }
 

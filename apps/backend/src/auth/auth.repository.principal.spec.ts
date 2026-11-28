@@ -1,19 +1,34 @@
 import { AuthRepository } from './auth.repository';
-import { buildRow, prismaServiceWith } from './auth.repository.spec-support';
+import type { PrismaService } from '../platform/prisma.service';
+
+function repositoryWith(row: Record<string, unknown>): AuthRepository {
+  return new AuthRepository({
+    user: {
+      findUnique: jest.fn().mockResolvedValue({
+        id: 'synthetic-user',
+        githubId: 424242n,
+        nickname: 'synthetic',
+        name: null,
+        avatarUrl: null,
+        accountStatus: 'ACTIVE',
+        sessionVersion: 0,
+        approvalStatus: 'NOT_REQUIRED',
+        admin: null,
+        studentId: null,
+        department: null,
+        profileCreatedAt: null,
+        ...row,
+      }),
+    },
+  } as unknown as PrismaService);
+}
 
 describe('AuthRepository raw principal projection', () => {
   it('returns stored approval rather than making an operational staff decision', async () => {
-    const repository = new AuthRepository(
-      prismaServiceWith({
-        user: {
-          findUnique: jest
-            .fn()
-            .mockResolvedValue(
-              buildRow({ type: 'STAFF', approvalStatus: 'APPROVED' }),
-            ),
-        },
-      }),
-    );
+    const repository = repositoryWith({
+      type: 'STAFF',
+      approvalStatus: 'APPROVED',
+    });
     expect(await repository.findByGithubId(424242n)).toMatchObject({
       memberKind: 'STAFF',
       approvalStatus: 'APPROVED',
@@ -21,22 +36,10 @@ describe('AuthRepository raw principal projection', () => {
     });
   });
   it('keeps student identity independent from an administrator grant', async () => {
-    const repository = new AuthRepository(
-      prismaServiceWith({
-        user: {
-          findUnique: jest.fn().mockResolvedValue(
-            buildRow({
-              type: 'STUDENT',
-              admin: { userId: 'cuid-synthetic' },
-              name: 'Student',
-              studentId: '801030',
-              department: 'Department',
-              profileCreatedAt: new Date('2026-01-01'),
-            }),
-          ),
-        },
-      }),
-    );
+    const repository = repositoryWith({
+      type: 'STUDENT',
+      admin: { userId: 'synthetic-user' },
+    });
     expect(await repository.findByGithubId(424242n)).toMatchObject({
       memberKind: 'STUDENT',
       approvalStatus: 'NOT_REQUIRED',

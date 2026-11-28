@@ -61,7 +61,6 @@ printf 'pnpm|%s|DATABASE_URL=%s|STORAGE_MODE=%s|S3_ENDPOINT=%s|S3_BUCKET=%s|RUNN
   "${SUBMISSION_FILE_S3_ENDPOINT-}" \
   "${SUBMISSION_FILE_S3_BUCKET-}" \
   "${OSS_HUB_INTEGRATION_RUNNER-}" \
-  "${AUTH_INITIAL_ROLES-}" \
   "${TEAM_JOIN_CODE_SECRET-}" >>"$INTEGRATION_TEST_LOG"
 if [[ " $* " == *" jest "* ]]; then
   printf 'Test Suites: 1 passed, 1 total\nTests: 1 passed, 1 total\n'
@@ -76,7 +75,6 @@ run_fixture() {
     DATABASE_URL='postgresql://inherited.invalid/real_database' \
     SUBMISSION_FILE_STORAGE_MODE=managed \
     OSS_HUB_INTEGRATION_RUNNER='inherited-runner-marker' \
-    AUTH_INITIAL_ROLES='999999:ADMIN' \
     TEAM_JOIN_CODE_SECRET='inherited-real-join-secret' \
     INTEGRATION_TEST_LOG="$command_log" \
     INTEGRATION_TEST_JEST_EXIT="$1" \
@@ -105,10 +103,6 @@ if grep -F 'inherited-runner-marker' "$command_log" >/dev/null; then
   exit 1
 fi
 
-if grep -F '999999:ADMIN' "$command_log" >/dev/null; then
-  echo 'integration contract: 호출자의 AUTH_INITIAL_ROLES가 하위 프로세스에 전달됐습니다.' >&2
-  exit 1
-fi
 grep -F '|SEED=' "$command_log" >/dev/null
 test "$(grep -Fc '|JOIN_SECRET=' "$command_log")" -eq 2
 grep -F -- '--testPathPattern=\.integration\.spec\.ts$' "$command_log" >/dev/null

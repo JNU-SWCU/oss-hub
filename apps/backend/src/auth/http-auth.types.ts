@@ -26,10 +26,10 @@ export interface ActiveAccountPrincipal extends AuthUser {
   readonly accountStatus: typeof AccountStatus.ACTIVE;
 }
 
-export interface AuthLoginResult {
-  user: AuthUser;
-  isNew: boolean;
-}
+export type AuthLoginResult =
+  | { kind: 'MEMBER'; user: AuthUser }
+  | { kind: 'SIGNUP'; token: string }
+  | { kind: 'BLOCKED' };
 
 export interface GithubProfile {
   githubId: bigint;

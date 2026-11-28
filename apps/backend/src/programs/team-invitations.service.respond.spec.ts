@@ -491,7 +491,7 @@ describe('acceptTeamInvitationTransaction', () => {
         id: syntheticUserId,
         name: null,
         department: null,
-        type: 'UNSELECTED',
+        type: null,
         profileCreatedAt: null,
         accountStatus: AccountStatus.ACTIVE,
       },

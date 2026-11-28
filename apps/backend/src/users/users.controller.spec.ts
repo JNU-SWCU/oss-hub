@@ -23,12 +23,6 @@ const profile = {
 
 function controller() {
   const getMyProfile = jest.fn().mockResolvedValue(profile);
-  const completeMyProfile = jest
-    .fn<
-      ReturnType<UsersService['completeMyProfile']>,
-      Parameters<UsersService['completeMyProfile']>
-    >()
-    .mockResolvedValue(profile);
   const patchMyProfile = jest
     .fn<
       ReturnType<UsersService['patchMyProfile']>,
@@ -37,16 +31,9 @@ function controller() {
     .mockResolvedValue(profile);
   const service: Pick<
     UsersService,
-    | 'getMyProfile'
-    | 'completeMyProfileFromRequest'
-    | 'patchMyProfileFromRequest'
+    'getMyProfile' | 'patchMyProfileFromRequest'
   > = {
     getMyProfile,
-    completeMyProfileFromRequest: (githubId, request) =>
-      completeMyProfile(
-        githubId,
-        profileRequestParser.profileInputFromRequest(request),
-      ),
     patchMyProfileFromRequest: (githubId, request) =>
       patchMyProfile(
         githubId,
@@ -56,7 +43,6 @@ function controller() {
   return {
     controller: new UsersController(service),
     getMyProfile,
-    completeMyProfile,
     patchMyProfile,
   };
 }
@@ -82,26 +68,6 @@ it('GET은 세션 GitHub ID를 서비스에 전달한다', async () => {
   expect(fixture.getMyProfile).toHaveBeenCalledWith(githubId);
 });
 
-it('POST는 정규화된 DTO를 가입 마치기에 전달한다', async () => {
-  const fixture = controller();
-  const body = Object.assign(new UpdateMyProfileRequestDto(), {
-    name: profile.name,
-    studentId: profile.studentId,
-    department: profile.department,
-    phone: profile.phone,
-  });
-
-  await expect(
-    fixture.controller.completeMyProfile({ sessionGithubId: githubId }, body),
-  ).resolves.toEqual(profile);
-  expect(fixture.completeMyProfile).toHaveBeenCalledWith(githubId, {
-    name: profile.name,
-    studentId: profile.studentId,
-    department: profile.department,
-    phone: profile.phone,
-  });
-});
-
 it('PATCH는 정규화된 DTO를 서비스에 전달한다', async () => {
   const fixture = controller();
   const body = Object.assign(new UpdateMyProfileRequestDto(), {
@@ -124,6 +90,5 @@ it('PATCH는 정규화된 DTO를 서비스에 전달한다', async () => {
 
 it('GET과 쓰기 메서드에 읽기/쓰기 가드를 구분해 선언한다', () => {
   expect(readGuards('getMyProfile')).toEqual([]);
-  expect(readGuards('completeMyProfile')).toEqual([OriginGuard]);
   expect(readGuards('patchMyProfile')).toEqual([OriginGuard]);
 });

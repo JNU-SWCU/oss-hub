@@ -259,6 +259,7 @@ it.each(['foreign', 'expired', 'document'])(
         id: other,
         githubId: GITHUB_ID + 1n,
         nickname: 'synthetic-other',
+        type: 'STUDENT',
       },
     });
     const token = await seedUpload(

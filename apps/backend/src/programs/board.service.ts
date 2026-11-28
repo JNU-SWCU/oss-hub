@@ -246,7 +246,7 @@ export class BoardService {
     if (
       this.userProfileService.isStaffEligible({
         accountStatus: actor.accountStatus,
-        memberKind: actor.type === 'UNSELECTED' ? null : actor.type,
+        memberKind: actor.type,
         hasStaffAccess:
           actor.type === 'STAFF' && actor.approvalStatus === 'APPROVED',
         isProfileComplete:

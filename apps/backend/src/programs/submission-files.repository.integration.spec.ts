@@ -77,6 +77,7 @@ const USER_RECORDS = [
   {
     id: ADMIN_USER_ID,
     githubId: ADMIN_GITHUB_ID,
+    type: MemberKind.STUDENT,
     admin: { create: { origin: 'MIGRATION' } },
     accountStatus: AccountStatus.ACTIVE,
   },

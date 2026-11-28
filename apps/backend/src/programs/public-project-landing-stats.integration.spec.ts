@@ -123,7 +123,8 @@ describe('public Home stats over PostgreSQL and anonymous HTTP', () => {
           id: user(index + 1),
           githubId: githubId(index + 1),
           nickname,
-          type: index === 6 ? 'UNSELECTED' : 'STUDENT',
+          type: index === 6 ? null : 'STUDENT',
+          accountStatus: index === 6 ? 'DEACTIVATED' : 'ACTIVE',
         }),
       ),
     });
@@ -320,6 +321,7 @@ describe('public Home stats over PostgreSQL and anonymous HTTP', () => {
         id: user(id),
         githubId: githubId(id),
         nickname: user(id),
+        type: 'STUDENT',
       })),
     });
     await db.teamMember.createMany({

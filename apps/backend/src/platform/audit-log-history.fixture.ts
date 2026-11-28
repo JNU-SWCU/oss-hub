@@ -20,11 +20,13 @@ export async function seedHistoryFeed(prisma: PrismaService): Promise<void> {
         id: actorId,
         githubId: 9_501_101_001n,
         nickname: 'audit-history-actor',
+        accountStatus: 'DEACTIVATED',
       },
       {
         id: userId,
         githubId: 9_501_101_002n,
         nickname: 'audit-history-target',
+        accountStatus: 'DEACTIVATED',
       },
     ],
   });

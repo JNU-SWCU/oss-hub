@@ -43,6 +43,8 @@ import { PROCESS_RUNTIME_CONFIG } from './platform/runtime-config-instance.confi
 import { loadRuntimeConfig } from './platform/runtime-config.config';
 import { MaintenanceModule } from './github/maintenance.module';
 import { MAINTENANCE_STATE_COMMANDS } from './platform/maintenance-state.config';
+import { AdminBootstrapSignupRequiredError } from './users/admin-bootstrap-signup-required.error';
+import { AdminRepository } from './users/admin.repository';
 import {
   MaintenanceConfig,
   MaintenanceVerificationError,
@@ -281,8 +283,6 @@ async function bootstrapAdmin(args: readonly string[]): Promise<void> {
       'bootstrap-admin requires a GitHub numeric ID and an operator authorization receipt.',
     );
   }
-  const { PrismaService } = await import('./platform/prisma.service');
-  const { AdminRepository } = await import('./users/admin.repository');
   const prisma = new PrismaService();
   try {
     const result = await new AdminRepository(prisma).bootstrap({
@@ -304,7 +304,10 @@ const COMMANDS = new Map<string, CliCommand>([
     'bootstrap-admin',
     {
       run: bootstrapAdmin,
-      failureMessage: () => 'Administrator bootstrap failed.',
+      failureMessage: (error) =>
+        error instanceof AdminBootstrapSignupRequiredError
+          ? '먼저 /signup을 마쳐야 합니다'
+          : 'Administrator bootstrap failed.',
     },
   ],
   [

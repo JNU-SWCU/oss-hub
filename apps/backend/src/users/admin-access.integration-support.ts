@@ -207,7 +207,10 @@ export class PausingActorRevalidationAdminAccessRepository implements AdminAcces
   }
 }
 class DecisionFailureTransactionStore implements AdminAccessTransactionStore {
-  constructor(private readonly store: AdminAccessTransactionStore) {}
+  constructor(
+    private readonly store: AdminAccessTransactionStore,
+    private readonly onDecisionAttempt: () => void,
+  ) {}
   get userHistoryWriter() {
     return this.store.userHistoryWriter;
   }
@@ -227,6 +230,7 @@ class DecisionFailureTransactionStore implements AdminAccessTransactionStore {
     return this.store.compareAndSwapAccess(input);
   }
   decidePendingRequest(): Promise<boolean> {
+    this.onDecisionAttempt();
     return Promise.resolve(false);
   }
   insertRevokedRequest(
@@ -236,12 +240,17 @@ class DecisionFailureTransactionStore implements AdminAccessTransactionStore {
   }
 }
 export class FailingDecisionAdminAccessRepository implements AdminAccessRepositoryPort {
-  constructor(private readonly repository: AdminAccessRepositoryPort) {}
+  constructor(
+    private readonly repository: AdminAccessRepositoryPort,
+    private readonly onDecisionAttempt: () => void,
+  ) {}
   withTransaction<T>(
     operation: (store: AdminAccessTransactionStore) => Promise<T>,
   ): Promise<T> {
     return this.repository.withTransaction((store) =>
-      operation(new DecisionFailureTransactionStore(store)),
+      operation(
+        new DecisionFailureTransactionStore(store, this.onDecisionAttempt),
+      ),
     );
   }
   findActorByGithubId(githubId: bigint): Promise<AdminAccessActor | null> {

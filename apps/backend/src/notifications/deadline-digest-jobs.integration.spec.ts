@@ -83,6 +83,7 @@ beforeEach(async () => {
     data: ids.map((id, i) => ({
       id,
       nickname: id,
+      type: 'STUDENT',
       githubId: BigInt(991000 + i),
     })),
   });

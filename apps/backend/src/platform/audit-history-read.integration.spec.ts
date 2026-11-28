@@ -99,11 +99,13 @@ describe('Audit history feed', () => {
           id: ADMIN_ID,
           githubId: 9_233_000_001n,
           nickname: 'synthetic-233-Admin',
+          type: 'STUDENT',
         },
         {
           id: STAFF_ID,
           githubId: 9_233_000_002n,
           nickname: 'synthetic-233-staff',
+          type: 'STUDENT',
         },
       ],
     });

@@ -922,8 +922,8 @@ describe('StaffInsightsRepository student finder', () => {
         id: name(i),
         githubId: githubId(i),
         nickname: login(i),
-        type: i === 24 ? 'UNSELECTED' : 'STUDENT',
-        accountStatus: i === 23 ? 'DEACTIVATED' : 'ACTIVE',
+        type: i === 24 ? null : 'STUDENT',
+        accountStatus: i >= 23 ? 'DEACTIVATED' : 'ACTIVE',
         ...(i === 22 || i === 24
           ? {}
           : {

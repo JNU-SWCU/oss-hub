@@ -90,7 +90,7 @@ export type StaffAuthorityRow = Prisma.UserGetPayload<{
 
 export interface InviteeAccountRow {
   readonly accountStatus: AccountStatus;
-  readonly type: UserType;
+  readonly type: UserType | null;
 }
 
 export type AcceptInvitationOutcome =

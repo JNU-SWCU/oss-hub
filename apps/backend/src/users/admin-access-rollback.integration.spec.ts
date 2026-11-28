@@ -4,14 +4,9 @@ import {
   requestHistory,
 } from './user-history.integration-fixture';
 
-import { flatProfileFixture } from './canonical-user-fixture';
 import { AdminRepository } from './admin.repository';
 import { UserTransitionRepository } from './user-transition.repository';
-import {
-  DepartmentType,
-  MemberKind,
-  StaffAccessRequestStatus,
-} from './user-contract.config';
+import { StaffAccessRequestStatus } from './user-contract.config';
 import { AdminAccessReadOrderingRepository } from './admin-access-read-ordering.repository';
 import { AdminAccessReadRepository } from './admin-access-read.repository';
 import { AdminAccessHistoryRepository } from './admin-access-history.repository';
@@ -40,22 +35,7 @@ beforeAll(async () => {
 afterAll(() => prisma.$disconnect());
 it('rolls back the user CAS when the pending-request CAS fails second', async () => {
   const actor = await createUser('ADMIN', 'actor');
-  const target = await createUser(null, 'target');
-  const profile = {
-    name: '합성 롤백 대상',
-    studentId: `${810000 + sequence}`,
-    department: '소프트웨어공학과',
-    memberKind: MemberKind.STUDENT,
-    departmentType: DepartmentType.DEPARTMENT,
-  };
-  await prisma.user.update({
-    where: { id: target.id },
-    data: {
-      ...flatProfileFixture(profile),
-      profileCreatedAt: new Date(),
-      profileUpdatedAt: new Date(),
-    },
-  });
+  const target = await createUser('STAFF', 'target');
   const request = await writeApprovalFixture(prisma, {
     id: `${target.id}:request`,
     userId: target.id,
@@ -67,8 +47,9 @@ it('rolls back the user CAS when the pending-request CAS fails second', async ()
     new AdminRepository(prisma),
     new UserTransitionRepository(),
   );
+  const onDecisionAttempt = jest.fn();
   const service = new AdminAccessService(
-    new FailingDecisionAdminAccessRepository(realRepository),
+    new FailingDecisionAdminAccessRepository(realRepository, onDecisionAttempt),
     new UserHistoryRepository(new UserTransitionRepository()),
     new AdminAccessMutationService(
       new HistoryMetadataService(),
@@ -92,6 +73,7 @@ it('rolls back the user CAS when the pending-request CAS fails second', async ()
   ).rejects.toMatchObject({
     errorCode: { code: RolesErrorCode.ACCESS_STATE_MISMATCH, status: 409 },
   });
+  expect(onDecisionAttempt).toHaveBeenCalledTimes(1);
   await expect(
     prisma.user.findUniqueOrThrow({
       include: { admin: true },
@@ -118,10 +100,7 @@ it('rolls back the user CAS when the pending-request CAS fails second', async ()
     userAuditRows(prisma, { targetId: request.id }).then((rows) => rows.length),
   ).resolves.toBe(0);
 });
-async function createUser(
-  role: 'STUDENT' | 'STAFF' | 'ADMIN' | null,
-  label: string,
-) {
+async function createUser(role: 'STAFF' | 'ADMIN', label: string) {
   sequence += 1;
   return prisma.user.create({
     data: canonicalUserCreateFromLabel(role, {

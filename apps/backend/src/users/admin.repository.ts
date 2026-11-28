@@ -4,6 +4,9 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../platform/prisma.service';
+import { AdminBootstrapSignupRequiredError } from './admin-bootstrap-signup-required.error';
+import { DomainException } from '../platform/error-code.error';
+import { ROLES_ERROR_CODES, RolesErrorCode } from './roles-error-code.error';
 
 const boundedReads = new BoundedReadRepository();
 
@@ -33,6 +36,15 @@ export class AdminRepository {
     },
   ): Promise<void> {
     if (input.enabled) {
+      const user = await transaction.user.findUniqueOrThrow({
+        where: { id: input.userId },
+        select: { type: true },
+      });
+      if (user.type === null) {
+        throw new DomainException(
+          ROLES_ERROR_CODES[RolesErrorCode.ACCESS_STATE_MISMATCH],
+        );
+      }
       await transaction.admin.create({
         data: {
           userId: input.userId,
@@ -65,12 +77,23 @@ export class AdminRepository {
           'Bootstrap requires no administrator or administrator history; use an authorized recovery procedure.',
         );
       }
-      const user = await transaction.user.findUniqueOrThrow({
+      const user = await transaction.user.findUnique({
         where: { githubId: input.githubId },
-        select: { id: true, accountStatus: true },
+        select: {
+          id: true,
+          accountStatus: true,
+          type: true,
+          profileCreatedAt: true,
+        },
       });
+      if (!user || user.type === null) {
+        throw new AdminBootstrapSignupRequiredError();
+      }
       if (user.accountStatus !== 'ACTIVE')
         throw new Error('Bootstrap requires an active account.');
+      if (user.profileCreatedAt === null) {
+        throw new AdminBootstrapSignupRequiredError();
+      }
       const now = new Date();
       await transaction.admin.create({
         data: { userId: user.id, origin: 'BOOTSTRAP', grantedAt: now },

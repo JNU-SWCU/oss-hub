@@ -93,19 +93,32 @@ async function seed(): Promise<void> {
         id: NAMED_LEADER_ID,
         githubId: 9_200_000_001n,
         nickname: 'summary-named-leader',
+        type: 'STUDENT',
       },
       {
         id: LEGACY_LEADER_ID,
         githubId: 9_200_000_005n,
         nickname: 'summary-legacy-leader',
+        type: 'STUDENT',
       },
       {
         id: HANDLE_ONLY_LEADER_ID,
         githubId: 9_200_000_002n,
         nickname: HANDLE_ONLY_LEADER_HANDLE,
+        type: 'STUDENT',
       },
-      { id: MEMBER_ID, githubId: 9_200_000_003n, nickname: 'summary-member' },
-      { id: INVITEE_ID, githubId: 9_200_000_004n, nickname: 'summary-invitee' },
+      {
+        id: MEMBER_ID,
+        githubId: 9_200_000_003n,
+        nickname: 'summary-member',
+        type: 'STUDENT',
+      },
+      {
+        id: INVITEE_ID,
+        githubId: 9_200_000_004n,
+        nickname: 'summary-invitee',
+        type: 'STUDENT',
+      },
     ],
   });
 

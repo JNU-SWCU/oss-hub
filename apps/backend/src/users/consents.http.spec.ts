@@ -8,10 +8,7 @@ import { AuthService } from '../auth/auth.service';
 import { OriginGuard } from '../platform/origin.guard';
 import { ProblemDetailFilter } from '../platform/problem-detail.filter';
 import { ConsentsController } from './consents.controller';
-import {
-  type ConsentRecord,
-  type ConsentUser,
-} from './member-onboarding.repository';
+import { type ConsentRecord, type ConsentUser } from './user-policy.repository';
 import { ConsentsService } from './consents.service';
 import { AuthSessionService } from '../platform/auth-session.service';
 import { STATELESS_PROVIDERS } from '../../test/stateless-providers.fixture';
@@ -192,7 +189,6 @@ it('returns exact issue-99 metadata and URLs for an authenticated GET', async ()
     ],
     consented: false,
     acceptedPolicyVersion: null,
-    nextUrl: '/onboarding/role',
   });
 });
 it('returns 200 and exact issue-99 metadata for a valid POST', async () => {
@@ -204,7 +200,6 @@ it('returns 200 and exact issue-99 metadata for a valid POST', async () => {
   expect(await readJson(response)).toEqual({
     policyVersion: expectedPolicyVersion,
     consentedAt: consentedAt.toISOString(),
-    nextUrl: '/onboarding/role',
   });
   expect(createConsent).toHaveBeenCalledTimes(1);
 });

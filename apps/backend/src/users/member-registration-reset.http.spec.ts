@@ -4,7 +4,7 @@ import { PlatformModule } from '../platform/platform.module';
 import { AuthConfig } from '../platform/auth.config';
 import { AuthService } from '../auth/auth.service';
 import { AuthModule } from '../auth/auth.module';
-import { buildRow } from '../auth/auth.repository.spec-support';
+import { buildRow } from './member-registration-reset.spec-support';
 import { ProblemDetailFilter } from '../platform/problem-detail.filter';
 import { PrismaService } from '../platform/prisma.service';
 import { AuthSessionService } from '../platform/auth-session.service';

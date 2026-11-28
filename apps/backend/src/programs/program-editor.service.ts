@@ -784,7 +784,7 @@ function editorPermissionError(
   if (
     userProfileService.isStaffEligible({
       accountStatus: authority.accountStatus,
-      memberKind: authority.type === 'UNSELECTED' ? null : authority.type,
+      memberKind: authority.type,
       hasStaffAccess:
         authority.type === 'STAFF' && authority.approvalStatus === 'APPROVED',
       isProfileComplete:

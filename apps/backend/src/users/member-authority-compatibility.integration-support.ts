@@ -16,19 +16,23 @@ import { UserHistoryRepository } from './user-history.repository';
 import { PrismaService } from '../platform/prisma.service';
 import { AdminAccessRepository } from './admin-access.repository';
 import { AdminAccessService } from './admin-access.service';
-import { UsersRepository } from './users.repository';
-import { UsersService } from './users.service';
+import { MemberSignupRepository } from './member-signup.repository';
+import { UserPolicyRepository } from './user-policy.repository';
+import { CONSENT_POLICY_VERSION } from './consents.service';
+import type { PatchUserProfileInput } from './profile-validation.config';
+import type { SignupContext } from '../platform/signup-token.types';
 import { HistoryMetadataService } from '../platform/history-metadata.service';
 import { AdminAccessMutationService } from './admin-access-mutation.service';
 import { UserProfileService } from './user-profile.service';
+import { canonicalUserCreate } from './canonical-user-fixture';
 export const compatibilityPrisma = new PrismaService();
-export const compatibilityUsers = new UsersService(
-  new UsersRepository(compatibilityPrisma, new UserTransitionRepository()),
-  { requireCurrent: () => Promise.resolve(undefined) },
-  new UserHistoryRepository(new UserTransitionRepository()),
-  new HistoryMetadataService(),
+const signup = new MemberSignupRepository(
+  compatibilityPrisma,
+  new UserPolicyRepository(compatibilityPrisma),
+  new UserTransitionRepository(),
+);
+const signupValidation = new SignupProfileValidationService(
   new UserProfileService(),
-  new SignupProfileValidationService(new UserProfileService()),
 );
 export const compatibilityAccess = new AdminAccessService(
   new AdminAccessRepository(
@@ -46,37 +50,58 @@ export const compatibilityAccess = new AdminAccessService(
 );
 const TEST_PREFIX = 'test:task8:member-authority:';
 let sequence = 0;
-export async function createOnboardingUser(label: string, kind: MemberKind) {
+export function signupContext(label: string): SignupContext {
   sequence += 1;
-  return compatibilityPrisma.user.create({
-    data: {
-      id: `${TEST_PREFIX}${label}:${sequence}`,
-      githubId: 9008000000n + BigInt(sequence),
-      nickname: `synthetic-${label}-${sequence}`,
-      type: kind,
-      approvalStatus: kind === 'STAFF' ? 'PENDING' : 'NOT_REQUIRED',
-    },
-    select: { id: true, githubId: true },
-  });
+  return {
+    mode: 'NEW',
+    fid: `${TEST_PREFIX}${label}:${sequence}`,
+    exp: Math.floor(Date.now() / 1000) + 60,
+    githubId: String(9008000000n + BigInt(sequence)),
+    login: `synthetic-${label}-${sequence}`,
+    name: null,
+    avatarUrl: null,
+    email: null,
+    accessToken: 'synthetic',
+  };
 }
-export async function completeStaff(label: string) {
-  const user = await createOnboardingUser(label, MemberKind.STAFF);
-  await compatibilityUsers.completeMyProfile(user.githubId, {
+export function register(
+  context: SignupContext,
+  kind: MemberKind,
+  input: PatchUserProfileInput,
+) {
+  return signup.register(
+    context,
+    signupValidation.validate(kind, input),
+    CONSENT_POLICY_VERSION,
+  );
+}
+export async function createSignedUpUser(
+  label: string,
+  kind: MemberKind,
+  input: PatchUserProfileInput,
+) {
+  const result = await register(signupContext(label), kind, input);
+  if (result.kind !== 'registered') {
+    throw new Error(`Expected signed-up fixture, received ${result.kind}`);
+  }
+  return { id: result.userId, githubId: result.githubId };
+}
+export function signUpStaff(label: string) {
+  return createSignedUpUser(label, MemberKind.STAFF, {
     name: '합성 교직원',
     departmentType: DepartmentType.DEPARTMENT,
     department: '소프트웨어공학과',
   });
-  return user;
 }
 export async function createAdmin(label: string) {
   sequence += 1;
   return compatibilityPrisma.user.create({
-    data: {
+    data: canonicalUserCreate({
       id: `${TEST_PREFIX}${label}:${sequence}`,
       githubId: 9008000000n + BigInt(sequence),
       nickname: `synthetic-${label}-${sequence}`,
-      admin: { create: { origin: 'BOOTSTRAP' } },
-    },
+      hasAdminAccess: true,
+    }),
     select: { id: true, githubId: true },
   });
 }

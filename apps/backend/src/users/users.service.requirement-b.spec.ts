@@ -1,12 +1,9 @@
 import { SignupProfileValidationService } from './signup-profile-validation.service';
 import { MemberKind } from './user-contract.config';
 import { DomainException } from '../platform/error-code.error';
-import { SystemErrorCode } from '../platform/system-error-code.error';
+
 import { UsersErrorCode } from './users-error-code.error';
-import type {
-  ProfileCompletionOutcome,
-  UsersRepositoryPort,
-} from './users.repository';
+import type { UsersRepositoryPort } from './users.repository';
 import type { PatchUserProfileInput } from './profile-validation.config';
 import { UsersService } from './users.service';
 import { HistoryMetadataService } from '../platform/history-metadata.service';
@@ -34,7 +31,6 @@ type StoredUser = {
 function buildService(
   overrides: {
     readonly user?: StoredUser | null;
-    readonly completed?: ProfileCompletionOutcome;
     readonly studentIdFill?: StudentIdFillOutcome;
     readonly consentError?: Error;
   } = {},
@@ -56,9 +52,6 @@ function buildService(
         }
       : overrides.user,
   );
-  const completeProfileIfUnchanged = jest
-    .fn()
-    .mockResolvedValue(overrides.completed ?? 'completed');
   const updateProfileFields = jest.fn().mockResolvedValue(undefined);
   const fillStudentId = jest
     .fn()
@@ -67,7 +60,6 @@ function buildService(
   const repository: UsersRepositoryPort = {
     findByGithubId,
     listParticipationMemberships: jest.fn().mockResolvedValue([]),
-    completeProfileIfUnchanged,
     fillStudentId,
     updateProfileFields,
   };
@@ -82,7 +74,6 @@ function buildService(
     ),
     requireCurrent,
     findByGithubId,
-    completeProfileIfUnchanged,
     fillStudentId,
     updateProfileFields,
   };
@@ -119,19 +110,17 @@ async function captureDomainException(
   throw new Error('Expected DomainException');
 }
 describe('역할별 필수 항목 후속', () => {
-  it('미완료 프로필을 PATCH하면 USR_010으로 거부한다', async () => {
-    const { service, completeProfileIfUnchanged, updateProfileFields } =
-      buildService({ user: { ...emptyUser('ADMIN'), name: null } });
+  it('미완료 프로필을 PATCH하면 PROFILE_INCOMPLETE으로 거부한다', async () => {
+    const { service, updateProfileFields } = buildService({
+      user: { ...emptyUser('ADMIN'), name: null },
+    });
     const error = await captureDomainException(() =>
       service.patchMyProfile(githubId, {
         name: input.name,
         department: input.department,
       }),
     );
-    expect(error.errorCode.code).toBe(
-      UsersErrorCode.PROFILE_COMPLETE_REQUIRES_POST,
-    );
-    expect(completeProfileIfUnchanged).not.toHaveBeenCalled();
+    expect(error.errorCode.code).toBe(UsersErrorCode.PROFILE_INCOMPLETE);
     expect(updateProfileFields).not.toHaveBeenCalled();
   });
   it('회원 유형이 없는 관리자는 아직 완료가 아니다', async () => {
@@ -147,36 +136,8 @@ describe('역할별 필수 항목 후속', () => {
         department: input.department,
       }),
     );
-    expect(error.errorCode.code).toBe(
-      UsersErrorCode.PROFILE_COMPLETE_REQUIRES_POST,
-    );
+    expect(error.errorCode.code).toBe(UsersErrorCode.PROFILE_INCOMPLETE);
     expect(updateProfileFields).not.toHaveBeenCalled();
-  });
-  it('학생은 학번과 학과가 모두 있어야 완료된다', async () => {
-    const { service } = buildService({ user: emptyUser('STUDENT') });
-    const error = await captureDomainException(() =>
-      service.completeMyProfile(githubId, {
-        name: input.name,
-        department: input.department,
-      }),
-    );
-    expect(error.errorCode).toMatchObject({
-      code: SystemErrorCode.VALIDATION_FAILED,
-      status: 400,
-    });
-  });
-  it('역할이 없는 사용자는 학생 기준으로 학번까지 요구한다', async () => {
-    const { service } = buildService({ user: emptyUser(null) });
-    const error = await captureDomainException(() =>
-      service.completeMyProfile(githubId, {
-        name: input.name,
-        department: input.department,
-      }),
-    );
-    expect(error.errorCode).toMatchObject({
-      code: SystemErrorCode.VALIDATION_FAILED,
-      status: 400,
-    });
   });
   it('역할을 조회하지 않은 기록도 학생 기준으로 판정한다', async () => {
     const { service } = buildService({

@@ -3,7 +3,7 @@ import { OriginGuard } from '../platform/origin.guard';
 import type { AuthenticatedRequest } from '../auth/http-auth.types';
 import { MyStaffAccessRequestResponseDto } from './dto/my-staff-access-request-response.dto';
 import { RoleRequestResponseDto } from './dto/role-request-response.dto';
-import { MemberOnboardingService } from './member-onboarding.service';
+import { StaffAccessRequestService } from './staff-access-request.service';
 import { Protected } from '../auth/auth-route.decorator';
 
 type SessionIdentity = Pick<AuthenticatedRequest, 'sessionGithubId'>;
@@ -11,9 +11,9 @@ type SessionIdentity = Pick<AuthenticatedRequest, 'sessionGithubId'>;
 @Controller('role-requests')
 export class RoleRequestsController {
   constructor(
-    @Inject(MemberOnboardingService)
+    @Inject(StaffAccessRequestService)
     private readonly rolesService: Pick<
-      MemberOnboardingService,
+      StaffAccessRequestService,
       'getMyRequest' | 'retryStaffRequest'
     >,
   ) {}

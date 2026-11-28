@@ -1,8 +1,7 @@
 import { UserTransitionRepository } from './user-transition.repository';
-import { DepartmentType, MemberKind } from './user-contract.config';
+import { MemberKind } from './user-contract.config';
 import { assertIsolatedIntegrationDatabase } from '../../test/integration-database.guard';
 import { PrismaService } from '../platform/prisma.service';
-import { canonicalCompletion } from './member-authority-test-fixtures';
 import { UsersRepository, type UsersRepositoryPort } from './users.repository';
 assertIsolatedIntegrationDatabase({
   databaseUrl: process.env.DATABASE_URL,
@@ -12,21 +11,15 @@ const userId = 'test:users:profile';
 const githubId = 9600000000153001n;
 const otherUserId = 'test:users:profile:other';
 const otherGithubId = 9600000000153002n;
-const studentProfile = {
+const studentId = '9'.repeat(6);
+const profile = {
   name: '합성 학생',
-  studentId: '9'.repeat(6),
   department: '인공지능학부',
+  departmentType: 'DEPARTMENT' as const,
+  profileCreatedAt: new Date('2026-01-01'),
+  profileUpdatedAt: new Date('2026-01-01'),
 };
-type StoredProfileFields = {
-  readonly name: string;
-  readonly studentId: string | null;
-  readonly department: string;
-  readonly memberKind: MemberKind;
-  readonly departmentType: DepartmentType;
-};
-type PhoneAuditCallback = Parameters<
-  UsersRepositoryPort['completeProfileIfUnchanged']
->[2];
+type PhoneAuditCallback = Parameters<UsersRepositoryPort['fillStudentId']>[1];
 const prisma = new PrismaService();
 const repository = new UsersRepository(prisma, new UserTransitionRepository());
 const recordPhoneAudit = jest
@@ -47,7 +40,7 @@ beforeEach(async () => {
       profileCreatedAt: null,
       profileUpdatedAt: null,
       phone: null,
-      type: 'UNSELECTED',
+      type: 'STUDENT',
       approvalStatus: 'NOT_REQUIRED',
       approvalRequestId: null,
       approvalRequestedAt: null,
@@ -67,6 +60,8 @@ beforeEach(async () => {
       id: userId,
       githubId,
       nickname: 'synthetic-profile-user',
+      ...profile,
+      studentId: null,
       type: MemberKind.STUDENT,
       approvalStatus: 'NOT_REQUIRED',
     },
@@ -79,6 +74,8 @@ beforeEach(async () => {
       id: userId,
       githubId,
       nickname: 'synthetic-profile-user',
+      ...profile,
+      studentId: null,
       type: MemberKind.STUDENT,
       approvalStatus: 'NOT_REQUIRED',
     },
@@ -96,7 +93,7 @@ afterAll(async () => {
       profileCreatedAt: null,
       profileUpdatedAt: null,
       phone: null,
-      type: 'UNSELECTED',
+      type: 'STUDENT',
       approvalStatus: 'NOT_REQUIRED',
       approvalRequestId: null,
       approvalRequestedAt: null,
@@ -121,6 +118,8 @@ describe('학번 최초 저장의 유일성', () => {
         approvalDecidedAt: null,
         approvalDecidedById: null,
         approvalReason: null,
+        ...profile,
+        studentId: null,
         type: MemberKind.STUDENT,
         approvalStatus: 'NOT_REQUIRED',
       },
@@ -133,6 +132,8 @@ describe('학번 최초 저장의 유일성', () => {
         id,
         githubId: github,
         nickname,
+        ...profile,
+        studentId: null,
         type: MemberKind.STUDENT,
         approvalStatus: 'NOT_REQUIRED',
       },
@@ -147,28 +148,13 @@ describe('학번 최초 저장의 유일성', () => {
   }
   it('학생의 첫 학번은 유일 제약이 걸린 User 행으로 저장된다', async () => {
     const current = await currentProfile(githubId);
-    const outcome = await repository.completeProfileIfUnchanged(
-      current,
-      canonicalCompletion(studentProfile),
+    const outcome = await repository.fillStudentId(
+      { expected: current, studentId: studentId },
       recordPhoneAudit,
     );
-    expect(outcome).toBe('completed');
-    const profileRows = await prisma.$queryRaw<StoredProfileFields[]>`
-      SELECT "name", "studentId", "department",
-             "type" AS "memberKind", "departmentType" AS "departmentType", "department" AS "department"
-      FROM "User"
-      WHERE "id" = ${userId} AND "profileCreatedAt" IS NOT NULL
-    `;
-    expect(profileRows).toEqual([
-      {
-        ...studentProfile,
-        memberKind: MemberKind.STUDENT,
-        departmentType: DepartmentType.DEPARTMENT,
-        department: studentProfile.department,
-      },
-    ]);
+    expect(outcome).toBe('filled');
     await expect(repository.findByGithubId(githubId)).resolves.toMatchObject({
-      studentId: studentProfile.studentId,
+      studentId: studentId,
       memberKind: MemberKind.STUDENT,
     });
   });
@@ -180,28 +166,23 @@ describe('학번 최초 저장의 유일성', () => {
     );
     const first = await currentProfile(githubId);
     await expect(
-      repository.completeProfileIfUnchanged(
-        first,
-        canonicalCompletion(studentProfile),
+      repository.fillStudentId(
+        { expected: first, studentId: studentId },
         recordPhoneAudit,
       ),
-    ).resolves.toBe('completed');
+    ).resolves.toBe('filled');
     const second = await currentProfile(otherGithubId);
-    const outcome = await repository.completeProfileIfUnchanged(
-      second,
-      canonicalCompletion({
-        ...studentProfile,
-        name: '합성 둘째 학생',
-      }),
+    const outcome = await repository.fillStudentId(
+      { expected: second, studentId: studentId },
       recordPhoneAudit,
     );
-    expect(outcome).toBe('student-id-taken');
+    expect(outcome).toBe('taken');
     await expect(
       prisma.user.findUnique({
         include: { admin: true },
         where: { id: otherUserId },
       }),
-    ).resolves.toMatchObject({ profileCreatedAt: null });
+    ).resolves.toMatchObject({ profileCreatedAt: profile.profileCreatedAt });
     await expect(
       repository.findByGithubId(otherGithubId),
     ).resolves.toMatchObject({
@@ -217,30 +198,22 @@ describe('학번 최초 저장의 유일성', () => {
     );
     const first = await currentProfile(githubId);
     const second = await currentProfile(otherGithubId);
-    const complete = (current: typeof first, name: string) =>
-      repository.completeProfileIfUnchanged(
-        current,
-        canonicalCompletion({ ...studentProfile, name }),
+    const fill = (current: typeof first) =>
+      repository.fillStudentId(
+        { expected: current, studentId: studentId },
         recordPhoneAudit,
       );
-    const outcomes = await Promise.all([
-      complete(first, '합성 동시 첫째'),
-      complete(second, '합성 동시 둘째'),
-    ]);
-    expect(outcomes.filter((outcome) => outcome === 'completed')).toHaveLength(
-      1,
-    );
-    expect(
-      outcomes.filter((outcome) => outcome === 'student-id-taken'),
-    ).toHaveLength(1);
+    const outcomes = await Promise.all([fill(first), fill(second)]);
+    expect(outcomes.filter((outcome) => outcome === 'filled')).toHaveLength(1);
+    expect(outcomes.filter((outcome) => outcome === 'taken')).toHaveLength(1);
     const profileRows = await prisma.$queryRaw<
       {
         studentId: string;
       }[]
     >`
       SELECT "studentId" FROM "User"
-      WHERE "studentId" = ${studentProfile.studentId}
+      WHERE "studentId" = ${studentId}
     `;
-    expect(profileRows).toEqual([{ studentId: studentProfile.studentId }]);
+    expect(profileRows).toEqual([{ studentId: studentId }]);
   });
 });

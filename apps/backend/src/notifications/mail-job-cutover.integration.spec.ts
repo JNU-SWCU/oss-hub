@@ -48,11 +48,17 @@ it('keeps the old daily key, refuses unsafe rollback, and never hands an uncerta
     const now = new Date();
     await p.user.createMany({
       data: [
-        { id: actorId, githubId: 90000000001n, nickname: actorId },
+        {
+          id: actorId,
+          githubId: 90000000001n,
+          nickname: actorId,
+          type: 'STUDENT',
+        },
         {
           id: userId,
           githubId: 90000000002n,
           nickname: userId,
+          type: 'STUDENT',
           notifyEnabled: true,
           notificationEmail: 'recipient@example.invalid',
         },

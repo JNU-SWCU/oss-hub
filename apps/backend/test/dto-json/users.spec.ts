@@ -3,13 +3,9 @@ import { ConsentCurrentResponseDto } from '../../src/users/dto/consent-current-r
 import { ConsentResponseDto } from '../../src/users/dto/consent-response.dto';
 import { MyStaffAccessRequestResponseDto } from '../../src/users/dto/my-staff-access-request-response.dto';
 import { RoleRequestResponseDto } from '../../src/users/dto/role-request-response.dto';
-import {
-  MemberKindSelectionStateResponseDto,
-  RoleSelectionResponseDto,
-} from '../../src/users/dto/role-selection-response.dto';
 import { UserProfileResponseDto } from '../../src/users/dto/user-profile-response.dto';
 import { CURRENT_CONSENT_POLICY } from '../../src/users/consents.service';
-import { type StaffAccessRequestRecord } from '../../src/users/member-onboarding.repository';
+import { type StaffAccessRequestRecord } from '../../src/users/staff-access-request.repository';
 
 const at = (iso: string): Date => new Date(iso);
 
@@ -49,7 +45,6 @@ const cases: ReadonlyArray<readonly [string, () => unknown]> = [
       ConsentResponseDto.from({
         policyVersion: '2026-10-19',
         consentedAt: at('2026-02-03T04:05:06.000Z'),
-        nextUrl: '/onboarding/profile',
       }),
   ],
   [
@@ -67,19 +62,6 @@ const cases: ReadonlyArray<readonly [string, () => unknown]> = [
   [
     'RoleRequestResponseDto rejected',
     () => RoleRequestResponseDto.from(rejectedRequest),
-  ],
-  [
-    'RoleSelectionResponseDto',
-    () =>
-      RoleSelectionResponseDto.from({
-        selectedMemberKind: 'STUDENT',
-        redirectTo: '/onboarding/profile',
-      }),
-  ],
-  [
-    'MemberKindSelectionStateResponseDto',
-    () =>
-      MemberKindSelectionStateResponseDto.from({ selectedMemberKind: null }),
   ],
   [
     'UserProfileResponseDto',

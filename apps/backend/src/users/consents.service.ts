@@ -6,7 +6,7 @@ import {
   CONSENT_ERROR_CODES,
   ConsentErrorCode,
 } from './consent-error-code.error';
-import { ConsentRecord, ConsentUser } from './member-onboarding.repository';
+import type { ConsentRecord, ConsentUser } from './user-policy.repository';
 import { RequiredConsentService } from './required-consent.service';
 
 export const CONSENT_POLICY_VERSION = '2026-11-01';
@@ -25,7 +25,7 @@ export const CONSENT_ITEM_KEYS = {
 type ConsentItemKey =
   (typeof CONSENT_ITEM_KEYS)[keyof typeof CONSENT_ITEM_KEYS];
 
-interface ConsentRequiredItem {
+export interface ConsentRequiredItem {
   key: ConsentItemKey;
   label: string;
   documentUrl: string;
@@ -34,7 +34,6 @@ interface ConsentRequiredItem {
 export interface ConsentPolicy {
   policyVersion: string;
   requiredItems: readonly ConsentRequiredItem[];
-  nextUrl: string;
 }
 
 export const CURRENT_CONSENT_POLICY: ConsentPolicy = {
@@ -56,8 +55,6 @@ export const CURRENT_CONSENT_POLICY: ConsentPolicy = {
       documentUrl: '/policies/org-repository-terms',
     },
   ],
-
-  nextUrl: '/onboarding/role',
 };
 
 export interface ConsentStatus {
@@ -69,7 +66,6 @@ export interface ConsentStatus {
 export interface ConsentGrant {
   policyVersion: string;
   consentedAt: Date;
-  nextUrl: string;
 }
 
 export interface AcceptConsentInput {
@@ -149,7 +145,6 @@ export class ConsentsService {
     return {
       policyVersion: consent.policyVersion,
       consentedAt: consent.consentedAt,
-      nextUrl: CURRENT_CONSENT_POLICY.nextUrl,
     };
   }
 

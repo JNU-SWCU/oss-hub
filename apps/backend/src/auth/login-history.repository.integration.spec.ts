@@ -3,36 +3,42 @@ import { PrismaService } from '../platform/prisma.service';
 import { assertIsolatedIntegrationDatabase } from '../../test/integration-database.guard';
 import { LOGIN_HISTORY_EVENTS } from '../platform/auth.config';
 import { LoginHistoryRepository } from './auth.repository';
+import { canonicalUserCreate } from '../users/canonical-user-fixture';
 assertIsolatedIntegrationDatabase({
   databaseUrl: process.env.DATABASE_URL,
   runnerSentinel: process.env.OSS_HUB_INTEGRATION_RUNNER,
 });
 const DATABASE_CONNECTION_TIMEOUT_MS = 60000;
-const firstGithubId = 9000000000000157n;
-const secondGithubId = 9000000000000158n;
 describe('LoginHistoryRepository integration', () => {
   const prisma = new PrismaService();
   const repository = new LoginHistoryRepository(prisma);
   let firstUserId: string;
   let secondUserId: string;
-  beforeAll(async () => {
-    await prisma.$connect();
+  let fixture = 0;
+  beforeAll(() => prisma.$connect(), DATABASE_CONNECTION_TIMEOUT_MS);
+  beforeEach(async () => {
+    const index = ++fixture;
     const [firstUser, secondUser] = await Promise.all([
       prisma.user.create({
-        data: { githubId: firstGithubId, nickname: 'synthetic-history-one' },
+        data: canonicalUserCreate({
+          id: `test:login-history:${index}:first`,
+          githubId: 9000000000000150n + 2n * BigInt(index),
+          nickname: 'synthetic-history-one',
+        }),
+        select: { id: true },
       }),
       prisma.user.create({
-        data: { githubId: secondGithubId, nickname: 'synthetic-history-two' },
+        data: canonicalUserCreate({
+          id: `test:login-history:${index}:second`,
+          githubId: 9000000000000151n + 2n * BigInt(index),
+          nickname: 'synthetic-history-two',
+        }),
+        select: { id: true },
       }),
     ]);
     firstUserId = firstUser.id;
     secondUserId = secondUser.id;
   }, DATABASE_CONNECTION_TIMEOUT_MS);
-  afterEach(async () => {
-    await prisma.loginHistory.deleteMany({
-      where: { userId: { in: [firstUserId, secondUserId] } },
-    });
-  });
   afterAll(async () => {
     await prisma.$disconnect();
   });
@@ -42,6 +48,7 @@ describe('LoginHistoryRepository integration', () => {
     const rows = await prisma.loginHistory.findMany({
       take: TEST_READ_LIMIT,
       where: { userId: firstUserId },
+      select: { event: true, provider: true, success: true },
     });
     expect(rows).toHaveLength(2);
     expect(

@@ -3,7 +3,7 @@ import { BoundedReadRepository } from '../platform/bounded-read.repository';
 import { SystemErrorCode } from '../platform/system-error-code.error';
 import { Inject, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import type { DepartmentType, MemberKind } from './user-contract.config';
+import type { DepartmentType } from './user-contract.config';
 import type { UserHistoryTransaction } from './user-history.repository';
 import { USER_APPROVAL_SELECT } from './user-history.config';
 import { USER_AUTHORITY_SELECT } from '../platform/user-profile-read.config';
@@ -19,16 +19,6 @@ import {
 import { randomUUID } from 'node:crypto';
 
 type StudentIdFillOutcome = 'filled' | 'conflict' | 'taken';
-export interface CompleteUserProfileInput {
-  readonly name: string;
-  readonly studentId: string | null;
-  readonly department: string;
-  readonly phone?: string;
-  readonly memberKind: MemberKind;
-  readonly departmentType: DepartmentType;
-  readonly requestsStaffAccess: boolean;
-}
-
 export interface UpdateProfileFieldsInput {
   readonly name: string;
   readonly department: string;
@@ -36,9 +26,6 @@ export interface UpdateProfileFieldsInput {
   readonly staffNumber?: string | null;
   readonly departmentType?: DepartmentType;
 }
-
-export type ProfileCompletionOutcome =
-  'completed' | 'conflict' | 'student-id-taken';
 
 type AuditWriterStore = {
   readonly userHistoryWriter: UserHistoryTransaction;
@@ -73,11 +60,6 @@ export interface UsersRepositoryPort {
   listParticipationMemberships(
     userId: string,
   ): Promise<readonly UserParticipationMembership[]>;
-  completeProfileIfUnchanged(
-    expected: UserProfileRecord,
-    input: CompleteUserProfileInput,
-    recordPhoneAudit: RecordPhoneAudit,
-  ): Promise<ProfileCompletionOutcome>;
   fillStudentId(
     input: FillStudentIdInput,
     recordPhoneAudit: RecordPhoneAudit,
@@ -137,66 +119,6 @@ export class UsersRepository implements UsersRepositoryPort {
         }),
     );
   }
-  async completeProfileIfUnchanged(
-    expected: UserProfileRecord,
-    input: CompleteUserProfileInput,
-    recordPhoneAudit: RecordPhoneAudit,
-  ): Promise<ProfileCompletionOutcome> {
-    try {
-      return await this.prisma.$transaction(async (transaction) => {
-        await this.transitions.lock(transaction, expected.id);
-        const current = await transaction.user.findUnique({
-          where: { id: expected.id },
-          select: PROFILE_MEMBER_SELECT,
-        });
-        if (
-          !current ||
-          !sameProfileSnapshot(toUserProfileRecord(current), expected)
-        )
-          return 'conflict';
-        const now = new Date();
-        await transaction.user.update({
-          where: { id: expected.id },
-          data: {
-            name: input.name,
-            studentId: input.studentId,
-            department: input.department,
-            departmentType: input.departmentType,
-            profileCreatedAt: current.profileCreatedAt ?? now,
-            profileUpdatedAt: now,
-          },
-        });
-        await writeUserPhoneIfChanged(
-          transaction,
-          recordPhoneAudit,
-          toUserProfileRecord(current),
-          input.phone,
-        );
-        await recordProfileChange(transaction, current, {
-          name: input.name,
-          studentId: input.studentId,
-          department: input.department,
-        });
-        if (input.requestsStaffAccess)
-          await this.transitions.requestStaffAccess(transaction, expected.id);
-        return 'completed';
-      });
-    } catch (error) {
-      if (
-        !(error instanceof Prisma.PrismaClientKnownRequestError) ||
-        error.code !== 'P2002'
-      )
-        throw error;
-      if (input.studentId === null) return 'conflict';
-      const owner = await this.prisma.user.findUnique({
-        where: { studentId: input.studentId },
-        select: { id: true },
-      });
-      return owner !== null && owner.id !== expected.id
-        ? 'student-id-taken'
-        : 'conflict';
-    }
-  }
   async fillStudentId(
     input: FillStudentIdInput,
     recordPhoneAudit: RecordPhoneAudit,
@@ -211,7 +133,7 @@ export class UsersRepository implements UsersRepositoryPort {
         if (
           current.studentId !== null ||
           current.type !== 'STUDENT' ||
-          current.type !== (input.expected.memberKind ?? 'UNSELECTED')
+          current.type !== input.expected.memberKind
         )
           return 'conflict';
         const owner = await transaction.user.findUnique({
@@ -255,6 +177,10 @@ export class UsersRepository implements UsersRepositoryPort {
         where: { id: expected.id },
         select: PROFILE_MEMBER_SELECT,
       });
+      if (current.type === null)
+        throw new DomainException(
+          USERS_ERROR_CODES[UsersErrorCode.PROFILE_UPDATE_CONFLICT],
+        );
       if (fields.staffNumber !== undefined && current.type !== 'STAFF') {
         throw new DomainException({
           code: SystemErrorCode.VALIDATION_FAILED,
@@ -262,7 +188,7 @@ export class UsersRepository implements UsersRepositoryPort {
           message: '교직원 번호는 교직원만 수정할 수 있습니다.',
         });
       }
-      if (current.type !== (expected.memberKind ?? 'UNSELECTED'))
+      if (current.type !== expected.memberKind)
         throw new DomainException(
           USERS_ERROR_CODES[UsersErrorCode.PROFILE_UPDATE_CONFLICT],
         );
@@ -382,8 +308,8 @@ function toUserProfileRecord(user: ProfileMemberRow): UserProfileRecord {
     department: user.department,
     phone: user.phone,
     staffNumber: user.staffNumber,
-    memberKind: user.type === 'UNSELECTED' ? null : user.type,
-    selectedMemberKind: user.type === 'UNSELECTED' ? null : user.type,
+    memberKind: user.type,
+    selectedMemberKind: user.type,
     departmentType: user.departmentType,
     hasAdminAccess: user.admin !== null,
     hasPendingStaffRequest:
@@ -392,27 +318,4 @@ function toUserProfileRecord(user: ProfileMemberRow): UserProfileRecord {
     approvalStatus: user.approvalStatus,
     approvalRequestId: user.approvalRequestId,
   };
-}
-function sameProfileSnapshot(
-  current: UserProfileRecord,
-  expected: UserProfileRecord,
-): boolean {
-  return (
-    current.profileCreatedAt?.getTime() ===
-      expected.profileCreatedAt?.getTime() &&
-    (
-      [
-        'name',
-        'studentId',
-        'department',
-        'phone',
-        'staffNumber',
-        'memberKind',
-        'selectedMemberKind',
-        'departmentType',
-        'approvalStatus',
-        'approvalRequestId',
-      ] as const
-    ).every((key) => current[key] === expected[key])
-  );
 }

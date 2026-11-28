@@ -1,5 +1,4 @@
 import { MemberKind } from './user-contract.config';
-import { randomUUID } from 'node:crypto';
 import { AdminAccessRepository } from './admin-access.repository';
 import { type AdminAccessActor } from './admin-access-read.repository';
 import { Inject, Injectable } from '@nestjs/common';
@@ -45,7 +44,6 @@ export interface AdminProfileTransactionStore {
     userId: string,
     fields: AdminProfileWriteFields,
     changedFields: Partial<AdminProfileWriteFields>,
-    actorId: string,
   ): Promise<AdminProfileApplyOutcome>;
   applyLegacyFields(
     userId: string,
@@ -135,15 +133,19 @@ export class AdminProfileRepository implements AdminProfileRepositoryPort {
       where: { id: userId },
       select: ADMIN_PROFILE_TARGET_SELECT,
     });
+    if (user?.type === null) {
+      throw new DomainException(
+        USERS_ERROR_CODES[UsersErrorCode.PROFILE_UPDATE_CONFLICT],
+      );
+    }
     return user ? toAdminProfileTargetRecord(user) : null;
   }
 
   private async applyProfileIn(
     transaction: Prisma.TransactionClient,
     userId: string,
-    fields: AdminProfileWriteFields,
+    _fields: AdminProfileWriteFields,
     changedFields: Partial<AdminProfileWriteFields>,
-    actorId: string,
   ): Promise<AdminProfileApplyOutcome> {
     try {
       if (Object.keys(changedFields).length === 0) return 'applied';
@@ -152,35 +154,16 @@ export class AdminProfileRepository implements AdminProfileRepositoryPort {
         select: { profileCreatedAt: true, type: true, departmentType: true },
       });
       const now = new Date();
-      const type = current.type === 'UNSELECTED' ? 'STUDENT' : current.type;
       await transaction.user.update({
         where: { id: userId },
         data: {
           ...changedFields,
-          type,
           departmentType:
-            type === 'STUDENT' ? 'DEPARTMENT' : current.departmentType,
+            current.type === 'STUDENT' ? 'DEPARTMENT' : current.departmentType,
           profileCreatedAt: current.profileCreatedAt ?? now,
           profileUpdatedAt: now,
         },
       });
-      if (current.type === 'UNSELECTED') {
-        await transaction.userHistory.create({
-          data: {
-            id: 'user:' + randomUUID(),
-            userId,
-            actorId,
-            event: 'TYPE_CHANGED',
-            source: 'APPLICATION',
-            data: {
-              schemaVersion: 1,
-              recordKind: 'TYPE_SELECTION',
-              before: current.type,
-              after: type,
-            },
-          },
-        });
-      }
       return 'applied';
     } catch (error) {
       if (
@@ -220,6 +203,6 @@ function toAdminProfileTargetRecord(
     id: user.id,
     githubLogin: user.nickname,
     ...profile,
-    memberKind: user.type === 'UNSELECTED' ? null : user.type,
+    memberKind: user.type,
   };
 }

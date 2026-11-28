@@ -1,3 +1,5 @@
+import type { MemberSignupService } from '../users/member-signup.service';
+import type { SignupTokenService } from '../platform/signup-token.service';
 import { MemberKind } from '../users/user-contract.config';
 import { AuthFlowService } from './auth-flow.service';
 import { AccountStatus } from '@prisma/client';
@@ -20,7 +22,7 @@ export const syntheticUser: AuthUser = {
   hasAdminAccess: false,
   isProfileComplete: false,
 };
-export const syntheticOnboardedUser: AuthUser = {
+const syntheticOnboardedUser: AuthUser = {
   ...syntheticUser,
   memberKind: MemberKind.STUDENT,
   isProfileComplete: true,
@@ -44,7 +46,7 @@ export function createController(
   const service = {
     completeLogin: jest
       .fn()
-      .mockResolvedValue({ user: syntheticOnboardedUser, isNew: false }),
+      .mockResolvedValue({ user: syntheticOnboardedUser, kind: 'MEMBER' }),
     issueSession: jest.fn().mockResolvedValue('synthetic-session'),
     ...serviceOverrides,
   } as unknown as AuthService;
@@ -60,6 +62,8 @@ export function createController(
         recordLogin,
       } as unknown as LoginHistoryService,
       new AuthSessionService(),
+      {} as SignupTokenService,
+      {} as MemberSignupService,
     ),
   );
 }

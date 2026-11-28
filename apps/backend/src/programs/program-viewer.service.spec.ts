@@ -34,7 +34,7 @@ function viewerRecord(fields: {
   return {
     id: 'user-1',
     accountStatus: fields.accountStatus ?? AccountStatus.ACTIVE,
-    type: fields.memberKind ?? 'UNSELECTED',
+    type: fields.memberKind,
     approvalStatus:
       fields.memberKind === 'STAFF'
         ? fields.hasStaffAccess

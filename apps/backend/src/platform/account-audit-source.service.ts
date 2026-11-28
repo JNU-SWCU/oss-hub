@@ -13,6 +13,8 @@ import type {
   AuditSourceRow,
 } from './audit-entry.types';
 
+const HISTORICAL_UNSELECTED_USER_TYPE = 'UNSELECTED';
+
 @Injectable()
 export class AccountAuditSourceService extends AuditSourceAdapterService {
   toAuditEntry(row: AuditSourceRow): AuditEntry {
@@ -102,9 +104,11 @@ export class AccountAuditSourceService extends AuditSourceAdapterService {
     }
   }
 
-  private isUserType(value: unknown): value is UserType {
+  private isUserType(
+    value: unknown,
+  ): value is UserType | typeof HISTORICAL_UNSELECTED_USER_TYPE {
     switch (value) {
-      case UserType.UNSELECTED:
+      case HISTORICAL_UNSELECTED_USER_TYPE:
       case UserType.STUDENT:
       case UserType.STAFF:
         return true;

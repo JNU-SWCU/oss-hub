@@ -8,7 +8,7 @@ const request = {
 } as AuthenticatedRequest;
 
 describe('ConsentsController.getCurrent', () => {
-  it('티켓 #99 계약 형태(policyVersion/requiredItems/consented/nextUrl)로 응답한다', async () => {
+  it('티켓 #99 계약 형태(policyVersion/requiredItems/consented)로 응답한다', async () => {
     const getCurrent = jest.fn().mockResolvedValue({
       policy: CURRENT_CONSENT_POLICY,
       consented: false,
@@ -40,17 +40,15 @@ describe('ConsentsController.getCurrent', () => {
         },
       ],
       consented: false,
-      nextUrl: '/onboarding/role',
     });
   });
 });
 
 describe('ConsentsController.create', () => {
-  it('동의 저장 결과를 consentedAt ISO 문자열과 nextUrl로 직렬화한다', async () => {
+  it('동의 저장 결과를 consentedAt ISO 문자열로 직렬화한다', async () => {
     const accept = jest.fn().mockResolvedValue({
       policyVersion: CURRENT_CONSENT_POLICY.policyVersion,
       consentedAt: new Date('2026-07-19T01:00:00.000Z'),
-      nextUrl: CURRENT_CONSENT_POLICY.nextUrl,
     });
     const controller = new ConsentsController({
       accept,
@@ -76,7 +74,6 @@ describe('ConsentsController.create', () => {
     expect(response).toEqual({
       policyVersion: '2026-11-01',
       consentedAt: '2026-07-19T01:00:00.000Z',
-      nextUrl: '/onboarding/role',
     });
   });
 });

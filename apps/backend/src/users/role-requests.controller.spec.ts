@@ -3,8 +3,8 @@ import { GUARDS_METADATA } from '@nestjs/common/constants';
 import { OriginGuard } from '../platform/origin.guard';
 import type { AuthenticatedRequest } from '../auth/http-auth.types';
 import { RoleRequestsController } from './role-requests.controller';
-import type { MemberOnboardingService } from './member-onboarding.service';
-import { type StaffAccessRequestRecord } from './member-onboarding.repository';
+import type { StaffAccessRequestService } from './staff-access-request.service';
+import { type StaffAccessRequestRecord } from './staff-access-request.repository';
 const REQUEST: Pick<AuthenticatedRequest, 'sessionGithubId'> = {
   sessionGithubId: 424242n,
 };
@@ -31,8 +31,8 @@ function readGuards(target: object, propertyKey: string): readonly unknown[] {
   return metadata;
 }
 function createStaffAccessRequestsController(
-  getMyRequest: MemberOnboardingService['getMyRequest'],
-  retryStaffRequest: MemberOnboardingService['retryStaffRequest'],
+  getMyRequest: StaffAccessRequestService['getMyRequest'],
+  retryStaffRequest: StaffAccessRequestService['retryStaffRequest'],
 ): RoleRequestsController {
   return new RoleRequestsController({ getMyRequest, retryStaffRequest });
 }

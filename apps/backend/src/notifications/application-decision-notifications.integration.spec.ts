@@ -72,7 +72,7 @@ describe('ApplicationDecisionNotificationsRepository integration', () => {
         const githubId = GITHUB_IDS[index];
         if (githubId === undefined)
           throw new TypeError('missing synthetic github id');
-        return { id, githubId, nickname: id };
+        return { id, githubId, nickname: id, type: 'STUDENT' };
       }),
     });
     await prisma.program.create({

@@ -122,7 +122,7 @@ function toAccountDeactivationTarget(
     githubId: user.githubId,
     githubLogin: user.nickname,
     displayName: user.name,
-    memberKind: user.type === 'UNSELECTED' ? null : user.type,
+    memberKind: user.type,
     approvalStatus: user.approvalStatus,
     profileCreatedAt: user.profileCreatedAt,
     department: user.department,
