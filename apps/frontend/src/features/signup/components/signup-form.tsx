@@ -31,6 +31,8 @@ const SIGNUP_ERRORS = {
   expired: '가입 시간이 지났습니다. GitHub로 다시 로그인하세요.',
   'context-changed':
     '다른 탭에서 로그인한 계정이 바뀌었습니다. GitHub로 다시 로그인하세요.',
+  'already-member': '이미 가입한 계정입니다.',
+  'session-not-issued': '가입을 마쳤습니다. GitHub로 다시 로그인하세요.',
   'policy-changed': '약관이 바뀌었습니다. 동의 항목을 다시 확인하세요.',
   'student-id-taken': '이미 사용 중인 학번입니다. 학번을 다시 확인하세요.',
   invalid: '입력 정보와 동의 항목을 다시 확인하세요.',
@@ -65,7 +67,11 @@ export function SignupForm({
   const [saving, setSaving] = useState(false);
   const [attempted, setAttempted] = useState(false);
   const [error, setError] = useState<keyof typeof SIGNUP_ERRORS | null>(null);
-  const mustSignIn = error === 'expired' || error === 'context-changed';
+  const mustSignIn =
+    error === 'expired' ||
+    error === 'context-changed' ||
+    error === 'already-member' ||
+    error === 'session-not-issued';
   const staffNumberValidation = attempted
     ? staffNumberError(staffNumber, memberKind)
     : null;
@@ -104,14 +110,13 @@ export function SignupForm({
       const result = await createSignup(request);
       const destination = signupDestination(result);
       rememberSignupCompletion(destination);
-      window.location.assign(destination);
-      return;
-    } catch (cause: unknown) {
-      const failure = signupError(cause);
-      if (failure === 'already-member') {
-        window.location.assign('/dashboard');
+      if (!result.sessionIssued) {
+        setError('session-not-issued');
         return;
       }
+      window.location.assign(destination);
+    } catch (cause: unknown) {
+      const failure = signupError(cause);
       setError(failure);
       if (failure === 'policy-changed') {
         setAcceptedKeys(new Set());
@@ -119,9 +124,10 @@ export function SignupForm({
         setAttempted(false);
         await onRefresh();
       }
+    } finally {
+      submitting.current = false;
+      setSaving(false);
     }
-    submitting.current = false;
-    setSaving(false);
   }
 
   return (

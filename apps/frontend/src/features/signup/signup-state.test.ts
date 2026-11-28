@@ -127,12 +127,17 @@ it.each([
 
 it('routes pending staff and active students to different destinations', () => {
   expect(
-    signupDestination({ memberKind: 'STAFF', approvalStatus: 'PENDING' }),
+    signupDestination({
+      memberKind: 'STAFF',
+      approvalStatus: 'PENDING',
+      sessionIssued: true,
+    }),
   ).toBe('/signup/pending');
   expect(
     signupDestination({
       memberKind: 'STUDENT',
       approvalStatus: 'NOT_REQUIRED',
+      sessionIssued: true,
     }),
   ).toBe('/dashboard');
 });

@@ -13,8 +13,13 @@ const policy = {
 
 async function installSignup(
   page: Page,
-  options: { readonly expired?: boolean; readonly changed?: boolean } = {},
+  options: {
+    readonly expired?: boolean;
+    readonly conflict?: 'SIGNUP_CONTEXT_CHANGED' | 'ALREADY_MEMBER';
+    readonly sessionIssued?: boolean;
+  } = {},
 ) {
+  const sessionIssued = !options.conflict && options.sessionIssued !== false;
   let signupBody: Record<string, unknown> | null = null;
   let signupPosts = 0;
   let consentPosts = 0;
@@ -30,7 +35,7 @@ async function installSignup(
       'GET /api/v1/auth/session': (route) =>
         fulfillJson(
           route,
-          signupBody && !options.changed
+          signupBody && sessionIssued
             ? {
                 isAuthenticated: true,
                 user: {
@@ -61,15 +66,15 @@ async function installSignup(
       'POST /api/v1/auth/signup': (route) => {
         signupPosts += 1;
         signupBody = route.request().postDataJSON() as Record<string, unknown>;
-        if (options.changed)
+        if (options.conflict)
           return fulfillJson(
             route,
             {
               type: 'about:blank',
               title: 'Conflict',
-              detail: 'Signup context changed',
+              detail: 'Signup conflict',
               instance: '/api/v1/auth/signup',
-              code: 'SIGNUP_CONTEXT_CHANGED',
+              code: options.conflict,
               status: 409,
             },
             409,
@@ -80,6 +85,7 @@ async function installSignup(
           {
             memberKind,
             approvalStatus: memberKind === 'STAFF' ? 'PENDING' : 'NOT_REQUIRED',
+            sessionIssued,
           },
           201,
         );
@@ -206,7 +212,9 @@ test('an expired signup context asks the visitor to sign in again', async ({
 test('a context conflict disables submission and asks the visitor to sign in again', async ({
   page,
 }) => {
-  const wire = await installSignup(page, { changed: true });
+  const wire = await installSignup(page, {
+    conflict: 'SIGNUP_CONTEXT_CHANGED',
+  });
   await fillStudent(page);
   await acceptAll(page);
   await page.getByRole('button', { name: '저장', exact: true }).click();
@@ -221,6 +229,27 @@ test('a context conflict disables submission and asks the visitor to sign in aga
   await expect(page).toHaveURL(/\/signup$/);
   expect(wire.counts()).toEqual({ signupPosts: 1, consentPosts: 0 });
 });
+
+for (const [options, message] of [
+  [{ conflict: 'ALREADY_MEMBER' }, '이미 가입한 계정입니다.'],
+  [{ sessionIssued: false }, '가입을 마쳤습니다. GitHub로 다시 로그인하세요.'],
+] as const) {
+  test(`signup without a member session: ${message}`, async ({ page }) => {
+    const wire = await installSignup(page, options);
+    await fillStudent(page);
+    await acceptAll(page);
+    await page.getByRole('button', { name: '저장', exact: true }).click();
+    await expect(page.getByText(message, { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('link', { name: 'GitHub로 로그인' }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: '저장', exact: true }),
+    ).toHaveCount(0);
+    await expect(page).toHaveURL(/\/signup$/);
+    expect(wire.counts()).toEqual({ signupPosts: 1, consentPosts: 0 });
+  });
+}
 
 test('a member accepts changed terms without leaving the current page', async ({
   page,

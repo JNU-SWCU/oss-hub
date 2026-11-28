@@ -29,4 +29,5 @@ export interface SignupRequest {
 export interface SignupResult {
   readonly memberKind: ProfileMemberKind;
   readonly approvalStatus: 'PENDING' | 'NOT_REQUIRED';
+  readonly sessionIssued: boolean;
 }
