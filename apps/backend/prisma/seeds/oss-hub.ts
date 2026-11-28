@@ -19,10 +19,11 @@ import {
   OssHubTeamAccount,
   prisma,
   seedId,
+  seedNow,
   SeedStats,
   upsertTracked,
 } from './helpers';
-import { setSeedAdmin, upsertConsent, upsertSeedProfile } from './user';
+import { setSeedAdmin, upsertConsent } from './user';
 const PROGRAM_ID = seedId('oss-hub', 'program');
 const TEAM_ID = seedId('oss-hub', 'team');
 const APPLICATION_ID = seedId('oss-hub', 'team');
@@ -54,20 +55,38 @@ async function upsertConfiguredUser(
   account: OssHubTeamAccount,
 ): Promise<User> {
   const id = seedId('oss-hub', 'user', account.githubId.toString());
+  const now = seedNow();
+  const staffProfile = {
+    type: 'STAFF',
+    approvalStatus: 'APPROVED',
+    studentId: null,
+    name: account.displayName ?? account.login,
+    department: '오픈소스 SW 개발 사업단',
+    departmentType: 'PROGRAM_OFFICE',
+    profileCreatedAt: now,
+    profileUpdatedAt: now,
+  } as const;
   const user = await upsertTracked(
     stats,
     'User',
     () => prisma.user.findUnique({ where: { githubId: account.githubId } }),
     () =>
       prisma.$transaction(async (transaction) => {
+        const current = await transaction.user.findUnique({
+          where: { githubId: account.githubId },
+        });
         const seeded = await transaction.user.upsert({
           where: { githubId: account.githubId },
           update: {
+            ...staffProfile,
+            name: account.displayName ?? current?.name ?? account.login,
+            profileCreatedAt: current?.profileCreatedAt ?? now,
             nickname: account.login,
             accountStatus: AccountStatus.ACTIVE,
           },
           create: {
             id,
+            ...staffProfile,
             githubId: account.githubId,
             nickname: account.login,
             accountStatus: AccountStatus.ACTIVE,
@@ -77,18 +96,6 @@ async function upsertConfiguredUser(
         return seeded;
       }),
   );
-  const displayName = account.displayName;
-  if (displayName !== undefined) {
-    await upsertSeedProfile({
-      userId: user.id,
-      name: displayName,
-      studentId: user.studentId,
-      department: '오픈소스 SW 개발 사업단',
-      type: 'STAFF',
-    });
-    if (user.profileCreatedAt === null) stats.created('User.profile');
-    else stats.updated('User.profile');
-  }
   await upsertConsent(stats, user.id);
   return user;
 }

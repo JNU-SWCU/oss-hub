@@ -79,6 +79,12 @@ export async function prepareLegacyFixture(): Promise<void> {
     join(directory, 'old-schema.prisma'),
     `${originalUserSchema}\n${currentSchema.slice(currentSchema.indexOf('enum ProgramCategory'))}`,
   );
+  await writeFile(
+    join(directory, 'consolidated-schema.prisma'),
+    currentSchema
+      .replace('enum UserType {', 'enum UserType {\n  UNSELECTED')
+      .replace(/(type\s+UserType)\?/, '$1 @default(UNSELECTED)'),
+  );
   await cp(
     join(backend, 'prisma/user-consolidation-migration.fixture.prisma'),
     join(directory, 'schema.prisma'),
@@ -189,7 +195,7 @@ export async function schemaDrift(
 ): Promise<string> {
   const schemas = {
     before: join(directory, 'old-schema.prisma'),
-    after: join(backend, 'prisma/schema.prisma'),
+    after: join(directory, 'consolidated-schema.prisma'),
   };
   const result = await execute(
     join(backend, 'node_modules/.bin/prisma'),

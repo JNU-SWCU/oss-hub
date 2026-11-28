@@ -86,8 +86,8 @@ describe('QA148 canonical user phone migration', () => {
     'persists a runtime-built $label value',
     async ({ phone, expectedLength }) => {
       await prisma.$executeRaw`
-      INSERT INTO "User" ("id", "githubId", "login", "phone", "createdAt", "updatedAt")
-      VALUES (${USER_ID}, ${9_148_100_001}, ${`${TEST_PREFIX}valid`}, ${phone}, NOW(), NOW())
+      INSERT INTO "User" ("id", "githubId", "login", "type", "phone", "createdAt", "updatedAt")
+      VALUES (${USER_ID}, ${9_148_100_001}, ${`${TEST_PREFIX}valid`}, 'STUDENT', ${phone}, NOW(), NOW())
     `;
 
       const rows = await prisma.$queryRaw<
@@ -109,8 +109,8 @@ describe('QA148 canonical user phone migration', () => {
 
   it('persists a null phone value', async () => {
     await prisma.$executeRaw`
-      INSERT INTO "User" ("id", "githubId", "login", "phone", "createdAt", "updatedAt")
-      VALUES (${USER_ID}, ${9_148_100_002}, ${`${TEST_PREFIX}null`}, NULL, NOW(), NOW())
+      INSERT INTO "User" ("id", "githubId", "login", "type", "phone", "createdAt", "updatedAt")
+      VALUES (${USER_ID}, ${9_148_100_002}, ${`${TEST_PREFIX}null`}, 'STUDENT', NULL, NOW(), NOW())
     `;
 
     const rows = await prisma.$queryRaw<
@@ -132,8 +132,8 @@ describe('QA148 canonical user phone migration', () => {
     'rejects a runtime-built $label value through the named check',
     async ({ phone }) => {
       const insert = prisma.$executeRaw`
-      INSERT INTO "User" ("id", "githubId", "login", "phone", "createdAt", "updatedAt")
-      VALUES (${USER_ID}, ${9_148_100_003}, ${`${TEST_PREFIX}invalid`}, ${phone}, NOW(), NOW())
+      INSERT INTO "User" ("id", "githubId", "login", "type", "phone", "createdAt", "updatedAt")
+      VALUES (${USER_ID}, ${9_148_100_003}, ${`${TEST_PREFIX}invalid`}, 'STUDENT', ${phone}, NOW(), NOW())
     `;
 
       await expect(insert).rejects.toMatchObject({

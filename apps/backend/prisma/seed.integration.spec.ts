@@ -45,7 +45,7 @@ function isProfileComplete(user: AuthUserRecord | null): boolean {
         studentId: user.studentId,
         department: user.department,
       },
-      user.memberKind ?? user.selectedMemberKind,
+      user.memberKind,
     )
   );
 }
@@ -632,7 +632,7 @@ describe('seed profile=oss-hub contract (integration)', () => {
       ]);
       for (const configuredUser of configuredUsers) {
         expect(configuredUser.admin).not.toBeNull();
-        expect(configuredUser.approvalStatus).toBe('PENDING');
+        expect(configuredUser.approvalStatus).toBe('APPROVED');
 
         expect(configuredUser).toMatchObject({
           type: UserType.STAFF,

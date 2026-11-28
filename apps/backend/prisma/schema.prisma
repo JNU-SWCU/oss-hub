@@ -7,7 +7,6 @@ datasource db {
 }
 
 enum UserType {
-  UNSELECTED
   STUDENT
   STAFF
 }
@@ -72,7 +71,7 @@ model User {
   sessionVersion      Int             @default(0)
   notificationEmail   String?
   notifyEnabled       Boolean         @default(false)
-  type                UserType        @default(UNSELECTED)
+  type                UserType?
   name                String?
   /// CHECK User_studentId_requires_student_check: non-null only for STUDENT.
   studentId           String?         @unique

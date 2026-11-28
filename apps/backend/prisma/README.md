@@ -205,7 +205,6 @@ Program·User backbone을 만든다 — 빈 DB에서 어떤 profile을 단독 �
 - `Application.answers`/`SubmissionRevision.content`는 #118(서버 고정 template field
   registry)이 아직 병합되지 않아 `{ seedPlaceholder: true, scenarioId }` 형태의 placeholder만
   담는다. #118 병합 후 registry의 유효 예시로 교체가 필요하다.
-- 로그인 시 초기 역할 부여는 이 시드가 아니라 `src/auth/auth.repository.ts`의 `AUTH_INITIAL_ROLES` 설정이 소유한다 — 중복 구현하지 않는다.
 
 ## 안전한 재실행
 
@@ -216,4 +215,4 @@ Program·User backbone을 만든다 — 빈 DB에서 어떤 profile을 단독 �
 
 ## 실제 계정 ↔ 역할 매핑
 
-`oss-hub` profile 외에서 실제 GitHub 계정을 특정 역할(STAFF/ADMIN)로 테스트하려면 [README의 로컬 실행 안내](../../../README.md#로컬에서-시작하기)을 따라 `AUTH_INITIAL_ROLES`를 설정한다 — 값은 이 문서에 적지 않는다.
+실제 GitHub 계정을 첫 관리자로 지정하려면 `/signup`을 마친 뒤 [로컬 실행 안내](../../../README.md#로컬에서-시작하기)의 부트스트랩 명령을 실행한다.

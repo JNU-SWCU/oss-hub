@@ -13,7 +13,7 @@ assertIsolatedIntegrationDatabase({
 beforeAll(() => prisma.$connect());
 afterAll(() => prisma.$disconnect());
 
-it('keeps auth personas and request snapshots idempotent without granting staff work to administrators', async () => {
+it('keeps auth personas and request snapshots idempotent with a signed-up administrator', async () => {
   await seedAuth(new SeedStats());
   const before = await Promise.all([
     prisma.user.count({ where: { id: { startsWith: 'seed:auth:' } } }),
@@ -50,7 +50,7 @@ it('keeps auth personas and request snapshots idempotent without granting staff 
   });
   expect(admin).toMatchObject({
     type: 'STAFF',
-    approvalStatus: 'PENDING',
+    approvalStatus: 'APPROVED',
     name: '합성 관리자',
     studentId: null,
     departmentType: 'PROGRAM_OFFICE',
@@ -102,7 +102,9 @@ it('keeps missing profiles missing and preserves the first policy acceptance tim
     role: null,
   });
   expect(user).toMatchObject({
-    type: 'UNSELECTED',
+    type: null,
+    approvalStatus: 'NOT_REQUIRED',
+    accountStatus: 'DEACTIVATED',
     profileCreatedAt: null,
     name: null,
   });

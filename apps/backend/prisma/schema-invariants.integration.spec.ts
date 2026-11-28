@@ -30,16 +30,19 @@ async function createUsers(): Promise<void> {
         id: USER_A_ID,
         githubId: 9_164_000_001n,
         nickname: 'synthetic-164-a',
+        type: 'STUDENT',
       },
       {
         id: USER_B_ID,
         githubId: 9_164_000_002n,
         nickname: 'synthetic-164-b',
+        type: 'STUDENT',
       },
       {
         id: USER_C_ID,
         githubId: 9_164_000_003n,
         nickname: 'synthetic-164-c',
+        type: 'STUDENT',
       },
     ],
   });
