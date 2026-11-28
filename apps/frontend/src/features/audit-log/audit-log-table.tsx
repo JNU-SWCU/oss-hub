@@ -42,7 +42,7 @@ export function AuditLogTable({
           dateTime={record.occurredAt}
           title={
             record.requestId
-              ? `${formatFullDateTime(record.occurredAt)} · 요청 ${record.requestId}`
+              ? `${formatFullDateTime(record.occurredAt)} · 업무 요청 ID ${record.requestId}`
               : undefined
           }
         >

@@ -109,7 +109,7 @@ function EventRow({
   const disclosure =
     rest.length > 0 ? { open, onToggle: () => onToggle(key) } : null;
   const stamp = record.requestId
-    ? `${formatFullDateTime(record.occurredAt)} · 요청 ${record.requestId}`
+    ? `${formatFullDateTime(record.occurredAt)} · 업무 요청 ID ${record.requestId}`
     : formatFullDateTime(record.occurredAt);
   return (
     <li className="border-t border-border/50">
