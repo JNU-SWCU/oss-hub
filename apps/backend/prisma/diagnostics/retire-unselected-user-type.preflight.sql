@@ -24,7 +24,7 @@ WITH classified AS (
   SELECT
     EXISTS (SELECT 1 FROM public."Admin" a WHERE a."userId" = u."id") AS has_admin,
     (
-      u."approvalRequestId" IS NOT NULL OR u."approvalStatus" = 'PENDING'
+      u."approvalRequestId" IS NOT NULL
       OR EXISTS (
         SELECT 1 FROM public."UserHistory" h
         WHERE (h."userId" = u."id" OR h."actorId" = u."id")
