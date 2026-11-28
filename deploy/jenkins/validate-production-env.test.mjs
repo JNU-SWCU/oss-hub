@@ -36,7 +36,6 @@ const baseEnvironment = Object.freeze({
   SUBMISSION_FILE_S3_REGION: 'auto',
   SUBMISSION_FILE_S3_BUCKET: 'synthetic-r2-bucket',
   SUBMISSION_FILE_S3_FORCE_PATH_STYLE: 'true',
-  AUTH_INITIAL_ROLES: '',
   MAIL_MODE: 'send',
   GMAIL_SENDER: 'sender@example.test',
   GMAIL_OAUTH_CLIENT_ID: 'gmail-client-id-synthetic',
@@ -118,10 +117,7 @@ function rawReject(name, contents, diagnostic, redactedValues = []) {
 }
 
 const controls = [
-  control(
-    'baseline production env with empty AUTH_INITIAL_ROLES',
-    renderEnvironment(),
-  ),
+  control('baseline production env', renderEnvironment()),
   control(
     'comments blank lines and CRLF are accepted',
     `# synthetic production fixture\r\n\r\n${renderEnvironment({}, '\r\n')}`,
@@ -419,9 +415,6 @@ const valueRejects = [
     'SUBMISSION_FILE_STORAGE_MODE',
     ['storage-access-synthetic'],
   ),
-
-  reject('non-empty initial roles seed', 'AUTH_INITIAL_ROLES', '12345:ADMIN'),
-  reject('whitespace initial roles seed', 'AUTH_INITIAL_ROLES', ' '),
 ];
 
 for (const { name, contents } of controls) {

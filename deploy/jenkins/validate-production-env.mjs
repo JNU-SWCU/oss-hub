@@ -241,13 +241,6 @@ function validate(environment) {
   ) {
     fail('SUBMISSION_FILE_STORAGE_MODE');
   }
-
-  if (
-    !environment.has('AUTH_INITIAL_ROLES') ||
-    environment.get('AUTH_INITIAL_ROLES') !== ''
-  ) {
-    fail('AUTH_INITIAL_ROLES');
-  }
 }
 
 if (
