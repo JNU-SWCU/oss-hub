@@ -59,7 +59,7 @@ test('현재 동의 정책을 단일 API 클라이언트 경로로 조회하고 
   const result = await getCurrentConsent();
 
   expect(fetchMock).toHaveBeenCalledOnce();
-  expect(fetchMock).toHaveBeenCalledWith(apiPath('me/consents'), undefined);
+  expect(fetchMock).toHaveBeenCalledWith(apiPath('consents'), undefined);
   expect(result.requiredItems.map((item) => item.key)).toEqual([
     'ALPHA',
     'BETA',
@@ -91,7 +91,7 @@ test('완료 동의를 JSON 본문과 함께 전송하고 서버 응답 경로�
     consentedAt: '2026-07-21T00:00:00.000Z',
   });
   expect(fetchMock).toHaveBeenCalledOnce();
-  expect(fetchMock).toHaveBeenCalledWith(apiPath('me/consents'), {
+  expect(fetchMock).toHaveBeenCalledWith(apiPath('consents'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -136,7 +136,7 @@ test.each([
       title: '합성 오류',
       status,
       detail: '합성 오류 상세',
-      instance: '/me/consents',
+      instance: '/consents',
       code,
     });
 

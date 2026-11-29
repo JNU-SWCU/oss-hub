@@ -7,11 +7,10 @@ interface MyStaffAccessRequestResponse {
 }
 
 export async function fetchMyStaffAccessRequest(): Promise<StaffAccessRequest | null> {
-  const body =
-    await apiClient<MyStaffAccessRequestResponse>('me/role-requests');
+  const body = await apiClient<MyStaffAccessRequestResponse>('role-requests');
   return body.request;
 }
 
 export function requestStaffRole(): Promise<StaffAccessRequest> {
-  return apiClient<StaffAccessRequest>('me/role-requests', { method: 'POST' });
+  return apiClient<StaffAccessRequest>('role-requests', { method: 'POST' });
 }

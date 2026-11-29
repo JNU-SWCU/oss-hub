@@ -17,7 +17,7 @@ import { Protected } from '../auth/auth-route.decorator';
 
 type SessionIdentity = Pick<AuthenticatedRequest, 'sessionGithubId'>;
 
-@Controller('me/profile')
+@Controller('profile')
 export class UsersController {
   constructor(
     @Inject(UsersService)

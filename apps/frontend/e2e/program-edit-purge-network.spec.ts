@@ -147,7 +147,7 @@ async function openEdit(
       await json(route, authenticatedSessionBody(scenario.actor));
       return;
     }
-    if (path.endsWith('/me/consents')) {
+    if (path === '/api/v1/consents') {
       await json(route, {
         policyVersion: '2026-11-01',
         requiredItems: [
@@ -192,7 +192,7 @@ async function openEdit(
       });
       return;
     }
-    if (path.endsWith('/me/role-requests')) {
+    if (path === '/api/v1/role-requests') {
       await json(route, { status: 'NONE', request: null });
       return;
     }

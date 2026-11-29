@@ -41,7 +41,7 @@ export async function getMyNotificationChannel(
 ): Promise<NotificationChannelSettings> {
   return parseSettings(
     await apiClient<unknown>(
-      'me/notification-email',
+      'notifications/email',
       signal ? { signal } : undefined,
     ),
   );
@@ -51,7 +51,7 @@ export async function updateMyNotificationChannel(
   request: UpdateNotificationChannelRequest,
 ): Promise<NotificationChannelSettings> {
   return parseSettings(
-    await apiClient<unknown>('me/notification-email', {
+    await apiClient<unknown>('notifications/email', {
       method: 'PATCH',
       body: JSON.stringify(request),
     }),

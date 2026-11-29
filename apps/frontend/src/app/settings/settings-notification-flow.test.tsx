@@ -1,3 +1,4 @@
+import { apiPath } from '@/lib/api-client';
 import { act } from 'react';
 import { createQueryRoot as createRoot } from '../../../test-support/render-with-query';
 type Root = ReturnType<typeof createRoot>;
@@ -68,10 +69,10 @@ describe('설정 알림 흐름', () => {
         const url = String(input);
         const method = init?.method ?? 'GET';
         requests.push({ url, method });
-        if (url.endsWith('/me/profile')) {
+        if (url === apiPath('profile')) {
           return profileResponder();
         }
-        if (url.endsWith('/me/notification-email')) {
+        if (url === apiPath('notifications/email')) {
           return notificationResponder();
         }
         throw new Error(`예상하지 못한 요청: ${method} ${url}`);
@@ -134,7 +135,7 @@ describe('설정 알림 흐름', () => {
     expect(container.querySelector('#settings-notification-email')).toBeNull();
     await type(field('settings-name'), '김교직원');
     const profileGetsBefore = requests.filter(
-      ({ method, url }) => method === 'GET' && url.endsWith('/me/profile'),
+      ({ method, url }) => method === 'GET' && url === apiPath('profile'),
     ).length;
 
     notificationResponder = () => jsonResponse(SAVED_NOTIFICATION);
@@ -146,7 +147,7 @@ describe('설정 알림 흐름', () => {
     expect(field('settings-name').value).toBe('김교직원');
     expect(
       requests.filter(
-        ({ method, url }) => method === 'GET' && url.endsWith('/me/profile'),
+        ({ method, url }) => method === 'GET' && url === apiPath('profile'),
       ),
     ).toHaveLength(profileGetsBefore);
   });
@@ -166,7 +167,7 @@ describe('설정 알림 흐름', () => {
 
     expect(
       requests.some(
-        ({ method, url }) => method === 'PATCH' && url.endsWith('/me/profile'),
+        ({ method, url }) => method === 'PATCH' && url === apiPath('profile'),
       ),
     ).toBe(true);
     expect(container.textContent).toContain('프로필은 저장했습니다.');

@@ -114,7 +114,7 @@ for (const width of [1440, 390]) {
         hasAdminAccess: false,
       },
       {
-        'GET /api/v1/me/consents': (route) => fulfillJson(route, consent),
+        'GET /api/v1/consents': (route) => fulfillJson(route, consent),
         [`GET /api/v1/programs/${programId}`]: (route) =>
           fulfillJson(route, program),
         [`GET /api/v1/programs/${programId}/overview`]: (route) =>
@@ -195,7 +195,7 @@ for (const width of [1440, 390]) {
         hasAdminAccess: false,
       },
       {
-        'GET /api/v1/me/consents': (route) => fulfillJson(route, consent),
+        'GET /api/v1/consents': (route) => fulfillJson(route, consent),
         [`GET /api/v1/programs/${programId}`]: (route) =>
           fulfillJson(route, program),
         [`GET /api/v1/programs/${programId}/viewer`]: (route) =>

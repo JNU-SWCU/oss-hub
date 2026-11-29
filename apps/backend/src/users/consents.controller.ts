@@ -15,7 +15,7 @@ import { ConsentResponseDto } from './dto/consent-response.dto';
 import { CreateConsentRequestDto } from './dto/create-consent-request.dto';
 import { Protected } from '../auth/auth-route.decorator';
 
-@Controller('me/consents')
+@Controller('consents')
 export class ConsentsController {
   constructor(private readonly consentsService: ConsentsService) {}
 

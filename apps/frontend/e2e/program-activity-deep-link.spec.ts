@@ -69,7 +69,7 @@ async function installProgramRoutes(
     if (method !== 'GET') {
       throw new Error(`Unexpected activity fixture request: ${method} ${path}`);
     }
-    if (path === '/api/v1/me/consents') {
+    if (path === '/api/v1/consents') {
       await route.fulfill({ json: CONSENTED_RESPONSE });
       return;
     }

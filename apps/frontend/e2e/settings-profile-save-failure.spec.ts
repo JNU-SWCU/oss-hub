@@ -49,7 +49,7 @@ test('failed profile save keeps the edited value on the settings page', async ({
   await captureF3Evidence(page, testInfo, 'settings-profile-save-failure');
 
   audit.assertClean([
-    { status: 500, path: '/api/v1/me/profile', method: 'PATCH' },
+    { status: 500, path: '/api/v1/profile', method: 'PATCH' },
   ]);
 });
 
@@ -63,13 +63,13 @@ for (const width of [1440, 390]) {
     const notification = Promise.withResolvers<void>();
     let profileWrites = 0;
     let notificationWrites = 0;
-    await page.route('**/api/v1/me/profile', async (route) => {
+    await page.route('**/api/v1/profile', async (route) => {
       if (route.request().method() !== 'PATCH') return route.fallback();
       profileWrites += 1;
       await profile.promise;
       await route.fulfill({ json: F3_SAVED_PROFILE });
     });
-    await page.route('**/api/v1/me/notification-email', async (route) => {
+    await page.route('**/api/v1/notifications/email', async (route) => {
       if (route.request().method() !== 'PATCH') return route.fallback();
       notificationWrites += 1;
       await notification.promise;
@@ -81,7 +81,7 @@ for (const width of [1440, 390]) {
           status: 503,
           detail: '합성 알림 저장 실패',
           code: 'TST_001',
-          instance: '/api/v1/me/notification-email',
+          instance: '/api/v1/notifications/email',
         },
       });
     });
@@ -115,7 +115,7 @@ for (const width of [1440, 390]) {
       path: testInfo.outputPath('partial-failure.png'),
       fullPage: true,
     });
-    await page.route('**/api/v1/me/notification-email', async (route) => {
+    await page.route('**/api/v1/notifications/email', async (route) => {
       if (route.request().method() !== 'PATCH') return route.fallback();
       await route.fulfill({
         json: { notificationEmail: 'edited@example.com', notifyEnabled: true },

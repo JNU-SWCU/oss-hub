@@ -21,8 +21,8 @@ async function fulfillJson(route: Route, body: unknown): Promise<void> {
 }
 
 const SETTINGS_ORIGIN_READS: F3ApiHandlers = {
-  'GET /api/v1/me/profile': (route) => fulfillJson(route, F3_SAVED_PROFILE),
-  'GET /api/v1/me/notification-email': (route) =>
+  'GET /api/v1/profile': (route) => fulfillJson(route, F3_SAVED_PROFILE),
+  'GET /api/v1/notifications/email': (route) =>
     fulfillJson(route, F3_SAVED_NOTIFICATION),
   'GET /api/v1/team-invitations/received': (route) => fulfillJson(route, []),
 };

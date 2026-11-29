@@ -95,7 +95,7 @@ export async function getCurrentConsent(
   signal?: AbortSignal,
 ): Promise<CurrentConsent> {
   const value = await apiClient<unknown>(
-    'me/consents',
+    'consents',
     signal ? { signal } : undefined,
   );
   return parseCurrentConsent(value);
@@ -105,7 +105,7 @@ export async function acceptConsent(
   request: AcceptConsentRequest,
   signal?: AbortSignal,
 ): Promise<AcceptedConsent> {
-  const value = await apiClient<unknown>('me/consents', {
+  const value = await apiClient<unknown>('consents', {
     method: 'POST',
     body: JSON.stringify(request),
     ...(signal ? { signal } : {}),

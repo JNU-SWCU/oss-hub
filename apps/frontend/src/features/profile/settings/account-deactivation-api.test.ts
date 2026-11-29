@@ -21,7 +21,7 @@ describe('deactivateMyAccount', () => {
       accountStatus: 'DEACTIVATED',
     });
     expect(fetchMock).toHaveBeenCalledWith(
-      apiPath('me/account/deactivate'),
+      apiPath('account/deactivate'),
       expect.objectContaining({ method: 'PATCH' }),
     );
   });

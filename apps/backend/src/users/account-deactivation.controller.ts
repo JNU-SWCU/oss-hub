@@ -16,7 +16,7 @@ import { Protected } from '../auth/auth-route.decorator';
 
 type SessionIdentity = Pick<AuthenticatedRequest, 'sessionGithubId'>;
 
-@Controller('me/account')
+@Controller('account')
 export class AccountDeactivationController {
   constructor(
     @Inject(AccountDeactivationService)

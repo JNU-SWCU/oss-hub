@@ -44,13 +44,13 @@ for (const multipleAuthorities of [false, true]) {
           await fulfillJson(route, { items: [] });
         },
         'GET /api/v1/dashboard/student/feedback': async (route) => {
-          await fulfillJson(route, { items: [] });
+          await fulfillJson(route, { items: [], nextCursor: null });
         },
-        'GET /api/v1/me/notifications/team-decisions': async (route) => {
-          await fulfillJson(route, []);
+        'GET /api/v1/notifications/team-decisions': async (route) => {
+          await fulfillJson(route, { items: [], hasMore: false });
         },
-        'GET /api/v1/me/notifications/team-deletions': async (route) => {
-          await fulfillJson(route, []);
+        'GET /api/v1/notifications/team-deletions': async (route) => {
+          await fulfillJson(route, { items: [], hasMore: false });
         },
         'GET /api/v1/team-invitations/received': async (route) => {
           await fulfillJson(route, []);

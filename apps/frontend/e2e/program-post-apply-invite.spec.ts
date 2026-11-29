@@ -107,7 +107,7 @@ for (const width of [1440, 390]) {
         hasAdminAccess: false,
       },
       {
-        'GET /api/v1/me/consents': (route) =>
+        'GET /api/v1/consents': (route) =>
           fulfillJson(route, {
             policyVersion: '2026-11-01',
             requiredItems: [

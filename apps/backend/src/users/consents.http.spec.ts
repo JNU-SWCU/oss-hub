@@ -66,7 +66,7 @@ async function postConsent(
   body: ConsentRequestBody,
   origin = allowedOrigin,
 ): Promise<Response> {
-  return fetch(`${baseUrl}/api/v1/me/consents`, {
+  return fetch(`${baseUrl}/api/v1/consents`, {
     method: 'POST',
     headers: {
       connection: 'close',
@@ -154,17 +154,17 @@ afterAll(async () => {
   }
 });
 it('returns 401 AUT_003 ProblemDetail for an unauthenticated GET', async () => {
-  const response = await fetch(`${baseUrl}/api/v1/me/consents`, {
+  const response = await fetch(`${baseUrl}/api/v1/consents`, {
     headers: { connection: 'close' },
   });
   await expectProblemDetail(response, {
     status: 401,
     code: 'AUT_003',
-    instance: '/api/v1/me/consents',
+    instance: '/api/v1/consents',
   });
 });
 it('returns exact issue-99 metadata and URLs for an authenticated GET', async () => {
-  const response = await fetch(`${baseUrl}/api/v1/me/consents`, {
+  const response = await fetch(`${baseUrl}/api/v1/consents`, {
     headers: { connection: 'close', cookie: sessionCookie },
   });
   expect(response.status).toBe(200);
@@ -253,7 +253,7 @@ it.each([
   const response = await postConsent(body, origin);
   await expectProblemDetail(response, {
     ...expected,
-    instance: '/api/v1/me/consents',
+    instance: '/api/v1/consents',
   });
   expect(createConsent).not.toHaveBeenCalled();
 });

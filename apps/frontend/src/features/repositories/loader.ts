@@ -12,7 +12,7 @@ class MyRepositoriesLoadError extends Error {
 export async function loadMyRepositories(): Promise<MyRepositories> {
   try {
     return parseMyRepositoriesResponse(
-      await apiClient<unknown>('me/repositories'),
+      await apiClient<unknown>('repositories'),
     );
   } catch {
     throw new MyRepositoriesLoadError();
