@@ -17,6 +17,7 @@ services:
 
   backend:
     image: oss-hub-backend:${IMAGE_TAG:?IMAGE_TAG is required}
+    init: true
     restart: unless-stopped
     environment:
       DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}

@@ -253,7 +253,7 @@ compose.yml              # 운영 런타임
 <summary><b>배포</b></summary>
 
 - **프런트엔드.** `main`의 태그로 `vX.Y.Z` Release를 게시하면 프런트엔드가 바뀐 경우에만 GitHub Actions가 Vercel에 배포합니다.
-- **백엔드.** Jenkins가 약 10분마다 최신 Release를 확인합니다. 태그가 `main`에 있는지 확인한 뒤 DB와 파일 저장소를 백업하고 Docker 이미지를 빌드한 다음 마이그레이션을 적용합니다. 스모크 테스트가 실패하면 이전 릴리스로 되돌립니다.
+- **백엔드.** Jenkins가 1분마다 최신 Release를 확인합니다. 태그가 `main`에 있는지 확인한 뒤 DB와 파일 저장소를 백업하고 Docker 이미지를 빌드한 다음 마이그레이션을 적용합니다. 스모크 테스트가 실패하면 이전 릴리스로 되돌립니다.
 
 </details>
 

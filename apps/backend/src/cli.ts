@@ -251,9 +251,11 @@ async function drainMailJobs() {
       AND "senderHost"=${createHash('sha256').update(host).digest('hex')} LIMIT 1`;
     if (!owner) throw new Error('Unauthorized mail host');
     await worker.recover();
+    const stop = new AbortController();
+    process.once('SIGTERM', () => stop.abort());
     writeFileSync('/run/oss-hub-mail/ready', '1', { mode: 0o600 });
     async function* ticks() {
-      for (;;) yield Promise.resolve();
+      while (!stop.signal.aborted) yield Promise.resolve();
     }
     for await (const _tick of ticks()) {
       void _tick;

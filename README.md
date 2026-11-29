@@ -263,7 +263,7 @@ compose.yml              # Production runtime
 <summary><b>Deployment</b></summary>
 
 - **Frontend.** Publishing a `vX.Y.Z` Release from a tag on `main` makes GitHub Actions deploy to Vercel, but only when the frontend changed.
-- **Backend.** Jenkins checks for the latest Release about every 10 minutes. It confirms the tag is on `main`, backs up the database and file storage, builds the Docker image, and applies migrations. If the smoke test fails, it rolls back to the previous release.
+- **Backend.** Jenkins checks for the latest Release every minute. It confirms the tag is on `main`, backs up the database and file storage, builds the Docker image, and applies migrations. If the smoke test fails, it rolls back to the previous release.
 
 </details>
 
