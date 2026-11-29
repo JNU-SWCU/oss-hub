@@ -145,6 +145,29 @@ node "$CONTROLLER_DIR/deploy/jenkins/probe-release-state.mjs" "$RELEASE_TAG" "$R
         }
       }
     }
+    stage('main 이미지 빌드 캐시 예열') {
+      when { expression { env.DEPLOY_NOOP == 'true' } }
+      steps {
+        sh '''#!/usr/bin/env bash
+set -euo pipefail
+marker=/var/lib/oss-hub/runtime/prebuilt-main-sha
+main_sha="$(git rev-parse refs/remotes/origin/main)"
+if [ "$(cat "$marker" 2>/dev/null)" = "$main_sha" ]; then
+  exit 0
+fi
+src="$CONTROLLER_DIR/prebuild-source"
+if [ ! -d "$src" ]; then
+  git clone --quiet --no-checkout --no-hardlinks "$CONTROLLER_DIR" "$src"
+fi
+git -C "$src" fetch --quiet "$CONTROLLER_DIR" "+refs/remotes/origin/main:refs/prebuild/main"
+git -C "$src" checkout --quiet --force --detach "$main_sha"
+git -C "$src" clean --quiet -ffdx
+docker buildx build --quiet --output type=cacheonly --file "$src/apps/backend/Dockerfile" "$src" >/dev/null || printf 'PREBUILD_FAILED %s\\n' "$main_sha" >&2
+mkdir -p "$(dirname "$marker")"
+printf '%s' "$main_sha" > "$marker"
+'''
+      }
+    }
     stage('exact release source와 복구 구성 캡처') {
       when { expression { env.DEPLOY_NOOP == 'false' } }
       steps {

@@ -29,9 +29,7 @@ RUN pnpm --filter backend exec prisma generate \
 
 FROM node:24-alpine@sha256:d32cdf619f63fe0471182d08996dd516c6275bb5fd31ae06e55a570bd9e1ad43 AS runtime
 
-ARG APP_VERSION=dev
 ENV NODE_ENV=production
-ENV APP_VERSION=${APP_VERSION}
 ENV TZ=Asia/Seoul
 
 WORKDIR /app
@@ -45,6 +43,9 @@ COPY --from=builder --chown=node:node /deploy ./
 COPY --from=builder --chown=node:node /workspace/apps/backend/dist ./dist
 COPY --from=builder --chown=node:node /workspace/apps/backend/prisma ./prisma
 COPY --chown=node:node deploy/jenkins/user-consolidation-watchdog-state.mjs ./deploy/jenkins/user-consolidation-watchdog-state.mjs
+
+ARG APP_VERSION=dev
+ENV APP_VERSION=${APP_VERSION}
 
 USER node
 
