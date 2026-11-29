@@ -67,26 +67,31 @@ NODE
           env.PREV_BE_IMAGE_ID = ''
           env.PREV_SHA = ''
 
-          def tag = sh(
+          def polled = sh(
             script: '''#!/usr/bin/env bash
 set -euo pipefail
 
 cache_dir=/var/lib/oss-hub/runtime/release-poll
 release_file="$cache_dir/latest.json"
 mkdir -p "$cache_dir"
+freshness=cached
 fetch_latest() {
   local response
-  response="$(mktemp "$cache_dir/latest.XXXXXX")"
-  if curl --fail --silent --show-error --connect-timeout 5 --max-time 15 \\
+  if [ "$cache_dir/attempt" -nt "$release_file" ] && [ -n "$(find "$cache_dir/attempt" -mmin -5)" ]; then
+    return 1
+  fi
+  touch "$cache_dir/attempt" || return 1
+  response="$(mktemp "$cache_dir/latest.XXXXXX")" || return 1
+  if ! curl --fail --silent --show-error --connect-timeout 5 --max-time 15 \\
     --header 'Accept: application/vnd.github+json' \\
     --header 'X-GitHub-Api-Version: 2022-11-28' \\
     https://api.github.com/repos/JNU-SWCU/oss-hub/releases/latest \\
-    --output "$response" && jq -e '.tag_name | strings' "$response" >/dev/null; then
-    mv "$response" "$release_file"
-    return 0
+    --output "$response" || ! jq -e '(.tag_name | strings) and .draft == false and .prerelease == false' "$response" >/dev/null; then
+    rm -f "$response"
+    return 1
   fi
-  rm -f "$response"
-  return 1
+  mv "$response" "$release_file" || return 1
+  freshness=live
 }
 if tag_refs="$(timeout 30 git ls-remote --tags --refs https://github.com/JNU-SWCU/oss-hub.git 'v*')"; then
   tags="$(printf '%s' "$tag_refs" | sha256sum)"
@@ -105,10 +110,12 @@ fi
 
 test "$(jq -r '.draft' "$release_file")" = 'false'
 test "$(jq -r '.prerelease' "$release_file")" = 'false'
-jq -r '.tag_name' "$release_file"
+printf '%s %s' "$(jq -r '.tag_name' "$release_file")" "$freshness"
 ''',
             returnStdout: true,
-          ).trim()
+          ).trim().split(' ')
+          env.RELEASE_FRESHNESS = polled[1]
+          def tag = polled[0]
 
           if (!(tag ==~ /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/)) {
             error('Release tag는 vMAJOR.MINOR.PATCH full SemVer 형식이어야 합니다.')
@@ -160,24 +167,30 @@ if [ -s "$failed" ] && [ "$(cat "$failed")" = "$RELEASE_TAG $RELEASE_SHA" ] && [
   printf 'backoff'
   exit 0
 fi
-live="$(mktemp)"
-trap 'rm -f "$live"' EXIT
-curl --fail --silent --show-error --connect-timeout 5 --max-time 15 \\
-  --header 'Accept: application/vnd.github+json' \\
-  --header 'X-GitHub-Api-Version: 2022-11-28' \\
-  https://api.github.com/repos/JNU-SWCU/oss-hub/releases/latest \\
-  --output "$live"
+live=/var/lib/oss-hub/runtime/release-poll/latest.json
+if [ "$RELEASE_FRESHNESS" != 'live' ]; then
+  live="$(mktemp)"
+  trap 'rm -f "$live"' EXIT
+  curl --fail --silent --show-error --connect-timeout 5 --max-time 15 \\
+    --header 'Accept: application/vnd.github+json' \\
+    --header 'X-GitHub-Api-Version: 2022-11-28' \\
+    https://api.github.com/repos/JNU-SWCU/oss-hub/releases/latest \\
+    --output "$live"
+fi
 test "$(jq -r '.tag_name' "$live")" = "$RELEASE_TAG"
 test "$(jq -r '.draft' "$live")" = 'false'
 test "$(jq -r '.prerelease' "$live")" = 'false'
+git fetch --quiet origin refs/heads/main:refs/remotes/origin/main
 git fetch --quiet origin "refs/tags/${RELEASE_TAG}:refs/tags/${RELEASE_TAG}"
 test "$(git rev-parse "${RELEASE_TAG}^{commit}")" = "$RELEASE_SHA"
+git merge-base --is-ancestor "$RELEASE_SHA" origin/main
 printf 'deploy'
 ''', returnStdout: true).trim()
             if (gate == 'backoff') {
               env.DEPLOY_NOOP = 'true'
               currentBuild.description = "${env.RELEASE_TAG} backoff (running ${env.PREV_TAG})"
             } else {
+              env.DEPLOY_STARTED = 'true'
               currentBuild.keepLog = true
             }
           }
@@ -188,7 +201,10 @@ printf 'deploy'
       when { expression { env.DEPLOY_NOOP == 'true' } }
       steps {
         script {
-          def prebuild = sh(returnStatus: true, script: '''#!/usr/bin/env bash
+          def prebuild = 0
+          try {
+            timeout(time: 3, unit: 'MINUTES') {
+              prebuild = sh(returnStatus: true, script: '''#!/usr/bin/env bash
 set -euo pipefail
 marker=/var/lib/oss-hub/runtime/prebuilt-main-sha
 main_sha="$(git rev-parse refs/remotes/origin/main)"
@@ -206,8 +222,12 @@ git -C "$src" fetch --quiet "$CONTROLLER_DIR" "+refs/remotes/origin/main:refs/pr
 git -C "$src" checkout --quiet --force --detach "$main_sha"
 git -C "$src" clean --quiet -ffdx
 printf '%s' "$main_sha" > "$marker"
-timeout 300 docker buildx build --quiet --output type=cacheonly --file "$src/apps/backend/Dockerfile" "$src" >/dev/null
+timeout -k 10 150 docker buildx build --quiet --output type=cacheonly --file "$src/apps/backend/Dockerfile" "$src" >/dev/null
 ''')
+            }
+          } catch (err) {
+            prebuild = -1
+          }
           if (prebuild != 0) {
             echo "PREBUILD_FAILED status=${prebuild}"
           }
@@ -542,6 +562,20 @@ echo "retention: kept image tags=${retention_keep_tags[*]}; backup keep newest n
       }
       echo 'Jenkins 배포가 실패했습니다. 기존 서비스 상태와 보존된 build·Compose 로그를 확인하십시오.'
       script {
+        def throttled = env.DEPLOY_STARTED != 'true' && sh(returnStatus: true, script: '''#!/usr/bin/env bash
+set -euo pipefail
+alert=/var/lib/oss-hub/runtime/release-poll/preflight-alert
+mkdir -p "$(dirname "$alert")"
+if [ -n "$(find "$alert" -mmin -10 2>/dev/null)" ]; then
+  exit 0
+fi
+touch "$alert"
+exit 1
+''') == 0
+        if (throttled) {
+          echo '10분 안에 같은 사전 점검 실패 메일을 보내서 이번 메일은 생략합니다.'
+          return
+        }
         emailext(
           to: '$DEFAULT_RECIPIENTS',
           subject: "[oss-hub] 배포 실패 ${env.RELEASE_TAG ?: ''} #${env.BUILD_NUMBER}",
