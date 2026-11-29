@@ -43,29 +43,21 @@ describe('AuthRepository OAuth account synchronization', () => {
     });
     expect(historyCreate).not.toHaveBeenCalled();
   });
-  it('fills an absent notification email but preserves an existing user choice', async () => {
-    const missing = buildRepository(buildRow());
-    await upsertUser(
-      missing.repository,
-      buildProfile({ email: 'new@example.test' }),
+  const githubEmail = 'github@example.test';
+  const chosenEmail = 'chosen@example.test';
+  it.each([
+    ['fills a null notification email', null, githubEmail],
+    ['preserves an existing notification email', chosenEmail, chosenEmail],
+  ] as const)('%s on login', async (_label, notificationEmail, expected) => {
+    const { repository, storedUser, update } = buildRepository(
+      buildRow({ notificationEmail }),
     );
-    const notificationData: unknown = expect.objectContaining({
-      notificationEmail: 'new@example.test',
-    });
-    expect(missing.update).toHaveBeenCalledWith(
-      expect.objectContaining({ data: notificationData }),
+    const result = await upsertUser(
+      repository,
+      buildProfile({ email: githubEmail }),
     );
-    const existing = buildRepository(
-      buildRow({ notificationEmail: 'chosen@example.test' }),
-    );
-    await upsertUser(
-      existing.repository,
-      buildProfile({ email: 'new@example.test' }),
-    );
-    expect(existing.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: { nickname: 'synthetic-login', avatarUrl: null },
-      }),
-    );
+    expect(result.isNew).toBe(false);
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(storedUser().notificationEmail).toBe(expected);
   });
 });

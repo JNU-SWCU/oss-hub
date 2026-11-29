@@ -1,21 +1,14 @@
+import { SignupProfileValidationService } from './signup-profile-validation.service';
 import { DepartmentType, MemberKind } from './user-contract.config';
 import { profileRecord } from './member-authority-test-fixtures';
-import { UsersService } from './users.service';
-import { HistoryMetadataService } from '../platform/history-metadata.service';
 import { UserProfileService } from './user-profile.service';
-const usersService = new UsersService(
-  undefined as never,
-  undefined as never,
-  undefined as never,
-  new HistoryMetadataService(),
-  new UserProfileService(),
-);
+const validator = new SignupProfileValidationService(new UserProfileService());
 const staffInput = {
   name: '합성 교직원',
   departmentType: DepartmentType.PROGRAM_OFFICE,
   department: '합성 사업단',
 } as const;
-describe('가입 마치기의 교직원 접근 승인 요청 판단', () => {
+describe('SignupProfileValidationService staff access requests', () => {
   it.each([
     ['교직원 접근이 없는 교직원', MemberKind.STAFF, false, true],
     ['이미 교직원 접근이 있는 교직원', MemberKind.STAFF, true, false],
@@ -26,16 +19,15 @@ describe('가입 마치기의 교직원 접근 승인 요청 판단', () => {
         selectedMemberKind: memberKind,
         hasStaffAccess,
       });
-      expect(
-        usersService.buildProfileCompletion(user, staffInput)
-          .requestsStaffAccess,
-      ).toBe(expected);
+      expect(validator.validate(user, staffInput).requestsStaffAccess).toBe(
+        expected,
+      );
     },
   );
   it('학생은 승인 요청을 만들지 않는다', () => {
     const user = profileRecord('synthetic-student-request');
     expect(
-      usersService.buildProfileCompletion(user, {
+      validator.validate(user, {
         name: '합성 학생',
         studentId: '801030',
         department: '인공지능학부',

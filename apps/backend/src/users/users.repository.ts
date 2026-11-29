@@ -3,7 +3,7 @@ import { BoundedReadRepository } from '../platform/bounded-read.repository';
 import { SystemErrorCode } from '../platform/system-error-code.error';
 import { Inject, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { MemberKind, type DepartmentType } from './user-contract.config';
+import type { DepartmentType, MemberKind } from './user-contract.config';
 import type { UserHistoryTransaction } from './user-history.repository';
 import { USER_APPROVAL_SELECT } from './user-history.config';
 import { USER_AUTHORITY_SELECT } from '../platform/user-profile-read.config';

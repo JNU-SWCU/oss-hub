@@ -1,3 +1,4 @@
+import { RequiredConsentService } from './required-consent.service';
 import { UserPolicyRepository } from './user-policy.repository';
 import { ValidationPipe, type INestApplication } from '@nestjs/common';
 import { AccountStatus } from '@prisma/client';
@@ -104,6 +105,7 @@ beforeAll(async () => {
       ...STATELESS_PROVIDERS,
       AuthSessionService,
       ConsentsService,
+      RequiredConsentService,
       ...GLOBAL_AUTHENTICATION_GUARD_PROVIDERS,
       {
         provide: AuthService,

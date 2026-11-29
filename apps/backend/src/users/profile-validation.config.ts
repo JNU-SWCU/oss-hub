@@ -1,6 +1,15 @@
 import type { ApprovalStatus } from '@prisma/client';
 import { MemberKind, type DepartmentType } from './user-contract.config';
 
+export interface PatchUserProfileInput {
+  readonly name: string;
+  readonly studentId?: string;
+  readonly department?: string;
+  readonly phone?: string;
+  readonly staffNumber?: string | null;
+  readonly departmentType?: DepartmentType;
+}
+
 export interface UserProfileRecord {
   readonly id: string;
   readonly profileCreatedAt: Date | null;

@@ -16,14 +16,18 @@ import {
   type RecordPhoneAudit,
   type RecordStaffNumberAudit,
   type UsersRepositoryPort,
-  CompleteUserProfileInput,
+  type CompleteUserProfileInput,
   type UpdateProfileFieldsInput,
 } from './users.repository';
-import { type UserProfileRecord } from './profile-validation.config';
+import type {
+  PatchUserProfileInput,
+  UserProfileRecord,
+} from './profile-validation.config';
 import type { UserParticipation } from './user-participation.config';
 
 import { HistoryMetadataService } from '../platform/history-metadata.service';
 import { UserProfileService } from './user-profile.service';
+import { SignupProfileValidationService } from './signup-profile-validation.service';
 
 export interface UserProfile {
   readonly githubLogin: string;
@@ -35,15 +39,6 @@ export interface UserProfile {
   readonly staffNumber: string | null;
   readonly isComplete: boolean;
   readonly participations: readonly UserParticipation[];
-}
-
-export interface PatchUserProfileInput {
-  readonly name: string;
-  readonly studentId?: string;
-  readonly department?: string;
-  readonly phone?: string;
-  readonly staffNumber?: string | null;
-  readonly departmentType?: DepartmentType;
 }
 
 type NormalizedProfileRecord = Omit<
@@ -70,29 +65,6 @@ function nextProfileRecord(
   };
 }
 
-function requireAllowedDepartmentType(
-  memberKind: MemberKind,
-  departmentType: DepartmentType,
-): void {
-  switch (memberKind) {
-    case MemberKind.STUDENT:
-      if (departmentType !== DepartmentType.DEPARTMENT) {
-        throw invalidProfile('학생 소속은 학과여야 합니다.');
-      }
-      return;
-    case MemberKind.STAFF:
-      return;
-  }
-}
-
-function invalidProfile(message: string): DomainException {
-  return new DomainException({
-    code: SystemErrorCode.VALIDATION_FAILED,
-    status: 400,
-    message,
-  });
-}
-
 export interface UpdateMyProfileRequest {
   readonly name: string;
   readonly studentId?: string;
@@ -113,6 +85,7 @@ export class UsersService {
     private readonly userHistory: Pick<UserHistoryRepository, 'record'>,
     private readonly historyMetadataService: HistoryMetadataService,
     private readonly userProfileService: UserProfileService,
+    private readonly signupProfileValidation: SignupProfileValidationService,
   ) {}
 
   profileInputFromRequest(
@@ -195,7 +168,7 @@ export class UsersService {
         USERS_ERROR_CODES[UsersErrorCode.PROFILE_ALREADY_COMPLETE],
       );
     }
-    const completion = this.buildProfileCompletion(user, input);
+    const completion = this.signupProfileValidation.validate(user, input);
     const outcome = await this.repository.completeProfileIfUnchanged(
       user,
       completion,
@@ -428,52 +401,32 @@ export class UsersService {
       input.staffNumber !== undefined &&
       user.memberKind !== MemberKind.STAFF
     ) {
-      throw invalidProfile('교직원 번호는 교직원만 수정할 수 있습니다.');
+      throw this.signupProfileValidation.invalidProfile(
+        '교직원 번호는 교직원만 수정할 수 있습니다.',
+      );
     }
     const name = this.userProfileService.normalizeProfileText(input.name);
     if (!this.userProfileService.isValidUserName(name)) {
-      throw invalidProfile('이름 형식이 올바르지 않습니다.');
+      throw this.signupProfileValidation.invalidProfile(
+        '이름 형식이 올바르지 않습니다.',
+      );
     }
-    const { department, departmentType } = this.resolveDepartment(user, input);
+    const { department, departmentType } =
+      this.signupProfileValidation.resolveProfileDepartment(user, input);
     const memberKind = user.memberKind ?? user.selectedMemberKind ?? null;
     if (memberKind !== null) {
-      requireAllowedDepartmentType(memberKind, departmentType);
+      this.signupProfileValidation.requireAllowedDepartmentType(
+        memberKind,
+        departmentType,
+      );
     }
     return {
       name,
       department,
-      ...this.patchPhone(input),
+      ...this.signupProfileValidation.resolveProfilePhone(input),
       ...this.patchStaffNumber(input),
       ...(memberKind === null ? {} : { departmentType }),
     };
-  }
-
-  private completionPhone(
-    memberKind: MemberKind,
-    user: UserProfileRecord,
-    input: PatchUserProfileInput,
-  ): { readonly phone?: string } {
-    const phone = this.patchPhone(input);
-    if (
-      memberKind === MemberKind.STUDENT &&
-      phone.phone === undefined &&
-      (user.phone === null || user.phone === undefined)
-    ) {
-      throw invalidProfile('학생 가입에는 연락처가 필요합니다.');
-    }
-    return phone;
-  }
-
-  private patchPhone(input: PatchUserProfileInput): {
-    readonly phone?: string;
-  } {
-    if (input.phone === undefined) {
-      return {};
-    }
-    if (!this.userProfileService.isValidPhone(input.phone)) {
-      throw invalidProfile('연락처 형식이 올바르지 않습니다.');
-    }
-    return { phone: input.phone };
   }
 
   private patchStaffNumber(input: PatchUserProfileInput): {
@@ -486,7 +439,9 @@ export class UsersService {
       return { staffNumber: null };
     }
     if (typeof input.staffNumber !== 'string') {
-      throw invalidProfile('교직원 번호 형식이 올바르지 않습니다.');
+      throw this.signupProfileValidation.invalidProfile(
+        '교직원 번호 형식이 올바르지 않습니다.',
+      );
     }
     const normalized = this.userProfileService.normalizeStaffNumber(
       input.staffNumber,
@@ -495,91 +450,10 @@ export class UsersService {
       return { staffNumber: null };
     }
     if (!this.userProfileService.isValidStaffNumber(normalized)) {
-      throw invalidProfile('교직원 번호 형식이 올바르지 않습니다.');
-    }
-    return { staffNumber: normalized };
-  }
-
-  private resolveDepartment(
-    user: UserProfileRecord,
-    input: PatchUserProfileInput,
-  ): { readonly department: string; readonly departmentType: DepartmentType } {
-    if (input.department === undefined) {
-      throw invalidProfile(
-        input.departmentType === undefined
-          ? '소속을 입력해 주세요.'
-          : '소속 유형과 이름을 하나의 형식으로 보내 주세요.',
+      throw this.signupProfileValidation.invalidProfile(
+        '교직원 번호 형식이 올바르지 않습니다.',
       );
     }
-    const department = this.userProfileService.normalizeProfileText(
-      input.department,
-    );
-    if (!this.userProfileService.isValidDepartment(department)) {
-      throw invalidProfile('소속 형식이 올바르지 않습니다.');
-    }
-    return {
-      department,
-      departmentType:
-        input.departmentType ??
-        user.departmentType ??
-        DepartmentType.DEPARTMENT,
-    };
-  }
-
-  private completionStudentId(
-    memberKind: MemberKind,
-    user: UserProfileRecord,
-    input: PatchUserProfileInput,
-  ): string | null {
-    switch (memberKind) {
-      case MemberKind.STUDENT: {
-        const studentId = input.studentId ?? user.studentId;
-        const valid =
-          studentId !== null &&
-          (input.studentId === undefined
-            ? this.userProfileService.isStoredStudentId(studentId)
-            : this.userProfileService.isValidStudentId(studentId));
-        if (!valid) {
-          throw invalidProfile('학생 가입에는 학번이 필요합니다.');
-        }
-        return studentId;
-      }
-      case MemberKind.STAFF:
-        if (input.studentId !== undefined) {
-          throw invalidProfile('학번은 학생만 저장할 수 있습니다.');
-        }
-        return null;
-    }
-  }
-
-  buildProfileCompletion(
-    user: UserProfileRecord,
-    input: PatchUserProfileInput,
-  ): CompleteUserProfileInput {
-    if (input.staffNumber !== undefined) {
-      throw invalidProfile('교직원 번호는 가입 완료 후 수정할 수 있습니다.');
-    }
-    const memberKind = user.selectedMemberKind ?? user.memberKind ?? null;
-    if (memberKind === null) {
-      throw invalidProfile('회원 유형을 먼저 선택해 주세요.');
-    }
-    const name = this.userProfileService.normalizeProfileText(input.name);
-    if (!this.userProfileService.isValidUserName(name)) {
-      throw invalidProfile('이름 형식이 올바르지 않습니다.');
-    }
-    const { department, departmentType } = this.resolveDepartment(user, input);
-    requireAllowedDepartmentType(memberKind, departmentType);
-    const isApprovedStaff =
-      memberKind === MemberKind.STAFF && user.approvalStatus === 'APPROVED';
-
-    return {
-      name,
-      studentId: this.completionStudentId(memberKind, user, input),
-      department,
-      ...this.completionPhone(memberKind, user, input),
-      memberKind,
-      departmentType,
-      requestsStaffAccess: memberKind === MemberKind.STAFF && !isApprovedStaff,
-    };
+    return { staffNumber: normalized };
   }
 }

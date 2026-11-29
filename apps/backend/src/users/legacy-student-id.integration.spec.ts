@@ -1,3 +1,4 @@
+import { SignupProfileValidationService } from './signup-profile-validation.service';
 import { flatProfileFixture } from './canonical-user-fixture';
 import { UserTransitionRepository } from './user-transition.repository';
 import { DepartmentType, MemberKind } from './user-contract.config';
@@ -37,6 +38,7 @@ const service = new UsersService(
   new UserHistoryRepository(new UserTransitionRepository()),
   new HistoryMetadataService(),
   new UserProfileService(),
+  new SignupProfileValidationService(new UserProfileService()),
 );
 function readProfileRow(): Promise<StoredProfileFields[]> {
   return prisma.$queryRaw<StoredProfileFields[]>`

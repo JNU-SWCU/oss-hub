@@ -7,6 +7,7 @@ import {
   ConsentErrorCode,
 } from './consent-error-code.error';
 import { ConsentRecord, ConsentUser } from './member-onboarding.repository';
+import { RequiredConsentService } from './required-consent.service';
 
 export const CONSENT_POLICY_VERSION = '2026-11-01';
 
@@ -78,7 +79,10 @@ export interface AcceptConsentInput {
 
 @Injectable()
 export class ConsentsService {
-  constructor(private readonly repository: UserPolicyRepository) {}
+  constructor(
+    private readonly repository: UserPolicyRepository,
+    private readonly requiredConsent: RequiredConsentService,
+  ) {}
 
   async getCurrent(githubId: bigint): Promise<ConsentStatus> {
     const user = await this.requireUser(githubId);
@@ -122,20 +126,17 @@ export class ConsentsService {
   ): Promise<ConsentGrant> {
     const user = await this.requireUser(githubId);
 
-    if (input.policyVersion !== CURRENT_CONSENT_POLICY.policyVersion) {
+    const evaluation = this.requiredConsent.evaluate(
+      input,
+      CURRENT_CONSENT_POLICY,
+    );
+    if (evaluation === 'stale-policy') {
       throw new DomainException(
         CONSENT_ERROR_CODES[ConsentErrorCode.POLICY_VERSION_STALE],
       );
     }
 
-    const accepted = new Set(input.acceptedItems);
-    const hasExactRequiredItems =
-      input.acceptedItems.length ===
-        CURRENT_CONSENT_POLICY.requiredItems.length &&
-      CURRENT_CONSENT_POLICY.requiredItems.every((item) =>
-        accepted.has(item.key),
-      );
-    if (!hasExactRequiredItems) {
+    if (evaluation === 'missing-required-items') {
       throw new DomainException(
         CONSENT_ERROR_CODES[ConsentErrorCode.REQUIRED_CONSENT_MISSING],
       );

@@ -1,3 +1,4 @@
+import { SignupProfileValidationService } from './signup-profile-validation.service';
 import { TEST_READ_LIMIT } from '../../test/test-read-limit.config';
 import { AuthRepository } from '../auth/auth.repository';
 import { MemberOnboardingRepository } from './member-onboarding.repository';
@@ -236,6 +237,7 @@ describe('registration reset persistence', () => {
       audit,
       new HistoryMetadataService(),
       profiles,
+      new SignupProfileValidationService(profiles),
     );
     await users.completeMyProfile(user.githubId, {
       name: 'Synthetic staff',

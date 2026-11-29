@@ -1,3 +1,4 @@
+import { SignupProfileValidationService } from './signup-profile-validation.service';
 import { MemberKind } from './user-contract.config';
 import { DomainException } from '../platform/error-code.error';
 import { SystemErrorCode } from '../platform/system-error-code.error';
@@ -5,7 +6,8 @@ import type {
   ProfileCompletionOutcome,
   UsersRepositoryPort,
 } from './users.repository';
-import { UsersService, type PatchUserProfileInput } from './users.service';
+import type { PatchUserProfileInput } from './profile-validation.config';
+import { UsersService } from './users.service';
 import { HistoryMetadataService } from '../platform/history-metadata.service';
 import { UserProfileService } from './user-profile.service';
 type StudentIdFillOutcome = Awaited<
@@ -80,6 +82,7 @@ function buildService(
       userHistory,
       new HistoryMetadataService(),
       new UserProfileService(),
+      new SignupProfileValidationService(new UserProfileService()),
     ),
     requireCurrent,
     findByGithubId,

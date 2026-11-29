@@ -1,3 +1,4 @@
+import { RequiredConsentService } from '../users/required-consent.service';
 import { TEST_READ_LIMIT } from '../../test/test-read-limit.config';
 import {
   deleteRepos,
@@ -259,6 +260,7 @@ describe('OWN 저장소 연결·생성 사슬 통합', () => {
 
     const { policy } = await new ConsentsService(
       new UserPolicyRepository(prisma),
+      new RequiredConsentService(),
     ).getCurrent(APPLICANT_GITHUB_ID);
     await prisma.userPolicy.create({
       data: { userId: APPLICANT_ID, policyVersion: policy.policyVersion },
@@ -789,7 +791,10 @@ describe('OWN 저장소 연결·생성 사슬 통합', () => {
         github as unknown as GithubAppClient,
         new RepositoryProvisionGithubService(new RepositoryUrlService()),
       ),
-      new ConsentsService(new UserPolicyRepository(prisma)),
+      new ConsentsService(
+        new UserPolicyRepository(prisma),
+        new RequiredConsentService(),
+      ),
       { collectRepository: jest.fn() },
       new RepositoryProvisionEventService(),
     );
@@ -975,7 +980,10 @@ async function createOwnApplication(
 
 function ownEnrollment(): RepositoryOwnEnrollmentService {
   return new RepositoryOwnEnrollmentService(
-    new ConsentsService(new UserPolicyRepository(prisma)),
+    new ConsentsService(
+      new UserPolicyRepository(prisma),
+      new RequiredConsentService(),
+    ),
     new CollectionIncrementalRepository(prisma, new PlatformRepository()),
   );
 }

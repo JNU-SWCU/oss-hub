@@ -1,3 +1,4 @@
+import { RequiredConsentService } from './required-consent.service';
 import { UserPolicyRepository } from './user-policy.repository';
 import { AccountStatus } from '@prisma/client';
 import { DomainException } from '../platform/error-code.error';
@@ -37,7 +38,7 @@ function buildService(overrides: Partial<UserPolicyRepository> = {}): {
     ...overrides,
   } as unknown as UserPolicyRepository;
   return {
-    service: new ConsentsService(repository),
+    service: new ConsentsService(repository, new RequiredConsentService()),
     findUserByGithubId,
     findConsent,
     createConsent,
