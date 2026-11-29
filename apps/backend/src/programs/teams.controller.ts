@@ -153,7 +153,7 @@ export class ProgramApplicationsController {
 
 type StudentApplicationRequest = Pick<AuthenticatedRequest, 'sessionGithubId'>;
 
-@Controller('programs/:programId/teams/me')
+@Controller('programs/:programId/team')
 @Protected()
 export class StudentApplicationsController {
   constructor(
@@ -221,7 +221,7 @@ type TeamSessionRequest = Pick<AuthenticatedRequest, 'sessionGithubId'>;
 const teamStaffOnly = () =>
   new DomainException(TEAMS_ERROR_CODES[TeamsErrorCode.STAFF_ONLY]);
 
-@Controller('programs/:programId/teams')
+@Controller('programs/:programId')
 export class TeamsController {
   constructor(
     @Inject(TeamMembershipService)
@@ -242,7 +242,7 @@ export class TeamsController {
     >,
   ) {}
 
-  @Get('me/membership')
+  @Get('team/membership')
   @Protected()
   async me(
     @Req() request: TeamSessionRequest,
@@ -252,7 +252,7 @@ export class TeamsController {
     return MyProgramTeamResponseDto.from(team);
   }
 
-  @Delete('me/membership')
+  @Delete('team/membership')
   @HttpCode(204)
   @Protected()
   @UseGuards(OriginGuard)
@@ -263,7 +263,7 @@ export class TeamsController {
     await this.service.leave(request.sessionGithubId, programId);
   }
 
-  @Delete('me/members/:userId')
+  @Delete('team/members/:userId')
   @HttpCode(204)
   @Protected()
   @UseGuards(OriginGuard)
@@ -275,7 +275,7 @@ export class TeamsController {
     await this.service.removeMember(request.sessionGithubId, programId, userId);
   }
 
-  @Get(':teamId')
+  @Get('teams/:teamId')
   @Protected()
   @Roles(STAFF_AUDIENCE, teamStaffOnly)
   async detail(
@@ -287,7 +287,7 @@ export class TeamsController {
     );
   }
 
-  @Get(':teamId/activity')
+  @Get('teams/:teamId/activity')
   @Protected()
   async activity(
     @Req() request: TeamSessionRequest,
@@ -303,7 +303,7 @@ export class TeamsController {
     );
   }
 
-  @Get(':teamId/repository-url-history')
+  @Get('teams/:teamId/repository-url-history')
   @Protected()
   async repositoryUrlHistory(
     @Req() request: TeamSessionRequest,
@@ -321,7 +321,7 @@ export class TeamsController {
     );
   }
 
-  @Patch(':teamId')
+  @Patch('teams/:teamId')
   @Protected()
   @UseGuards(OriginGuard)
   async rename(
@@ -340,7 +340,7 @@ export class TeamsController {
     );
   }
 
-  @Delete(':teamId/members/:userId')
+  @Delete('teams/:teamId/members/:userId')
   @HttpCode(204)
   @Protected()
   @UseGuards(OriginGuard)
@@ -358,7 +358,7 @@ export class TeamsController {
     );
   }
 
-  @Patch('me/leader')
+  @Patch('team/leader')
   @HttpCode(204)
   @Protected()
   @UseGuards(OriginGuard)
@@ -374,7 +374,7 @@ export class TeamsController {
     );
   }
 
-  @Patch(':teamId/leader')
+  @Patch('teams/:teamId/leader')
   @HttpCode(204)
   @Protected()
   @UseGuards(OriginGuard)
@@ -392,7 +392,7 @@ export class TeamsController {
     );
   }
 
-  @Delete(':teamId')
+  @Delete('teams/:teamId')
   @Protected()
   @UseGuards(OriginGuard)
   async remove(
@@ -417,7 +417,7 @@ export class TeamsController {
 export class StudentRepositoryUrlController {
   constructor(private readonly service: StudentRepositoryUrlService) {}
 
-  @Patch('teams/me/repository-url')
+  @Patch('team/repository-url')
   @UseGuards(OriginGuard)
   async updateMine(
     @Req() request: Pick<AuthenticatedRequest, 'sessionGithubId'>,

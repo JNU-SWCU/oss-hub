@@ -420,6 +420,46 @@
     "access": "PROTECTED"
   },
   {
+    "method": "DELETE",
+    "path": "/api/v1/programs/:programId/team",
+    "access": "PROTECTED"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/programs/:programId/team",
+    "access": "PROTECTED"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/programs/:programId/team",
+    "access": "PROTECTED"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/programs/:programId/team/leader",
+    "access": "PROTECTED"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/programs/:programId/team/members/:userId",
+    "access": "PROTECTED"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/programs/:programId/team/membership",
+    "access": "PROTECTED"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/programs/:programId/team/membership",
+    "access": "PROTECTED"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/programs/:programId/team/repository-url",
+    "access": "PROTECTED"
+  },
+  {
     "method": "GET",
     "path": "/api/v1/programs/:programId/teams",
     "access": "PROTECTED"
@@ -467,46 +507,6 @@
   {
     "method": "GET",
     "path": "/api/v1/programs/:programId/teams/:teamId/repository-url-history",
-    "access": "PROTECTED"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/programs/:programId/teams/me",
-    "access": "PROTECTED"
-  },
-  {
-    "method": "GET",
-    "path": "/api/v1/programs/:programId/teams/me",
-    "access": "PROTECTED"
-  },
-  {
-    "method": "PATCH",
-    "path": "/api/v1/programs/:programId/teams/me",
-    "access": "PROTECTED"
-  },
-  {
-    "method": "PATCH",
-    "path": "/api/v1/programs/:programId/teams/me/leader",
-    "access": "PROTECTED"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/programs/:programId/teams/me/members/:userId",
-    "access": "PROTECTED"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/programs/:programId/teams/me/membership",
-    "access": "PROTECTED"
-  },
-  {
-    "method": "GET",
-    "path": "/api/v1/programs/:programId/teams/me/membership",
-    "access": "PROTECTED"
-  },
-  {
-    "method": "PATCH",
-    "path": "/api/v1/programs/:programId/teams/me/repository-url",
     "access": "PROTECTED"
   },
   {

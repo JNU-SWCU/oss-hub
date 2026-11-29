@@ -54,7 +54,7 @@ export function updateRepositoryUrl(
   input: RepositoryUrlInput,
 ): Promise<RepositoryUrlState> {
   return patchRepositoryUrl(
-    `programs/${encodeURIComponent(programId)}/teams/me/repository-url`,
+    `programs/${encodeURIComponent(programId)}/team/repository-url`,
     input,
   );
 }

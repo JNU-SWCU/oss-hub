@@ -167,7 +167,7 @@ for (const width of [1440, 390]) {
             scheduleMilestones: [],
             requirements: [],
           }),
-        [`GET /api/v1/programs/${programId}/teams/me/membership`]: (route) =>
+        [`GET /api/v1/programs/${programId}/team/membership`]: (route) =>
           fulfillJson(
             route,
             submitted
@@ -186,7 +186,7 @@ for (const width of [1440, 390]) {
           sent = true;
           await fulfillJson(route, application, 201);
         },
-        [`GET /api/v1/programs/${programId}/teams/me`]: (route) =>
+        [`GET /api/v1/programs/${programId}/team`]: (route) =>
           fulfillJson(route, { status: application.status, application }),
         [`GET /api/v1/team-invitations/teams/${teamId}/sent`]: (route) =>
           fulfillJson(route, sent ? [invitation] : []),

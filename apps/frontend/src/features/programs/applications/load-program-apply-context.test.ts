@@ -137,7 +137,7 @@ function problem(status: number, code: string) {
     title: code,
     status,
     detail: `${code} detail`,
-    instance: '/teams/me',
+    instance: '/team',
     code,
   };
 }

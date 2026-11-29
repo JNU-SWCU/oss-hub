@@ -88,7 +88,7 @@ export async function getMyTeam(
   programId: string,
 ): Promise<ProgramTeam | null> {
   const body = await apiClient<unknown>(
-    `programs/${encodeURIComponent(programId)}/teams/me/membership`,
+    `programs/${encodeURIComponent(programId)}/team/membership`,
   );
   if (!isRecord(body)) throw new ProgramTeamResponseError();
   if (body.membership === 'NONE' && body.team === null) return null;
@@ -100,7 +100,7 @@ export async function getMyTeam(
 
 export function leaveMyTeam(programId: string): Promise<void> {
   return apiClient<void>(
-    `programs/${encodeURIComponent(programId)}/teams/me/membership`,
+    `programs/${encodeURIComponent(programId)}/team/membership`,
     {
       method: 'DELETE',
     },
@@ -112,7 +112,7 @@ export function removeMyTeamMember(
   userId: string,
 ): Promise<void> {
   return apiClient<void>(
-    `programs/${encodeURIComponent(programId)}/teams/me/members/${encodeURIComponent(userId)}`,
+    `programs/${encodeURIComponent(programId)}/team/members/${encodeURIComponent(userId)}`,
     { method: 'DELETE' },
   );
 }
@@ -122,7 +122,7 @@ export function transferMyTeamLeader(
   userId: string,
 ): Promise<void> {
   return apiClient<void>(
-    `programs/${encodeURIComponent(programId)}/teams/me/leader`,
+    `programs/${encodeURIComponent(programId)}/team/leader`,
     {
       method: 'PATCH',
       body: JSON.stringify({ userId }),

@@ -869,7 +869,7 @@
         ]
       }
     },
-    "/api/v1/programs/{programId}/teams/me/repository-url": {
+    "/api/v1/programs/{programId}/team/repository-url": {
       "patch": {
         "operationId": "StudentRepositoryUrlController_updateMine",
         "parameters": [
@@ -957,7 +957,7 @@
         ]
       }
     },
-    "/api/v1/programs/{programId}/teams/me": {
+    "/api/v1/programs/{programId}/team": {
       "get": {
         "operationId": "StudentApplicationsController_getMine",
         "parameters": [
@@ -2096,7 +2096,7 @@
         ]
       }
     },
-    "/api/v1/programs/{programId}/teams/me/membership": {
+    "/api/v1/programs/{programId}/team/membership": {
       "get": {
         "operationId": "TeamsController_me",
         "parameters": [
@@ -2147,7 +2147,7 @@
         ]
       }
     },
-    "/api/v1/programs/{programId}/teams/me/members/{userId}": {
+    "/api/v1/programs/{programId}/team/members/{userId}": {
       "delete": {
         "operationId": "TeamsController_removeMember",
         "parameters": [
@@ -2432,7 +2432,7 @@
         ]
       }
     },
-    "/api/v1/programs/{programId}/teams/me/leader": {
+    "/api/v1/programs/{programId}/team/leader": {
       "patch": {
         "operationId": "TeamsController_transferLeader",
         "parameters": [
