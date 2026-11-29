@@ -325,16 +325,6 @@ printf '%s' "$generation"
         }
       }
     }
-    stage('Buildx 캐시 상한') {
-      when { expression { env.DEPLOY_NOOP == 'false' && env.USER_CONSOLIDATION == 'ordinary' } }
-      steps {
-        sh '''#!/usr/bin/env bash
-set -euo pipefail
-docker buildx prune --help | grep -F -- '--max-used-space' >/dev/null
-docker buildx prune --all --force --max-used-space "$BUILD_CACHE_MAX_SPACE"
-'''
-      }
-    }
     stage('실행 중 PostgreSQL과 managed storage 백업') {
       when { expression { env.DEPLOY_NOOP == 'false' } }
       steps {
