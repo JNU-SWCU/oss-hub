@@ -7,7 +7,11 @@ const mocks = vi.hoisted(() => {
   const state: { status: 'authenticated' | 'anonymous' } = {
     status: 'authenticated',
   };
-  return { replace: vi.fn(), state };
+  return {
+    replace: vi.fn(),
+    request: vi.fn(async () => new Response(null, { status: 401 })),
+    state,
+  };
 });
 
 vi.mock('next/navigation', () => ({
@@ -28,13 +32,11 @@ let root: ReturnType<typeof createQueryRoot>;
 
 beforeEach(() => {
   mocks.replace.mockReset();
+  mocks.request.mockClear();
   container = document.createElement('div');
   document.body.append(container);
   root = createQueryRoot(container);
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async () => new Response(null, { status: 401 })),
-  );
+  vi.stubGlobal('fetch', mocks.request);
 });
 
 afterEach(async () => {
@@ -49,6 +51,7 @@ it('sends a signed-in member home instead of showing the expired signup notice',
 
   expect(mocks.replace).toHaveBeenCalledWith('/dashboard');
   expect(container.textContent).not.toContain('가입 시간이 지났습니다');
+  expect(mocks.request).not.toHaveBeenCalled();
 });
 
 it('keeps the expired signup notice for a visitor without a session', async () => {
