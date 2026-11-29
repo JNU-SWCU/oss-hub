@@ -9,7 +9,7 @@ import Shot from '~/components/Shot.astro';
 import Success from '~/components/Success.astro';
 import Recover from '~/components/Recover.astro';
 
-`가입 신청` (Registration requests) is the queue for registered users who request the `교직원` (Staff) role. Approval gives the account staff access immediately. Rejection shows the requester your reason.
+`가입 신청` (Registration requests) is the queue for people who signed up as `교직원` (Staff) or requested approval again. Approval grants staff access immediately. Rejection shows your reason on their [approval status screen](/oss-hub/en/staff/first-entry/).
 
 This is not the screen for reviewing students applying to programs. Do that in the program's `팀 관리` (Team management) screen.
 
@@ -60,6 +60,5 @@ A brief notification says `…님에 대한 요청 승인 처리를 완료했습
 - `다른 처리자가 먼저 변경했습니다. 최신 정보로 갱신했으니 다시 확인한 뒤 진행해 주세요.` (Someone else changed this first. The information has been refreshed; review it before continuing.) Another person has already handled it. Check the updated screen to see whether anything still needs doing.
 - `자신의 가입 신청은 처리할 수 없습니다.` (You cannot handle your own registration request.) Ask another administrator or staff member to handle yours.
 - `비활성 계정은 승인할 수 없습니다. 계정이 다시 활성화된 뒤에 처리할 수 있습니다.` (Inactive accounts cannot be approved. You can process the request after reactivation.) The `승인` (Approve) button is locked for an inactive account, with this message below it. [Reactivate the account](/oss-hub/en/admin/deactivate/) before approving.
-- `역할을 선택하기 전에 온보딩 프로필을 완료해 주세요.` (Complete the onboarding profile before selecting a role.) An incomplete profile prevents approval. The requester must fill in their name, student number, and department.
 - `요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.` (The request could not be processed. Try again shortly.) Wait and retry. If it keeps happening, check [System status](/oss-hub/en/admin/system-status/).
 </Recover>
