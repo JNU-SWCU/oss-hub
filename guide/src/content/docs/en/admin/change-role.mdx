@@ -14,7 +14,7 @@ An account has three separate values. Users choose their membership type when re
 
 | Value | Options | What an administrator can do |
 | --- | --- | --- |
-| `회원 유형` (Membership type) | `미지정` (Unassigned), `학생` (Student), `교직원` (Staff) | Use `가입 유형 되돌리기` (Reset registration type) to return an account to its initial state, but only if it has no activity history. |
+| `회원 유형` (Membership type) | `미지정` (Unassigned), `학생` (Student), `교직원` (Staff) | Use `가입 유형 되돌리기` (Reset registration type) to clear the membership type and deactivate an account with no activity history. |
 | `관리자 접근` (Administrator access) | `허용` (Allowed), `비허용` (Not allowed) | Change access to administrator screens only. Membership type stays the same. |
 | `계정 상태` (Account status) | `활성` (Active), `비활성` (Inactive) | Change [whether the account can sign in](/oss-hub/en/admin/deactivate/). |
 
@@ -22,7 +22,7 @@ An account has three separate values. Users choose their membership type when re
 
 - A staff member registered as a student by mistake: if there is no activity history, click `가입 유형 되돌리기` (Reset registration type) and ask them to register again.
 - Someone requests staff access: approve or reject it in [Handle staff access requests](/oss-hub/en/admin/applicants/).
-- A staff member stops working in that role: use `가입 유형 되돌리기` (Reset registration type) if there is no activity history. If there is, the registration cannot be reset; [deactivate the account](/oss-hub/en/admin/deactivate/) instead.
+- You need to block account access: [deactivate the account](/oss-hub/en/admin/deactivate/) without resetting registration.
 - Someone will share administrative responsibilities: set administrator access to `허용` (Allowed).
 - Someone steps down from administration: `회수` (Revoke) their administrator access.
 
@@ -42,10 +42,10 @@ You can also change administrator access and account status using the selectors 
 
 ## Reset registration type
 
-This returns the account to its pre-registration state. It clears the name, student number, staff number, department, phone number, and staff approval status. The previous values remain in history. The user chooses a registration type again on their next visit.
+Resetting deactivates the account and clears the name, student number, staff number, department, phone number, and staff approval status. The previous values remain in history. The member reactivates the same account by signing in with the same GitHub account and submitting the [`가입` (Sign up) form](/oss-hub/en/start/). This does not create a new account.
 
 <Steps>
-1. Click `가입 유형 되돌리기` (Reset registration type) in the detail screen.
+1. In the detail screen, select `변경` (Change) beside `회원 유형` (Membership type).
 2. In the dialog with the same title, click ① `되돌리기` (Reset).
 </Steps>
 <Shot src="admin/dialog-reset.webp" alt="Reset registration type dialog warning that the profile will be cleared. ① marks Reset." caption="① Reset" />
@@ -67,12 +67,10 @@ You cannot revoke your own administrator access, so this screen cannot remove th
 
 Click ① `프로필 수정` (Edit profile) in the `관리자 전용` (Administrators only) area. Fields open in place, and you can edit the name, student number, and department. Only students have a student number, which is six digits. Administrators can also change a previously saved number. Saving displays `…님의 프로필을 저장했습니다.` (The profile for … has been saved).
 
-For an account that has not completed registration, with membership type `미지정` (Unassigned) and all values `미등록` (Not registered), profile edits are not retained. A saved notification appears, but the values do not persist. Refresh to check, then ask the user to finish registering.
-
 <Shot src="admin/user-profile-card.webp" alt="Profile card of a student account. Below the student number and department it lists the programs joined with the team and leader role, and ① marks the Edit profile button in the Administrators only area." caption="① Edit profile. Student accounts also list the programs they joined" />
 
 <Success>
-A notification such as `…님에 대한 가입 유형 되돌리기 처리를 완료했습니다.` (Registration type has been reset for …) includes the GitHub ID and action, and the screen shows the new values. Action names are `가입 유형 되돌리기` (Reset registration type), `관리자 접근 허용` (Grant administrator access), and `관리자 접근 회수` (Revoke administrator access). A reset account's membership type becomes `미지정` (Unassigned).
+After the action, the screen shows the updated values. A reset account shows `미지정` (Unassigned) for membership type and `비활성` (Inactive) for account status.
 
 The [audit log](/oss-hub/en/admin/audit-log/) records a reset as `회원 유형 변경` (Membership type change). Administrator access grants and revocations appear as `관리자 권한 부여` (Grant administrator permission) and `관리자 권한 회수` (Revoke administrator permission).
 </Success>
@@ -80,7 +78,6 @@ The [audit log](/oss-hub/en/admin/audit-log/) records a reset as `회원 유형 
 <Recover title="If a control is locked or a change is rejected">
 - `자신의 가입 유형은 되돌릴 수 없습니다.` (You cannot reset your own registration type.) You cannot reset your own account.
 - `관리자 권한을 먼저 해제해 주세요.` (Remove administrator permissions first.) First set administrator access to `비허용` (Not allowed).
-- `선택된 가입 유형이 없습니다.` (No registration type has been selected.) The account is already unassigned, so there is nothing to reset.
 - `활동 기록이 있는 계정은 되돌릴 수 없습니다.` (Accounts with activity history cannot be reset.) If this appears in the confirmation dialog, resetting is unavailable. If a staff member has stopped working in that role, [deactivate the account](/oss-hub/en/admin/deactivate/).
 - Hovering over the administrator access selector shows `자기 계정의 관리자 접근은 회수할 수 없습니다.` (You cannot revoke administrator access for your own account). Another administrator must revoke yours.
 - `프로필(이름·학번·학과) 완성 전에는 부여할 수 없습니다.` (Access cannot be granted until the profile, including name, student number, and department, is complete.) If this appears below the selector, `허용` (Allowed) is unavailable. Although the message names all three fields, staff do not need a student number. Use `프로필 수정` (Edit profile) to fill in missing values and enable `허용` (Allowed). Users who have not completed registration must finish it themselves.
