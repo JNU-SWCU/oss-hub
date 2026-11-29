@@ -1,14 +1,25 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
+import { useEffect } from 'react';
 import { Button } from '@/components/ui/button';
+import { useSession } from '@/features/auth/use-session';
 import { GitHubSignInLink } from '@/features/auth/components/github-sign-in-link';
 import { SignupForm } from '@/features/signup/components/signup-form';
 import { useSignupContextQuery } from '@/features/signup/queries';
 import { signupError } from '@/features/signup/signup-state';
+import { roleHomePath } from '../_shell/role';
 import { SessionError } from '../_shell/session-error';
 
 export function SignupRoute() {
+  const router = useRouter();
+  const session = useSession();
+  const member = session.status === 'authenticated';
   const context = useSignupContextQuery();
+  useEffect(() => {
+    if (member) router.replace(roleHomePath());
+  }, [member, router]);
+  if (member) return null;
   if (context.isError) {
     if (signupError(context.error) === 'expired') {
       return (

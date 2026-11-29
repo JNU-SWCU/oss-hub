@@ -40,6 +40,7 @@ const happyDomTests = [
   'src/features/board/components/{board-delete-list-refetch.test.tsx,board-field-focus.test.tsx,board-query-invalidation.test.tsx}',
   'src/features/consents/components/consent-required-dialog.test.tsx',
   'src/app/signup/signup-copy.test.tsx',
+  'src/app/signup/signup-route.test.tsx',
   'src/features/signup/staff-request-retry.test.tsx',
   'src/features/dashboard/{pending-invite-reach.test.tsx,student-dashboard-screen.test.tsx,student-dashboard-sections.test.tsx}',
   'src/features/landing/cosmos/cosmos-interaction.test.ts',

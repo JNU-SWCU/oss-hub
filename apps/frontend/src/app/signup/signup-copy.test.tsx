@@ -36,6 +36,14 @@ const context: SignupContext = {
   expiresAt: '2026-11-01T00:10:00Z',
 };
 
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ replace: vi.fn() }),
+}));
+
+vi.mock('@/features/auth/use-session', () => ({
+  useSession: () => ({ status: 'anonymous', user: null }),
+}));
+
 vi.mock('@/app/_shell/use-session-role', () => ({
   useSessionRole: () => ({
     status: 'unassigned',
