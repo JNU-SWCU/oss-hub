@@ -384,7 +384,7 @@ describe('getMyTeam', () => {
 
     await expect(getMyTeam('program 1')).resolves.toEqual(backendTeam);
     expect(apiClient).toHaveBeenCalledWith(
-      'programs/program%201/teams/me/membership',
+      'programs/program%201/team/membership',
     );
   });
 
@@ -507,7 +507,7 @@ describe('removeMyTeamMember', () => {
       removeMyTeamMember('program-1', 'user-2'),
     ).resolves.toBeUndefined();
     expect(apiClient).toHaveBeenCalledWith(
-      'programs/program-1/teams/me/members/user-2',
+      'programs/program-1/team/members/user-2',
       { method: 'DELETE' },
     );
   });
@@ -518,7 +518,7 @@ describe('removeMyTeamMember', () => {
     await removeMyTeamMember('program/1', 'user 2');
 
     expect(apiClient).toHaveBeenCalledWith(
-      'programs/program%2F1/teams/me/members/user%202',
+      'programs/program%2F1/team/members/user%202',
       { method: 'DELETE' },
     );
   });
@@ -578,8 +578,8 @@ it('현재 팀장 위임은 자기 팀 전용 PATCH 경로를 사용한다', asy
   vi.mocked(apiClient).mockReset();
   vi.mocked(apiClient).mockResolvedValue(undefined);
   await transferMyTeamLeader('program 1', 'member-1');
-  expect(apiClient).toHaveBeenCalledWith(
-    'programs/program%201/teams/me/leader',
-    { method: 'PATCH', body: JSON.stringify({ userId: 'member-1' }) },
-  );
+  expect(apiClient).toHaveBeenCalledWith('programs/program%201/team/leader', {
+    method: 'PATCH',
+    body: JSON.stringify({ userId: 'member-1' }),
+  });
 });

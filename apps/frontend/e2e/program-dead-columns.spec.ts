@@ -121,9 +121,9 @@ for (const width of [1440, 390]) {
           fulfillJson(route, overview),
         [`GET /api/v1/programs/${programId}/viewer`]: (route) =>
           fulfillJson(route, program),
-        [`GET /api/v1/programs/${programId}/teams/me/membership`]: (route) =>
+        [`GET /api/v1/programs/${programId}/team/membership`]: (route) =>
           fulfillJson(route, { membership: 'LEADER', team }),
-        [`GET /api/v1/programs/${programId}/teams/me`]: (route) =>
+        [`GET /api/v1/programs/${programId}/team`]: (route) =>
           fulfillJson(route, { status: application.status, application }),
         [`GET /api/v1/team-invitations/teams/${teamId}/sent`]: (route) =>
           fulfillJson(route, []),

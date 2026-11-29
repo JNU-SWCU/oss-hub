@@ -229,7 +229,7 @@ async function installProgramRoutes(
       await route.fulfill({ json: [] });
       return;
     }
-    if (student && path === `/api/v1/programs/${programId}/teams/me`) {
+    if (student && path === `/api/v1/programs/${programId}/team`) {
       await route.fulfill({
         json: { status: 'APPROVED', application: APPROVED_APPLICATION },
       });

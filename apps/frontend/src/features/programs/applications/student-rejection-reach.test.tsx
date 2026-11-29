@@ -111,7 +111,7 @@ function rejectionFetch(
   if (url.pathname === apiPath('programs/team-templates')) {
     return Promise.resolve(jsonResponse({ items: [] }));
   }
-  if (url.pathname === apiPath(`programs/${PROGRAM_ID}/teams/me`)) {
+  if (url.pathname === apiPath(`programs/${PROGRAM_ID}/team`)) {
     return Promise.resolve(
       jsonResponse({
         status: 'REJECTED',
@@ -123,7 +123,7 @@ function rejectionFetch(
   }
   if (
     leaderView &&
-    url.pathname === apiPath(`programs/${PROGRAM_ID}/teams/me/membership`)
+    url.pathname === apiPath(`programs/${PROGRAM_ID}/team/membership`)
   ) {
     return Promise.resolve(
       jsonResponse({

@@ -25,7 +25,7 @@ describe('repository URL contracts', () => {
       });
 
       expect(apiClient).toHaveBeenLastCalledWith(
-        'programs/program%2F1/teams/me/repository-url',
+        'programs/program%2F1/team/repository-url',
         {
           method: 'PATCH',
           body: JSON.stringify({

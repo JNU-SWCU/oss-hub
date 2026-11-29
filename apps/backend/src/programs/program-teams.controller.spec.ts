@@ -54,10 +54,6 @@ function readPath(name: ControllerMethodName): unknown {
   return method ? Reflect.getMetadata(PATH_METADATA, method) : undefined;
 }
 
-function declarationOrder(name: ControllerMethodName): number {
-  return Object.getOwnPropertyNames(TeamsController.prototype).indexOf(name);
-}
-
 function serviceStub(
   overrides: Partial<ControllerService> & {
     readonly getRepositoryUrlHistory?: TeamMembershipService['getRepositoryUrlHistory'];
@@ -130,16 +126,14 @@ describe('TeamsController', () => {
     ).toEqual([RolesGuard]);
   });
 
-  it('GET me 를 동적 팀 상세 경로보다 먼저 선언한다', () => {
-    expect(declarationOrder('me')).toBeLessThan(declarationOrder('detail'));
-    expect(readPath('me')).toBe('me/membership');
-    expect(readPath('detail')).toBe(':teamId');
+  it('GET team/membership 을 등록한다', () => {
+    expect(readPath('me')).toBe('team/membership');
   });
 
-  describe('DELETE me/members/:userId (팀장의 팀원 제외)', () => {
-    it('DELETE 메서드·정적 me 하위 경로·204 로 등록한다', () => {
+  describe('DELETE team/members/:userId (팀장의 팀원 제외)', () => {
+    it('DELETE 메서드·team 하위 경로·204 로 등록한다', () => {
       const method = methodOf('removeMember');
-      expect(readPath('removeMember')).toBe('me/members/:userId');
+      expect(readPath('removeMember')).toBe('team/members/:userId');
       expect(Reflect.getMetadata(METHOD_METADATA, method as object)).toBe(
         RequestMethod.DELETE,
       );
@@ -150,15 +144,6 @@ describe('TeamsController', () => {
 
     it('OriginGuard 를 적용한다 — 세션과 동일 출처 둘 다 필요하다', () => {
       expect(readGuards('removeMember')).toEqual([OriginGuard]);
-    });
-
-    it('교직원 동적 경로(:teamId) 보다 먼저 선언한다', () => {
-      expect(declarationOrder('removeMember')).toBeLessThan(
-        declarationOrder('detail'),
-      );
-      expect(declarationOrder('removeMember')).toBeLessThan(
-        declarationOrder('detail'),
-      );
     });
 
     it('행위자 세션·프로그램·대상 팀원을 그대로 service 로 넘기고 본문 없이 끝낸다', async () => {
@@ -189,7 +174,7 @@ describe('TeamsController', () => {
   describe('DELETE me (본인 탈퇴)', () => {
     it('OriginGuard 와 204 로 등록한다', () => {
       expect(readGuards('leave')).toEqual([OriginGuard]);
-      expect(readPath('leave')).toBe('me/membership');
+      expect(readPath('leave')).toBe('team/membership');
       expect(
         Reflect.getMetadata(HTTP_CODE_METADATA, methodOf('leave') as object),
       ).toBe(204);
@@ -376,12 +361,8 @@ describe('TeamsController', () => {
     expect(readGuards('detail')).toEqual([RolesGuard]);
   });
 
-  it('detail(:teamId)을 정적 멤버십 경로보다 뒤에 선언한다', () => {
-    expect(declarationOrder('detail')).toBeGreaterThan(declarationOrder('me'));
-    expect(declarationOrder('detail')).toBeGreaterThan(
-      declarationOrder('removeMember'),
-    );
-    expect(readPath('detail')).toBe(':teamId');
+  it('교직원 팀 상세 경로를 등록한다', () => {
+    expect(readPath('detail')).toBe('teams/:teamId');
   });
 
   it('detail 은 service 결과를 StaffTeamDetailResponseDto 로 반환한다', async () => {
@@ -421,7 +402,7 @@ describe('TeamsController', () => {
 
   it('activity 는 :teamId/activity 이고 로컬 가드를 두지 않는다 — 팀원도 이 문을 지난다', () => {
     expect(readGuards('activity')).toEqual([]);
-    expect(readPath('activity')).toBe(':teamId/activity');
+    expect(readPath('activity')).toBe('teams/:teamId/activity');
   });
 
   it('activity 는 세션·프로그램·팀을 service 로 넘기고 DTO 로 반환한다', async () => {
@@ -455,12 +436,9 @@ describe('TeamsController', () => {
     expect(readGuards('repositoryUrlHistory')).toEqual([]);
   });
 
-  it('repositoryUrlHistory 를 detail(:teamId) 보다 뒤에 선언한다', () => {
-    expect(declarationOrder('repositoryUrlHistory')).toBeGreaterThan(
-      declarationOrder('detail'),
-    );
+  it('저장소 URL 변경 이력 경로를 등록한다', () => {
     expect(readPath('repositoryUrlHistory')).toBe(
-      ':teamId/repository-url-history',
+      'teams/:teamId/repository-url-history',
     );
   });
 
@@ -503,7 +481,7 @@ describe('TeamsController.rename', () => {
   it('PATCH :teamId 이고 OriginGuard 만 적용한다', () => {
     const method = methodOf('rename');
 
-    expect(readPath('rename')).toBe(':teamId');
+    expect(readPath('rename')).toBe('teams/:teamId');
     expect(
       method ? Reflect.getMetadata(METHOD_METADATA, method) : undefined,
     ).toBe(RequestMethod.PATCH);
@@ -535,18 +513,11 @@ describe('TeamsController.remove', () => {
   it('DELETE :teamId 이고 OriginGuard 만 적용한다', () => {
     const method = methodOf('remove');
 
-    expect(readPath('remove')).toBe(':teamId');
+    expect(readPath('remove')).toBe('teams/:teamId');
     expect(
       method ? Reflect.getMetadata(METHOD_METADATA, method) : undefined,
     ).toBe(RequestMethod.DELETE);
     expect(readGuards('remove')).toEqual([OriginGuard]);
-  });
-
-  it('정적 `me` 경로를 가로채지 않도록 뒤에 선언된다', () => {
-    expect(declarationOrder('leave')).toBeLessThan(declarationOrder('remove'));
-    expect(declarationOrder('removeMember')).toBeLessThan(
-      declarationOrder('remove'),
-    );
   });
 
   it('확인한 범위를 그대로 service 에 넘기고 지운 수치를 돌려준다', async () => {

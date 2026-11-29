@@ -273,7 +273,7 @@ it('기존 공식 팀은 학생의 팀 조회 경로에서 계속 반환한다',
     },
   });
   const response = await fetch(
-    `${baseUrl}/api/v1/programs/${programId}/teams/me/membership`,
+    `${baseUrl}/api/v1/programs/${programId}/team/membership`,
     { headers: { connection: 'close', cookie } },
   );
 
@@ -336,7 +336,7 @@ it.each([true, false])(
       isRepositoryPublicationPlanned: false,
     });
     const current = await fetch(
-      `${baseUrl}/api/v1/programs/${programId}/teams/me`,
+      `${baseUrl}/api/v1/programs/${programId}/team`,
       { headers: { connection: 'close', cookie } },
     );
     expect(current.status).toBe(200);
@@ -374,13 +374,10 @@ it.each([true, false])(
 
 it('취소는 팀을 지우고 이력을 남기며 다시 지원하면 새 Team ID를 만든다', async () => {
   const first = await submitTeam();
-  const cancel = await fetch(
-    `${baseUrl}/api/v1/programs/${programId}/teams/me`,
-    {
-      method: 'DELETE',
-      headers: { connection: 'close', cookie, origin: allowedOrigin },
-    },
-  );
+  const cancel = await fetch(`${baseUrl}/api/v1/programs/${programId}/team`, {
+    method: 'DELETE',
+    headers: { connection: 'close', cookie, origin: allowedOrigin },
+  });
   expect(cancel.status).toBe(200);
   const archived = await prisma.team.findUnique({
     where: { id: first.team.id },
@@ -414,7 +411,7 @@ it('팀원은 위임할 수 없고 팀장은 위임한 뒤 탈퇴할 수 있다'
   });
   const memberCookie = `${authSessionService.sessionCookieName(false)}=${await authSessionService.issueSessionToken(sessionSecret, memberGithubId, 0)}`;
   const denied = await fetch(
-    `${baseUrl}/api/v1/programs/${programId}/teams/me/leader`,
+    `${baseUrl}/api/v1/programs/${programId}/team/leader`,
     {
       method: 'PATCH',
       headers: {
@@ -442,7 +439,7 @@ it('팀원은 위임할 수 없고 팀장은 위임한 뒤 탈퇴할 수 있다'
   );
   expect(staffOnly.status).toBe(403);
   const blockedLeave = await fetch(
-    `${baseUrl}/api/v1/programs/${programId}/teams/me/membership`,
+    `${baseUrl}/api/v1/programs/${programId}/team/membership`,
     {
       method: 'DELETE',
       headers: { connection: 'close', cookie, origin: allowedOrigin },
@@ -450,7 +447,7 @@ it('팀원은 위임할 수 없고 팀장은 위임한 뒤 탈퇴할 수 있다'
   );
   expect(blockedLeave.status).toBe(409);
   const transfer = await fetch(
-    `${baseUrl}/api/v1/programs/${programId}/teams/me/leader`,
+    `${baseUrl}/api/v1/programs/${programId}/team/leader`,
     {
       method: 'PATCH',
       headers: {
@@ -464,7 +461,7 @@ it('팀원은 위임할 수 없고 팀장은 위임한 뒤 탈퇴할 수 있다'
   );
   expect(transfer.status).toBe(204);
   const leave = await fetch(
-    `${baseUrl}/api/v1/programs/${programId}/teams/me/membership`,
+    `${baseUrl}/api/v1/programs/${programId}/team/membership`,
     {
       method: 'DELETE',
       headers: { connection: 'close', cookie, origin: allowedOrigin },
@@ -519,11 +516,11 @@ it('승인 전 상태라도 제출이 남으면 취소와 마지막 탈퇴를 �
     },
   });
   const membership = await fetch(
-    `${baseUrl}/api/v1/programs/${programId}/teams/me/membership`,
+    `${baseUrl}/api/v1/programs/${programId}/team/membership`,
     { headers: { connection: 'close', cookie } },
   );
   expect(await membership.json()).toMatchObject({ team: { canLeave: false } });
-  for (const path of ['teams/me', 'teams/me/membership']) {
+  for (const path of ['team', 'team/membership']) {
     const response = await fetch(
       `${baseUrl}/api/v1/programs/${programId}/${path}`,
       {
@@ -575,7 +572,7 @@ it('사유 없이 반려할 수 있고 재제출은 같은 Team 행의 회차를
     await prisma.team.findUniqueOrThrow({ where: { id: team.id } }),
   ).toMatchObject({ status: 'REJECTED', rejectionReason: null });
   const resubmitted = await fetch(
-    `${baseUrl}/api/v1/programs/${programId}/teams/me`,
+    `${baseUrl}/api/v1/programs/${programId}/team`,
     {
       method: 'PATCH',
       headers: {
