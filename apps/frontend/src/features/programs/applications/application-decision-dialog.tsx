@@ -70,7 +70,7 @@ export function ApplicationDecisionDialog({
           </Button>
 
           <Button disabled={busy} onClick={onConfirm}>
-            {busy ? '처리 중…' : isReject ? '반려 확정' : '승인 확정'}
+            {busy ? '처리 중…' : isReject ? '반려' : '승인'}
           </Button>
         </>
       }

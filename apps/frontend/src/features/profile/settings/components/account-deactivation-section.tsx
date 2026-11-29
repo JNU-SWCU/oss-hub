@@ -130,7 +130,7 @@ export function AccountDeactivationSection({
                     disabled={submitting}
                     onClick={() => void confirmDeactivation()}
                   >
-                    {submitting ? '비활성화 중…' : '비활성화하고 로그아웃'}
+                    {submitting ? '비활성화 중…' : '비활성화'}
                   </Button>
                 </div>
               </CardContent>

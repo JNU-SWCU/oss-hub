@@ -1159,7 +1159,7 @@ describe('ProgramEditPage 컴포넌트', () => {
         )
         ?.click(),
     );
-    await act(async () => getButton('삭제 확정').click());
+    await act(async () => getButton('삭제').click());
 
     expect(deleteMilestoneMock).toHaveBeenCalledWith('milestone-1');
     expect(

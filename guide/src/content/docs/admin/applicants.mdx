@@ -25,11 +25,11 @@ import Recover from '~/components/Recover.astro';
 1. 왼쪽 `가입 신청`을 엽니다. 요청이 최신순으로 20건씩 나옵니다.
 2. 목록 그림의 ① 처리할 요청을 누릅니다. 이름이나 GitHub 닉네임으로 찾으려면 위의 검색칸에 입력하고 `검색`을 누릅니다.
 3. 상세 화면 위쪽 프로필 카드에서 이름과 소속을 확인하고, `대기 중인 요청` 카드의 ① `승인`을 누릅니다.
-4. `요청 승인` 창에서 ① `승인 확정`을 누릅니다.
+4. `요청 승인` 창에서 ① `승인`을 누릅니다.
 </Steps>
 <Shot src="admin/applicants-list.webp" alt="가입 신청 목록. 사용자와 요청 시각 열이 있고 ①이 첫 번째 요청 행을 가리킵니다." caption="① 처리할 요청 행" />
 <Shot src="admin/applicant-detail-full.webp" alt="요청 상세 화면. 프로필 카드와 대기 중인 요청 카드가 있고 ①이 승인, ②가 반려 버튼을 가리킵니다." caption="① 승인 ② 반려" />
-<Shot src="admin/applicant-approve-dialog.webp" alt="요청 승인 확인 창. ①이 승인 확정 버튼을 가리킵니다." caption="① 승인 확정" />
+<Shot src="admin/applicant-approve-dialog.webp" alt="요청 승인 확인 창. ①이 승인 버튼을 가리킵니다." caption="① 승인" />
 
 승인은 확정하는 즉시 적용되니, 누르기 전에 요청한 사람이 맞는지 한 번 더 보세요.
 
@@ -38,13 +38,13 @@ import Recover from '~/components/Recover.astro';
 <Steps>
 1. 요청 상세의 ② `반려`를 누릅니다.
 2. `반려 사유`에 ① 이유를 적습니다. 요청한 사람에게는 사유가 그대로 보이는데, 너무 길면 앞부분만 보이니 핵심부터 적습니다.
-3. ② `반려 확정`을 누릅니다.
+3. ② `반려`을 누릅니다.
 </Steps>
-<Shot src="admin/applicant-reject-dialog.webp" alt="요청 반려 창. ①이 반려 사유 입력칸, ②가 반려 확정 버튼을 가리킵니다." caption="① 반려 사유 ② 반려 확정" />
+<Shot src="admin/applicant-reject-dialog.webp" alt="요청 반려 창. ①이 반려 사유 입력칸, ②가 반려 버튼을 가리킵니다." caption="① 반려 사유 ② 반려" />
 
-사유가 비어 있으면 `반려 확정`이 흐리게 바뀌어 눌리지 않습니다.
+사유가 비어 있으면 `반려`이 흐리게 바뀌어 눌리지 않습니다.
 
-<Shot src="admin/applicant-reject-dialog-empty.webp" alt="반려 사유가 비어 있는 요청 반려 창. ①이 빈 반려 사유 입력칸을 가리키고 반려 확정 버튼은 흐리게 비활성입니다." caption="① 사유가 비면 `반려 확정`이 눌리지 않음" />
+<Shot src="admin/applicant-reject-dialog-empty.webp" alt="반려 사유가 비어 있는 요청 반려 창. ①이 빈 반려 사유 입력칸을 가리키고 반려 버튼은 흐리게 비활성입니다." caption="① 사유가 비면 `반려`이 눌리지 않음" />
 
 <Success>
 화면에 `…님에 대한 요청 승인 처리를 완료했습니다.` 또는 `요청 반려 처리를 완료했습니다.` 알림이 잠깐 나타납니다. `…`에는 상대의 GitHub 아이디가 들어갑니다. 상세 화면의 이력은 `승인` 또는 `반려`로 바뀌고, 목록에서는 처리한 요청이 빠집니다. 상세 페이지에서는 위쪽 `가입 신청`으로 목록에 돌아갑니다. 목록 위에 상세 창이 열린 경우에는 창을 닫고 다음 요청을 고릅니다. 처리 결과는 [감사 로그](/oss-hub/admin/audit-log/)에 `권한 요청 승인` 또는 `권한 요청 반려`로 남습니다.

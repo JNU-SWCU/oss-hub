@@ -81,7 +81,11 @@ async function approve(): Promise<void> {
     await flush();
   });
   await act(async () => {
-    clickButton(document.body, '승인 확정');
+    const dialog = document.querySelector<HTMLElement>(
+      '[data-slot="dialog-shell"]',
+    );
+    if (!dialog) throw new TypeError('결정 다이얼로그를 찾지 못했습니다.');
+    clickButton(dialog, '승인');
     await flush();
   });
 }
@@ -162,7 +166,11 @@ describe('가입 신청(queue) 결정 — 권위 있는 응답으로만 갱신�
       await flush();
     });
     await act(async () => {
-      clickButton(document.body, '반려 확정');
+      const dialog = document.querySelector<HTMLElement>(
+        '[data-slot="dialog-shell"]',
+      );
+      if (!dialog) throw new TypeError('결정 다이얼로그를 찾지 못했습니다.');
+      clickButton(dialog, '반려');
       await flush();
     });
 

@@ -21,10 +21,14 @@ const policy: CurrentConsent = {
   acceptedPolicyVersion: null,
 };
 
-function renderForm(): string {
+function renderForm(isSubmitting = false): string {
   return renderToStaticMarkup(
     <ConsentForm
-      state={{ kind: 'ready', policy, acceptedKeys: new Set() }}
+      state={{
+        kind: isSubmitting ? 'submitting' : 'ready',
+        policy,
+        acceptedKeys: new Set(),
+      }}
       onToggle={vi.fn()}
       onSubmit={vi.fn()}
       onOpenPolicy={vi.fn()}
@@ -62,7 +66,8 @@ describe('ConsentForm', () => {
   it('주 버튼 문구에서 "모두"를 뺀다', () => {
     const text = textOf(renderForm());
 
-    expect(text).toContain('동의하고 계속');
+    expect(renderForm()).toMatch(/<button[^>]*>동의<\/button>/);
+    expect(renderForm(true)).toMatch(/<button[^>]*>동의 중…<\/button>/);
     expect(text).not.toContain('모두 동의하고 계속');
   });
 

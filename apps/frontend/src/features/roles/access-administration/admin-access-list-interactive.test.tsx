@@ -599,7 +599,7 @@ describe('AdminAccessScreen — 행 인라인 변경', () => {
     expect(navigation.push).not.toHaveBeenCalled();
     expect(container.textContent).not.toContain('불러오는 중…');
 
-    await act(async () => dialogButton('비활성화 확정').click());
+    await act(async () => dialogButton('비활성화').click());
 
     expect(dialog()).toBeNull();
     expect(fetch).toHaveBeenCalledTimes(4);
@@ -671,7 +671,7 @@ describe('AdminAccessScreen — 행 인라인 변경', () => {
       await act(() => refocusedAfterSelect);
       await act(async () => detail.resolve(detailResponse()));
       const refocusedAfterDialog = nextFocus(statusTrigger);
-      await act(async () => dialogButton('비활성화 확정').click());
+      await act(async () => dialogButton('비활성화').click());
       await act(() => refocusedAfterDialog);
     }
 
@@ -711,7 +711,7 @@ describe('AdminAccessScreen — 행 인라인 변경', () => {
       expect(dialog()).not.toBeNull();
 
       const refocused = nextFocus(statusTrigger);
-      await act(async () => dialogButton('비활성화 확정').click());
+      await act(async () => dialogButton('비활성화').click());
       await refocused;
 
       expect(dialog()).toBeNull();

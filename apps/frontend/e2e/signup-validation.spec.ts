@@ -302,7 +302,7 @@ test('a member accepts changed terms without leaving the current page', async ({
   });
   await expect(dialog).toContainText('약관이 바뀌었습니다. 다시 확인하세요.');
   await acceptAll(page);
-  await dialog.getByRole('button', { name: '동의하고 계속' }).click();
+  await dialog.getByRole('button', { name: '동의' }).click();
   await expect(dialog).toBeHidden();
   await expect(page).toHaveURL(/\/dashboard$/);
   expect(accepted).toEqual([

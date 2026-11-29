@@ -68,9 +68,9 @@ async function submit() {
       ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })),
   );
 }
-function continueWithoutFile(): HTMLButtonElement {
+function excludeRejectedFile(): HTMLButtonElement {
   const button = [...container.querySelectorAll('button')].find(
-    (item) => item.textContent === '파일 없이 계속',
+    (item) => item.textContent === '제외',
   );
   if (!button) throw new TypeError('Missing recovery action');
   return button;
@@ -87,7 +87,7 @@ it('keeps text and existing attachment visible while refusing an invalid selecti
   expect(input().getAttribute('aria-invalid')).toBe('true');
   await submit();
   expect(onSubmit).not.toHaveBeenCalled();
-  await act(async () => continueWithoutFile().click());
+  await act(async () => excludeRejectedFile().click());
   expect(onSubmit).not.toHaveBeenCalled();
   expect(container.querySelector('textarea')?.value).toBe('수정 내용');
   await submit();
@@ -145,15 +145,41 @@ it('locks the draft while submitting and restores it for editing after failure',
   expect(onSubmit).toHaveBeenCalledWith({ text: '제출할 내용', file });
 });
 
-it('still refuses an empty submission after continuing without a rejected oversized file', async () => {
+it('still refuses an empty submission after excluding a rejected oversized file', async () => {
   const file = new File(['bad'], 'too-large.pdf');
   Object.defineProperty(file, 'size', { value: 5 * 1024 * 1024 + 1 });
   await select(file);
-  await act(async () => continueWithoutFile().click());
+  await act(async () => excludeRejectedFile().click());
   await submit();
   expect(onSubmit).not.toHaveBeenCalled();
   expect(container.querySelector('button[type="submit"]')).toHaveProperty(
     'disabled',
     true,
   );
+});
+
+it('excludes a rejected selection without submitting a file-only requirement', async () => {
+  await act(async () =>
+    root.render(
+      <SubmissionForm
+        documentName="계획서"
+        documentId="document-1"
+        fileUpload={requirementUploadPolicy()}
+        submissionType="FILE"
+        currentFileName={null}
+        isResubmission={false}
+        submitting={false}
+        onCancel={vi.fn()}
+        onSubmit={onSubmit}
+      />,
+    ),
+  );
+  await select(new File(['bad'], 'wrong.exe'));
+  expect(input().getAttribute('aria-invalid')).toBe('true');
+
+  await act(async () => excludeRejectedFile().click());
+  expect(container.textContent).not.toContain('wrong.exe');
+  expect(input().getAttribute('aria-invalid')).not.toBe('true');
+  await submit();
+  expect(onSubmit).not.toHaveBeenCalled();
 });

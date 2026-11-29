@@ -206,7 +206,7 @@ export function SubmissionForm({
                 disabled={submitting}
                 onClick={() => setRejectedFile(null)}
               >
-                {submissionType === 'FILE' ? '선택 초기화' : '파일 없이 계속'}
+                제외
               </Button>
             </div>
           )}
