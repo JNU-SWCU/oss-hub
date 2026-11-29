@@ -86,7 +86,7 @@ fetch_latest() {
     --header 'Accept: application/vnd.github+json' \\
     --header 'X-GitHub-Api-Version: 2022-11-28' \\
     https://api.github.com/repos/JNU-SWCU/oss-hub/releases/latest \\
-    --output "$response" || ! jq -e '(.tag_name | strings) and .draft == false and .prerelease == false' "$response" >/dev/null; then
+    --output "$response" || ! jq -e '(.tag_name | strings | test("^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$")) and .draft == false and .prerelease == false' "$response" >/dev/null; then
     rm -f "$response"
     return 1
   fi
