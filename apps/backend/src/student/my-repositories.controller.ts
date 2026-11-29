@@ -6,7 +6,7 @@ import { Protected } from '../auth/auth-route.decorator';
 
 type SessionIdentity = Pick<AuthenticatedRequest, 'sessionGithubId'>;
 
-@Controller('repositories')
+@Controller('me/repositories')
 export class MyRepositoriesController {
   constructor(
     @Inject(RepositoriesReadService)
@@ -16,7 +16,7 @@ export class MyRepositoriesController {
     >,
   ) {}
 
-  @Get('me')
+  @Get()
   @Header('Cache-Control', 'private, no-store')
   @Protected()
   async getMyRepositories(

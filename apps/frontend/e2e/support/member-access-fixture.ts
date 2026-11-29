@@ -91,7 +91,7 @@ export async function installSyntheticAuthority(
     'GET /api/v1/auth/session': async (route) => {
       await fulfillJson(route, sessionBody(authority));
     },
-    'GET /api/v1/consents/current': async (route) => {
+    'GET /api/v1/me/consents': async (route) => {
       await fulfillJson(route, CONSENTED_RESPONSE);
     },
     ...extraHandlers,

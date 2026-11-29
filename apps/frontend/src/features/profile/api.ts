@@ -57,10 +57,7 @@ function parseProfile(value: unknown): UserProfile {
 
 export async function getMyProfile(signal?: AbortSignal): Promise<UserProfile> {
   return parseProfile(
-    await apiClient<unknown>(
-      'users/me/profile',
-      signal ? { signal } : undefined,
-    ),
+    await apiClient<unknown>('me/profile', signal ? { signal } : undefined),
   );
 }
 
@@ -68,7 +65,7 @@ export async function updateMyProfile(
   request: UpdateProfileRequest,
 ): Promise<UserProfile> {
   return parseProfile(
-    await apiClient<unknown>('users/me/profile', {
+    await apiClient<unknown>('me/profile', {
       method: 'PATCH',
       body: JSON.stringify(request),
     }),

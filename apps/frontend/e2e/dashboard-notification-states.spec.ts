@@ -32,7 +32,7 @@ test('되돌린 신청과 삭제된 팀을 현재 상태에 맞게 안내하고 
         fulfillJson(route, { items: [] }),
       'GET /api/v1/dashboard/student/feedback': async (route) =>
         fulfillJson(route, { items: [] }),
-      'GET /api/v1/users/me/notifications/team-decisions': async (route) =>
+      'GET /api/v1/me/notifications/team-decisions': async (route) =>
         fulfillJson(route, [
           {
             id: 'synthetic-revert-notice',
@@ -43,11 +43,11 @@ test('되돌린 신청과 삭제된 팀을 현재 상태에 맞게 안내하고 
             decidedAt: '2026-10-19T11:00:00.000Z',
           },
         ]),
-      'PATCH /api/v1/users/me/notifications/team-decisions/synthetic-revert-notice/read':
+      'PATCH /api/v1/me/notifications/team-decisions/synthetic-revert-notice/read':
         async (route) => route.fulfill({ status: 204 }),
-      'GET /api/v1/users/me/notifications/team-deletions': async (route) =>
+      'GET /api/v1/me/notifications/team-deletions': async (route) =>
         fulfillJson(route, acknowledged.length ? [] : [deleted]),
-      'PATCH /api/v1/users/me/notifications/team-deletions/synthetic-team-deleted-notice/read':
+      'PATCH /api/v1/me/notifications/team-deletions/synthetic-team-deleted-notice/read':
         async (route) => {
           acknowledged.push(deleted.id);
           await route.fulfill({ status: 204 });

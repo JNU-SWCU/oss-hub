@@ -222,7 +222,7 @@ describe('unicode name and student-id contract', () => {
       title: 'synthetic',
       status: 409,
       detail: 'synthetic',
-      instance: '/users/me/profile',
+      instance: '/me/profile',
       code: 'USR_004',
     });
     expect(classifyProfileApiError(error)).toBe('student-id-taken');

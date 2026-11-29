@@ -58,7 +58,7 @@ describe('교직원 재요청 실패 안내', () => {
           typeof input === 'string' || input instanceof URL ? input : input.url,
         );
         const method = init?.method ?? 'GET';
-        if (method === 'POST' && url.endsWith('/role-requests')) {
+        if (method === 'POST' && url.endsWith('/me/role-requests')) {
           return retryResponder();
         }
         throw new Error(`예상하지 못한 요청: ${method} ${url}`);

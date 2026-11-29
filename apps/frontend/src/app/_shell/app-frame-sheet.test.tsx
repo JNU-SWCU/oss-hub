@@ -237,7 +237,7 @@ describe('AppFrame 스코프 바와 메뉴 시트 — 통합', () => {
     let consented = false;
     let consentGets = 0;
     const fetchMock = vi.fn<typeof fetch>(async (target, init) => {
-      if (target === apiPath('consents/current')) {
+      if (target === apiPath('me/consents') && init?.method !== 'POST') {
         consentGets += 1;
         return new Response(
           JSON.stringify({
@@ -255,7 +255,7 @@ describe('AppFrame 스코프 바와 메뉴 시트 — 통합', () => {
           { status: 200, headers: { 'Content-Type': 'application/json' } },
         );
       }
-      if (target === apiPath('consents') && init?.method === 'POST') {
+      if (target === apiPath('me/consents') && init?.method === 'POST') {
         consented = true;
         return new Response(
           JSON.stringify({
@@ -298,7 +298,7 @@ describe('AppFrame 스코프 바와 메뉴 시트 — 통합', () => {
     expect(
       fetchMock.mock.calls.filter(
         ([target, init]) =>
-          target === apiPath('consents') && init?.method === 'POST',
+          target === apiPath('me/consents') && init?.method === 'POST',
       ),
     ).toHaveLength(1);
   });

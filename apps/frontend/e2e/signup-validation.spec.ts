@@ -90,11 +90,11 @@ async function installSignup(
           201,
         );
       },
-      'POST /api/v1/consents': (route) => {
+      'POST /api/v1/me/consents': (route) => {
         consentPosts += 1;
         return fulfillJson(route, {}, 400);
       },
-      'GET /api/v1/role-requests/me': (route) =>
+      'GET /api/v1/me/role-requests': (route) =>
         fulfillJson(route, {
           status: 'PENDING',
           request: {
@@ -109,9 +109,9 @@ async function installSignup(
         fulfillJson(route, { items: [] }),
       'GET /api/v1/dashboard/student/feedback': (route) =>
         fulfillJson(route, { items: [] }),
-      'GET /api/v1/users/me/notifications/team-decisions': (route) =>
+      'GET /api/v1/me/notifications/team-decisions': (route) =>
         fulfillJson(route, []),
-      'GET /api/v1/users/me/notifications/team-deletions': (route) =>
+      'GET /api/v1/me/notifications/team-deletions': (route) =>
         fulfillJson(route, []),
       'GET /api/v1/team-invitations/received': (route) =>
         fulfillJson(route, []),
@@ -270,13 +270,13 @@ test('a member accepts changed terms without leaving the current page', async ({
       hasAdminAccess: false,
     },
     {
-      'GET /api/v1/consents/current': (route) =>
+      'GET /api/v1/me/consents': (route) =>
         fulfillJson(route, {
           ...CONSENTED_RESPONSE,
           consented,
           acceptedPolicyVersion: consented ? policy.version : null,
         }),
-      'POST /api/v1/consents': (route) => {
+      'POST /api/v1/me/consents': (route) => {
         accepted.push(route.request().postDataJSON());
         consented = true;
         return fulfillJson(route, {
@@ -288,9 +288,9 @@ test('a member accepts changed terms without leaving the current page', async ({
         fulfillJson(route, { items: [] }),
       'GET /api/v1/dashboard/student/feedback': (route) =>
         fulfillJson(route, { items: [] }),
-      'GET /api/v1/users/me/notifications/team-decisions': (route) =>
+      'GET /api/v1/me/notifications/team-decisions': (route) =>
         fulfillJson(route, []),
-      'GET /api/v1/users/me/notifications/team-deletions': (route) =>
+      'GET /api/v1/me/notifications/team-deletions': (route) =>
         fulfillJson(route, []),
       'GET /api/v1/team-invitations/received': (route) =>
         fulfillJson(route, []),

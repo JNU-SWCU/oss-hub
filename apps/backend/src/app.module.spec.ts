@@ -81,31 +81,6 @@ describe('AppModule module exposure', () => {
     );
   });
 
-  it('UsersController 다음, ProgramsModule 앞에서 AdminModule 라우트를 등록해 /users/me/profile 흡수를 막는다(#787)', () => {
-    const scanOrder: unknown[] = [];
-    const scan = (module: unknown): void => {
-      const type =
-        typeof module === 'object' && module !== null && 'module' in module
-          ? module.module
-          : module;
-      if (scanOrder.includes(type)) return;
-      scanOrder.push(type);
-      const imports = Reflect.getMetadata(
-        MODULE_METADATA.IMPORTS,
-        type as object,
-      ) as unknown[] | undefined;
-      imports?.forEach(scan);
-    };
-    scan(AppModule);
-
-    expect(scanOrder.indexOf(UsersModule)).toBeLessThan(
-      scanOrder.indexOf(AdminModule),
-    );
-    expect(scanOrder.indexOf(AdminModule)).toBeLessThan(
-      scanOrder.indexOf(ProgramsModule),
-    );
-  });
-
   it('Notifications 스케줄러보다 Github 스케줄러를 먼저 로드한다', () => {
     const imports = getImports();
 

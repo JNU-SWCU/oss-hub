@@ -8,7 +8,7 @@ import { Protected } from '../auth/auth-route.decorator';
 
 type SessionIdentity = Pick<AuthenticatedRequest, 'sessionGithubId'>;
 
-@Controller('role-requests')
+@Controller('me/role-requests')
 export class RoleRequestsController {
   constructor(
     @Inject(StaffAccessRequestService)
@@ -18,7 +18,7 @@ export class RoleRequestsController {
     >,
   ) {}
 
-  @Get('me')
+  @Get()
   @Protected()
   async getMe(
     @Req() request: SessionIdentity,

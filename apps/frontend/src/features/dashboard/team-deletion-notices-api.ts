@@ -29,9 +29,7 @@ function isTeamDeletionNotice(value: unknown): value is TeamDeletionNotice {
 export async function fetchUnreadTeamDeletionNotices(): Promise<
   readonly TeamDeletionNotice[]
 > {
-  const response = await apiClient<unknown>(
-    'users/me/notifications/team-deletions',
-  );
+  const response = await apiClient<unknown>('me/notifications/team-deletions');
   if (
     response === null ||
     typeof response !== 'object' ||
@@ -50,7 +48,7 @@ export async function markTeamDeletionNoticeRead(
   notificationId: string,
 ): Promise<void> {
   await apiClient<unknown>(
-    `users/me/notifications/team-deletions/${encodeURIComponent(notificationId)}/read`,
+    `me/notifications/team-deletions/${encodeURIComponent(notificationId)}/read`,
     { method: 'PATCH' },
   );
 }

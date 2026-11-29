@@ -74,7 +74,7 @@ beforeEach(() => {
     'fetch',
     vi.fn(async (url: string) => {
       if (url === apiPath('auth/signup')) return Response.json(context);
-      if (url === apiPath('consents/current'))
+      if (url === apiPath('me/consents'))
         return Response.json({
           policyVersion: context.policy.version,
           requiredItems: context.policy.items,

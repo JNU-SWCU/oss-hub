@@ -17,7 +17,7 @@ import { Protected } from '../auth/auth-route.decorator';
 
 type SessionIdentity = Pick<AuthenticatedRequest, 'sessionGithubId'>;
 
-@Controller('users/me/notification-email')
+@Controller('me/notification-email')
 export class NotificationSettingsController {
   constructor(
     @Inject(NotificationSettingsService)

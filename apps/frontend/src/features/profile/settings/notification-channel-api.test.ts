@@ -25,7 +25,7 @@ test('현재 설정을 GET으로 조회한다', async () => {
 
   await expect(getMyNotificationChannel()).resolves.toEqual(settings);
   expect(fetchMock).toHaveBeenCalledWith(
-    apiPath('users/me/notification-email'),
+    apiPath('me/notification-email'),
     undefined,
   );
 });
@@ -41,14 +41,11 @@ test('수신 이메일·on/off를 PATCH JSON 본문으로 저장한다', async (
   await expect(updateMyNotificationChannel(settings)).resolves.toEqual(
     settings,
   );
-  expect(fetchMock).toHaveBeenCalledWith(
-    apiPath('users/me/notification-email'),
-    {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(settings),
-    },
-  );
+  expect(fetchMock).toHaveBeenCalledWith(apiPath('me/notification-email'), {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(settings),
+  });
 });
 
 test('형식이 어긋난 응답은 거부한다', async () => {

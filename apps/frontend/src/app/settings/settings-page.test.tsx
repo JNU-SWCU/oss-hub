@@ -69,12 +69,12 @@ describe('설정 화면', () => {
             ? (JSON.parse(init.body) as Record<string, unknown>)
             : null;
         requests.push({ url, method, body });
-        if (url.endsWith('/users/me/profile')) {
+        if (url.endsWith('/me/profile')) {
           return method === 'GET'
             ? profileResponder()
             : jsonResponse({ ...SAVED_PROFILE, ...body });
         }
-        if (url.endsWith('/users/me/notification-email')) {
+        if (url.endsWith('/me/notification-email')) {
           return notificationResponder();
         }
         throw new Error(`예상하지 못한 요청: ${method} ${url}`);
@@ -156,8 +156,7 @@ describe('설정 화면', () => {
 
       const saved = requests.find(
         (request) =>
-          request.method === 'PATCH' &&
-          request.url.endsWith('/users/me/profile'),
+          request.method === 'PATCH' && request.url.endsWith('/me/profile'),
       );
       expect(saved?.body).toMatchObject({ name: '김교직원' });
       expect(container.textContent).toContain('저장되었습니다');
@@ -185,8 +184,8 @@ describe('설정 화면', () => {
     expect(
       requests.filter(
         (request) =>
-          !request.url.endsWith('/users/me/profile') &&
-          !request.url.endsWith('/users/me/notification-email'),
+          !request.url.endsWith('/me/profile') &&
+          !request.url.endsWith('/me/notification-email'),
       ),
     ).toEqual([]);
   });
