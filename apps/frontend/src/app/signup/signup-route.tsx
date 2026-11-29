@@ -15,7 +15,9 @@ export function SignupRoute() {
   const router = useRouter();
   const session = useSession();
   const member = session.status === 'authenticated';
-  const context = useSignupContextQuery();
+  const context = useSignupContextQuery(
+    session.status === 'anonymous' || session.status === 'error',
+  );
   useEffect(() => {
     if (member) router.replace(roleHomePath());
   }, [member, router]);
