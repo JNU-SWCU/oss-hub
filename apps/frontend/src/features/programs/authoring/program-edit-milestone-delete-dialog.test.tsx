@@ -189,12 +189,12 @@ describe('milestone delete confirmation behavior', () => {
     expect(document.querySelector('[role="alertdialog"]')).toBeNull();
   });
 
-  it('calls onConfirmDelete once when 삭제 확정 is pressed', async () => {
+  it('calls onConfirmDelete once when 삭제 is pressed', async () => {
     const onCancelDelete = vi.fn();
     const onConfirmDelete = vi.fn();
     await openDeleteDialog({ onCancelDelete, onConfirmDelete });
 
-    await act(async () => getButton('삭제 확정').click());
+    await act(async () => getButton('삭제').click());
 
     expect(onConfirmDelete).toHaveBeenCalledTimes(1);
     expect(onCancelDelete).not.toHaveBeenCalled();
@@ -213,7 +213,7 @@ describe('milestone delete confirmation behavior', () => {
     expect(document.activeElement).toBe(trash);
   });
 
-  it('ignores 취소, 삭제 확정 and Escape while the delete is running', async () => {
+  it('ignores 취소, 삭제 and Escape while the delete is running', async () => {
     const onCancelDelete = vi.fn();
     const onConfirmDelete = vi.fn();
     const dialog = await openDeleteDialog({ onCancelDelete, onConfirmDelete });
@@ -231,7 +231,7 @@ describe('milestone delete confirmation behavior', () => {
     await flushDelayedUnmount();
 
     expect(getButton('취소').disabled).toBe(true);
-    expect(getButton('삭제 확정').disabled).toBe(true);
+    expect(getButton('삭제').disabled).toBe(true);
     expect(onCancelDelete).not.toHaveBeenCalled();
     expect(onConfirmDelete).not.toHaveBeenCalled();
     expect(document.querySelector('[role="alertdialog"]')).not.toBeNull();

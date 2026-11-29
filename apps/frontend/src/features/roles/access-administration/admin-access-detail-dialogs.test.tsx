@@ -84,7 +84,7 @@ describe('요청/계정 상태 확인 다이얼로그', () => {
     );
     expect(dialog.textContent).toContain('계정 비활성화');
     expect(dialog.textContent).toContain('octocat님의 계정을 비활성화합니다.');
-    expect(dialog.textContent).toContain('비활성화 확정');
+    expect(findButton(dialog, '비활성화')).toBeDefined();
   });
 
   it('SET_STATUS_ACTIVE는 "계정 재활성화" 다이얼로그를 non-destructive로 띄운다', () => {
@@ -102,10 +102,10 @@ describe('요청/계정 상태 확인 다이얼로그', () => {
       />,
     );
     expect(dialog.textContent).toContain('계정 재활성화');
-    expect(dialog.textContent).toContain('재활성화 확정');
+    expect(findButton(dialog, '재활성화')).toBeDefined();
   });
 
-  it('APPROVE는 승인 확정 다이얼로그를 띄운다', () => {
+  it('APPROVE는 승인 다이얼로그를 띄운다', () => {
     const dialog = renderDialog(
       <AdminAccessDetailContentForState
         state={{
@@ -125,7 +125,7 @@ describe('요청/계정 상태 확인 다이얼로그', () => {
       />,
     );
     expect(dialog.textContent).toContain('요청 승인');
-    expect(dialog.textContent).toContain('승인 확정');
+    expect(findButton(dialog, '승인')).toBeDefined();
   });
 
   it('다이얼로그의 취소 버튼은 mutation.onCancel을, 확정 버튼은 mutation.onConfirm을 호출한다', () => {
@@ -153,7 +153,7 @@ describe('요청/계정 상태 확인 다이얼로그', () => {
       (button) => button.textContent === '취소',
     );
     const confirmButton = Array.from(document.querySelectorAll('button')).find(
-      (button) => button.textContent === '비활성화 확정',
+      (button) => button.textContent === '비활성화',
     );
     act(() => {
       cancelButton?.dispatchEvent(
@@ -171,7 +171,7 @@ describe('요청/계정 상태 확인 다이얼로그', () => {
 });
 
 describe('반려 다이얼로그 — REJECT 액션에서만 뜨는 사유 입력형 (변경 없음)', () => {
-  it('confirmAction이 REJECT면 사유 입력란과 반려 확정 버튼을 가진 alertdialog를 그린다', () => {
+  it('confirmAction이 REJECT면 사유 입력란과 반려 버튼을 가진 alertdialog를 그린다', () => {
     const dialog = renderDialog(rejectContent());
 
     expect(dialog.getAttribute('role')).toBe('alertdialog');
@@ -189,18 +189,18 @@ describe('반려 다이얼로그 — REJECT 액션에서만 뜨는 사유 입력
     expect(
       dialog.querySelector('textarea#admin-access-reject-reason'),
     ).not.toBeNull();
-    expect(findButton(dialog, '반려 확정')).toBeDefined();
+    expect(findButton(dialog, '반려')).toBeDefined();
   });
 
-  it('사유가 비어 있거나 공백뿐이면 반려 확정 버튼이 비활성화된다', () => {
+  it('사유가 비어 있거나 공백뿐이면 반려 버튼이 비활성화된다', () => {
     const dialog = renderDialog(rejectContent({ rejectReason: '' }));
-    expect(findButton(dialog, '반려 확정')?.disabled).toBe(true);
+    expect(findButton(dialog, '반려')?.disabled).toBe(true);
 
     renderDialog(rejectContent({ rejectReason: '   ' }));
-    expect(findButton(dialog, '반려 확정')?.disabled).toBe(true);
+    expect(findButton(dialog, '반려')?.disabled).toBe(true);
 
     renderDialog(rejectContent({ rejectReason: '소속 확인이 필요합니다.' }));
-    expect(findButton(dialog, '반려 확정')?.disabled).toBe(false);
+    expect(findButton(dialog, '반려')?.disabled).toBe(false);
   });
 
   it('사유를 입력하면 onReasonChange에 입력값을 전달한다', () => {
@@ -212,10 +212,10 @@ describe('반려 다이얼로그 — REJECT 액션에서만 뜨는 사유 입력
     expect(onReasonChange).toHaveBeenCalledWith('소속 확인이 필요합니다.');
   });
 
-  it('취소 버튼은 onCancel을, 반려 확정 버튼은 onConfirm을 호출한다', () => {
+  it('취소 버튼은 onCancel을, 반려 버튼은 onConfirm을 호출한다', () => {
     const onCancel = vi.fn();
     const onConfirm = vi.fn();
-    renderDialog(
+    const dialog = renderDialog(
       rejectContent({
         rejectReason: '소속 확인이 필요합니다.',
         onCancel,
@@ -227,7 +227,7 @@ describe('반려 다이얼로그 — REJECT 액션에서만 뜨는 사유 입력
     expect(onCancel).toHaveBeenCalledTimes(1);
     expect(onConfirm).not.toHaveBeenCalled();
 
-    act(() => clickButton(document.body, '반려 확정'));
+    act(() => clickButton(dialog, '반려'));
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 
@@ -244,7 +244,7 @@ describe('반려 다이얼로그 — REJECT 액션에서만 뜨는 사유 입력
     act(() => pressEscape(dialog));
 
     expect(findButton(dialog, '취소')?.disabled).toBe(true);
-    expect(findButton(dialog, '반려 확정')?.disabled).toBe(true);
+    expect(findButton(dialog, '반려')?.disabled).toBe(true);
     expect(
       dialog.querySelector<HTMLTextAreaElement>('#admin-access-reject-reason')
         ?.disabled,

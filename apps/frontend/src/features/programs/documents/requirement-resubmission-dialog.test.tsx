@@ -37,7 +37,7 @@ it.each(['previous.pdf', null])(
         expect(dialog?.textContent).toContain(removedFileName);
       expect(onConfirm).not.toHaveBeenCalled();
       const confirm = [...document.querySelectorAll('button')].find(
-        (button) => button.textContent === '제출 확정',
+        (button) => button.textContent === '제출',
       );
       if (!confirm) throw new TypeError('Missing final confirmation');
       await act(async () => confirm.click());

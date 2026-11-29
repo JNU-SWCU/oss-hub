@@ -9,7 +9,7 @@ import Shot from '~/components/Shot.astro';
 import Success from '~/components/Success.astro';
 import Recover from '~/components/Recover.astro';
 
-Create a program in five steps: `기본 정보` (basic information), `신청/운영 일정` (application and program dates), `마일스톤` (milestones), `운영 설정` (operating settings), and `최종 검토` (final review). The program is not created until you click `생성 확정` (confirm creation) at the end.
+Create a program in five steps: `기본 정보` (basic information), `신청/운영 일정` (application and program dates), `마일스톤` (milestones), `운영 설정` (operating settings), and `최종 검토` (final review). The program is not created until you click `생성` (Create) at the end.
 
 Open `프로그램` (programs) in the navigation, then select `프로그램 만들기` (create program) on the program list. See [Edit a program](/oss-hub/en/staff/edit-program/) for changes you can make afterward.
 
@@ -71,17 +71,17 @@ Repository provisioning requires at least one milestone. After creation, you sti
 <Steps>
 1. Read your entries in `최종 검토` (final review). Use `이전` (back) to make corrections.
 2. Click ② `프로그램 만들기`.
-3. In `프로그램을 생성하시겠습니까?` (create this program?), click `생성 확정`.
+3. In `프로그램을 생성하시겠습니까?` (create this program?), click `생성` (Create).
 </Steps>
 <Shot src="staff/create-step5.webp" alt="Final review with size and date summaries. Marker ② points to create program." caption="② `프로그램 만들기` (create program). Check the size and dates first." />
-<Shot src="staff/create-confirm-dialog.webp" alt="Program creation confirmation dialog with cancel and confirm creation buttons." caption="Click `생성 확정` (confirm creation) to create the program" />
+<Shot src="staff/create-confirm-dialog.webp" alt="Program creation confirmation dialog with cancel and Create buttons." caption="Click `생성` (Create) to create the program" />
 
 <Success>
 The program is created and its overview opens. You can find it later by name in `운영 대시보드`. Once the application period starts, students can find the program and apply.
 </Success>
 
 <Recover title="If creation fails">
-- `프로그램 생성에 실패했습니다. 같은 내용으로 다시 시도해 주세요.` means creation failed; your entries are retained. Before clicking `생성 확정` again, check the dashboard for a program with the same name.
+- `프로그램 생성에 실패했습니다. 같은 내용으로 다시 시도해 주세요.` means creation failed; your entries are retained. Before clicking `생성` (Create) again, check the dashboard for a program with the same name.
 - `이전 요청으로 생성된 프로그램이 있을 수 있습니다…` means an earlier request may already have created it. Click `기존 프로그램 확인` (check existing program) and create again only if none exists, to avoid duplicates.
 - If step 2 says `시작일을 선택해 주세요.` (select a start date), click `운영 기간` and select both program dates too.
 - If you cannot continue, check for empty required (`*`) fields, an application deadline later than the program end, or a size outside 1–100.

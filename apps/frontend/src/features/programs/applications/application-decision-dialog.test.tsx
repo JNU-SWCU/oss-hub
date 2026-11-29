@@ -107,8 +107,11 @@ async function flushCloseAutoFocus(): Promise<void> {
   });
 }
 
-function getButton(name: string): HTMLButtonElement {
-  const button = Array.from(document.querySelectorAll('button')).find(
+function getButton(
+  name: string,
+  scope: ParentNode | null = document,
+): HTMLButtonElement {
+  const button = Array.from(scope?.querySelectorAll('button') ?? []).find(
     (candidate) => candidate.textContent?.trim() === name,
   );
   if (!(button instanceof HTMLButtonElement)) {
@@ -195,7 +198,7 @@ describe('ApplicationDecisionDialog — 키보드로도 빠져나올 수 있다'
 
   it('저장 중에는 취소를 눌러도(클릭·Enter·Space) 창이 닫히지 않는다', async () => {
     await act(async () => root.render(<Harness busyAfterConfirm />));
-    await act(async () => getButton('승인 확정').click());
+    await act(async () => getButton('승인', dialog()).click());
     const cancel = getButton('취소');
 
     for (const press of [
@@ -243,12 +246,12 @@ describe('ApplicationDecisionDialog — 키보드로도 빠져나올 수 있다'
     expect(
       dialog()?.querySelector('textarea')?.getAttribute('aria-invalid'),
     ).toBeNull();
-    expect(getButton('반려 확정').disabled).toBe(false);
+    expect(getButton('반려', dialog()).disabled).toBe(false);
   });
 
   it('저장하는 중에도 포커스가 창 밖으로 새지 않는다', async () => {
     await act(async () => root.render(<Harness busyAfterConfirm />));
-    await act(async () => getButton('승인 확정').click());
+    await act(async () => getButton('승인', dialog()).click());
     expect(getButton('처리 중…').disabled).toBe(true);
 
     const focusable = dialog()?.querySelectorAll(
@@ -304,7 +307,7 @@ describe('ApplicationDecisionDialog — 키보드로도 빠져나올 수 있다'
 
   it('창을 연 버튼이 사라진 채 닫히면 화면이 옮겨 둔 포커스를 덮지 않는다', async () => {
     await act(async () => root.render(<SelfClosingHarness />));
-    await act(async () => getButton('승인 확정').click());
+    await act(async () => getButton('승인', dialog()).click());
     expect(dialog()).toBeNull();
     const replacement = getButton('반려');
     expect(document.activeElement).toBe(replacement);
@@ -316,7 +319,7 @@ describe('ApplicationDecisionDialog — 키보드로도 빠져나올 수 있다'
 
   it('저장하는 중에는 Escape 로 닫히지 않는다', async () => {
     await act(async () => root.render(<Harness busyAfterConfirm />));
-    await act(async () => getButton('승인 확정').click());
+    await act(async () => getButton('승인', dialog()).click());
     expect(getButton('처리 중…').disabled).toBe(true);
 
     await act(async () => {
@@ -396,7 +399,7 @@ describe('ApplicationDecisionDialog — 키보드로도 빠져나올 수 있다'
     it('검토 대기 신청의 승인 창은 없는 반려 사유를 말하지 않는다', async () => {
       await act(async () => root.render(<Harness action="APPROVE" />));
 
-      expect(getButton('승인 확정')).toBeTruthy();
+      expect(getButton('승인', dialog())).toBeTruthy();
       expect(dialog()?.textContent).not.toContain('반려 사유는 지워집니다');
     });
   });
@@ -407,7 +410,7 @@ describe('ApplicationDecisionDialog — 키보드로도 빠져나올 수 있다'
         root.render(<Harness action="APPROVE" currentStatus="REJECTED" />),
       );
 
-      expect(getButton('승인 확정')).toBeTruthy();
+      expect(getButton('승인', dialog())).toBeTruthy();
       expect(dialog()?.textContent).toContain('이미 반려한 신청입니다.');
       expect(dialog()?.textContent).toContain(
         '지금 남아 있는 반려 사유는 지워집니다.',
@@ -419,7 +422,7 @@ describe('ApplicationDecisionDialog — 키보드로도 빠져나올 수 있다'
         root.render(<Harness action="REJECT" currentStatus="APPROVED" />),
       );
 
-      expect(getButton('반려 확정')).toBeTruthy();
+      expect(getButton('반려', dialog())).toBeTruthy();
       expect(dialog()?.textContent).toContain('검토 대기를 거치지 않고');
       expect(dialog()?.textContent).not.toContain('되돌립니다');
     });
@@ -516,7 +519,7 @@ describe('ApplicationDecisionDialog — 키보드로도 빠져나올 수 있다'
           Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();
       expect(
-        notice.compareDocumentPosition(getButton('반려 확정')) &
+        notice.compareDocumentPosition(getButton('반려', dialog())) &
           Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();
     });

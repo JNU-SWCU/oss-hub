@@ -19,7 +19,7 @@ export function ProgramAuthoringConfirmationDialog({
       className="max-w-lg"
 
       bodyClassName="mt-0"
-      confirmLabel={submitting ? '생성 중…' : '생성 확정'}
+      confirmLabel={submitting ? '생성 중…' : '생성'}
       onCancel={onCancel}
       onSave={onConfirm}
     >

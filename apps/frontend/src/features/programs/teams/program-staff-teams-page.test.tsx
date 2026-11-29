@@ -521,12 +521,16 @@ describe('ProgramStaffTeamsPage — 확인 창이 말하는 것과 보내는 것
       select.dispatchEvent(new Event('change', { bubbles: true }));
     });
 
-    const dialog = document.body.textContent ?? '';
-    expect(dialog).toContain('신청 승인');
-    expect(dialog).toContain('승인 확정');
-    expect(dialog).not.toContain('반려 확정');
+    const dialog = document.querySelector('[role="alertdialog"]');
+    const labels = Array.from(
+      dialog?.querySelectorAll('button') ?? [],
+      (button) => button.textContent?.trim(),
+    );
+    expect(dialog?.textContent).toContain('신청 승인');
+    expect(labels).toContain('승인');
+    expect(labels).not.toContain('반려');
 
-    expect(dialog).toContain('반려 사유는 지워집니다');
+    expect(dialog?.textContent).toContain('반려 사유는 지워집니다');
   });
 
   it('반려를 고르면 반려 확인 창이 뜬다', async () => {
@@ -541,10 +545,14 @@ describe('ProgramStaffTeamsPage — 확인 창이 말하는 것과 보내는 것
       select.dispatchEvent(new Event('change', { bubbles: true }));
     });
 
-    const dialog = document.body.textContent ?? '';
-    expect(dialog).toContain('신청 반려');
-    expect(dialog).toContain('반려 확정');
-    expect(dialog).not.toContain('승인 확정');
+    const dialog = document.querySelector('[role="alertdialog"]');
+    const labels = Array.from(
+      dialog?.querySelectorAll('button') ?? [],
+      (button) => button.textContent?.trim(),
+    );
+    expect(dialog?.textContent).toContain('신청 반려');
+    expect(labels).toContain('반려');
+    expect(labels).not.toContain('승인');
   });
 
   it('확인 창이 보내는 판정은 창이 말한 것과 같다', async () => {
@@ -558,9 +566,9 @@ describe('ProgramStaffTeamsPage — 확인 창이 말하는 것과 보내는 것
       select.value = 'APPROVED';
       select.dispatchEvent(new Event('change', { bubbles: true }));
     });
-    const confirm = [...document.querySelectorAll('button')].find(
-      (button) => button.textContent?.trim() === '승인 확정',
-    );
+    const confirm = [
+      ...document.querySelectorAll('[role="alertdialog"] button'),
+    ].find((button) => button.textContent?.trim() === '승인');
     await act(async () => (confirm as HTMLButtonElement).click());
 
     expect(decideApplicationMock).toHaveBeenCalledWith('a', {

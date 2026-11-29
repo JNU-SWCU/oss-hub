@@ -79,7 +79,7 @@ export function ConsentForm({
         disabled={!canSubmit}
         aria-busy={isSubmitting}
       >
-        {isSubmitting ? '저장 중…' : '동의하고 계속'}
+        {isSubmitting ? '동의 중…' : '동의'}
       </Button>
     </form>
   );

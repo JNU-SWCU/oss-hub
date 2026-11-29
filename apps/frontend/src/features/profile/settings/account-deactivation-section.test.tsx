@@ -88,7 +88,7 @@ describe('AccountDeactivationSection', () => {
     await act(async () => trigger.click());
 
     const confirm = Array.from(document.querySelectorAll('button')).find(
-      (button) => button.textContent?.trim() === '비활성화하고 로그아웃',
+      (button) => button.textContent?.trim() === '비활성화',
     );
     if (!confirm) throw new TypeError('deactivation confirmation not found');
     await act(async () => confirm.click());

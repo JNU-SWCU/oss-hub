@@ -21,7 +21,7 @@ export function RequirementResubmissionDialog({
       title="제출하면 더 이상 바꿀 수 없습니다"
       description={`${documentName} 제출 항목을 보완 요청에 응해 다시 제출합니다. 보낸 뒤에는 담당 교직원의 검토가 끝날 때까지 내용을 바꿀 수 없습니다. 되돌릴 수 없습니다.`}
       busy={submitting}
-      confirmLabel={submitting ? '제출하는 중…' : '제출 확정'}
+      confirmLabel={submitting ? '제출하는 중…' : '제출'}
       onCancel={onCancel}
       onSave={onConfirm}
     >

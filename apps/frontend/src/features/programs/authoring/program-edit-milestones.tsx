@@ -239,7 +239,7 @@ function DeleteMilestoneDialog({
             onClick={onConfirm}
             disabled={isBusy}
           >
-            삭제 확정
+            삭제
           </Button>
         </>
       }

@@ -123,7 +123,7 @@ describe('ProgramCreationPage guided authoring', () => {
   async function createFromReview() {
     await act(async () => buttonNamed('최종 검토').click());
     await act(async () => buttonNamed('프로그램 만들기').click());
-    await act(async () => buttonNamed('생성 확정').click());
+    await act(async () => buttonNamed('생성').click());
     return mocks.createAuthoringProgram.mock.calls[0]?.[0];
   }
 
@@ -228,7 +228,7 @@ describe('ProgramCreationPage guided authoring', () => {
     expect(mocks.createAuthoringProgram).not.toHaveBeenCalled();
 
     await act(async () => {
-      buttonNamed('생성 확정').click();
+      buttonNamed('생성').click();
       await Promise.resolve();
       await Promise.resolve();
     });
@@ -309,7 +309,7 @@ describe('ProgramCreationPage guided authoring', () => {
     expect(container.textContent).toContain('공지에서 가져온 이미지');
     await act(async () => buttonNamed('프로그램 만들기').click());
     expect(mocks.createAuthoringProgram).not.toHaveBeenCalled();
-    await act(async () => buttonNamed('생성 확정').click());
+    await act(async () => buttonNamed('생성').click());
     const sent = mocks.createAuthoringProgram.mock.calls[0]?.[0];
     expect(sent).toMatchObject({
       name: initial.name,
@@ -371,7 +371,7 @@ describe('ProgramCreationPage guided authoring', () => {
       root.render(<ProgramCreationPage initialState={completed} />),
     );
     await act(async () => buttonNamed('프로그램 만들기').click());
-    await act(async () => buttonNamed('생성 확정').click());
+    await act(async () => buttonNamed('생성').click());
 
     const field = container.querySelector<HTMLInputElement>(
       '#authoring-organizers',
@@ -478,7 +478,7 @@ describe('ProgramCreationPage guided authoring', () => {
     });
     await act(async () => buttonNamed('프로그램 만들기').click());
     await act(async () => {
-      buttonNamed('생성 확정').click();
+      buttonNamed('생성').click();
       await Promise.resolve();
       await Promise.resolve();
     });
@@ -512,7 +512,7 @@ describe('ProgramCreationPage guided authoring', () => {
       root.render(<ProgramCreationPage initialState={completed} />),
     );
     await act(async () => buttonNamed('프로그램 만들기').click());
-    await act(async () => buttonNamed('생성 확정').click());
+    await act(async () => buttonNamed('생성').click());
 
     await act(async () => buttonNamed('기존 프로그램 확인').click());
 
@@ -556,7 +556,7 @@ describe('ProgramCreationPage guided authoring', () => {
       root.render(<ProgramCreationPage initialState={completed} />),
     );
     await act(async () => buttonNamed('프로그램 만들기').click());
-    await act(async () => buttonNamed('생성 확정').click());
+    await act(async () => buttonNamed('생성').click());
 
     await act(async () => buttonNamed('기존 프로그램 확인').click());
     expect(mocks.deleteAuthoringUpload).toHaveBeenCalledExactlyOnceWith(
@@ -590,11 +590,11 @@ describe('ProgramCreationPage guided authoring', () => {
       root.render(<ProgramCreationPage initialState={completed} />),
     );
     await act(async () => buttonNamed('프로그램 만들기').click());
-    await act(async () => buttonNamed('생성 확정').click());
+    await act(async () => buttonNamed('생성').click());
     expect(document.body.textContent).toContain('기존 프로그램 확인');
 
     await act(async () => buttonNamed('프로그램 만들기').click());
-    await act(async () => buttonNamed('생성 확정').click());
+    await act(async () => buttonNamed('생성').click());
 
     expect(document.body.textContent).not.toContain('기존 프로그램 확인');
   });
@@ -608,7 +608,7 @@ describe('ProgramCreationPage guided authoring', () => {
       root.render(<ProgramCreationPage initialState={completed} />),
     );
     await act(async () => buttonNamed('프로그램 만들기').click());
-    await act(async () => buttonNamed('생성 확정').click());
+    await act(async () => buttonNamed('생성').click());
 
     expect(loadProgramAuthoringRecoveryKey(sessionStorage)).toBe(
       completed.idempotencyKey,

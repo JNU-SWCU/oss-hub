@@ -548,9 +548,7 @@ for (const width of [MOBILE.width, 1280] as const) {
     await choose(trigger, '비활성');
     const dialog = dialogNamed(page, '계정 비활성화');
     await expect(dialog).toBeVisible();
-    await refreshAfterClick(
-      dialog.getByRole('button', { name: '비활성화 확정' }),
-    );
+    await refreshAfterClick(dialog.getByRole('button', { name: '비활성화' }));
     await expect(dialog).toBeHidden();
 
     const notice = panel(page).getByRole('status');
@@ -603,7 +601,7 @@ test('조용한 갱신이 실패하면 오류 알림이 sticky 영역에 보이�
     '/api/v1/users/access',
     'SYS_001',
   );
-  await dialog.getByRole('button', { name: '비활성화 확정' }).click();
+  await dialog.getByRole('button', { name: '비활성화' }).click();
   await expect(dialog).toBeHidden();
 
   const alert = panel(page)
@@ -749,9 +747,7 @@ test('500 응답은 다이얼로그 안에 서버 문구를 보이고 그 사이
         accountStatus: 'DEACTIVATED',
       }),
   };
-  await refreshAfterClick(
-    dialog.getByRole('button', { name: '비활성화 확정' }),
-  );
+  await refreshAfterClick(dialog.getByRole('button', { name: '비활성화' }));
 
   await expect(dialog.getByRole('alert')).toHaveText(detail);
   await expect(dialog).toBeVisible();

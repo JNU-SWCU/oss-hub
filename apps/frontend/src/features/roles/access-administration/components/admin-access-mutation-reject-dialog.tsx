@@ -57,7 +57,7 @@ export function AdminAccessMutationRejectDialog({
             onClick={onConfirm}
             disabled={isProcessing || reason.trim().length === 0}
           >
-            반려 확정
+            반려
           </Button>
         </>
       }
