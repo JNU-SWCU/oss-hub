@@ -197,13 +197,13 @@ printf 'deploy'
         }
       }
     }
-    stage('main 이미지 빌드 캐시 예열') {
+    stage('main 이미지 미리 빌드') {
       when { expression { env.DEPLOY_NOOP == 'true' } }
       steps {
         script {
           def prebuild = 0
           try {
-            timeout(time: 3, unit: 'MINUTES') {
+            timeout(time: 4, unit: 'MINUTES') {
               prebuild = sh(returnStatus: true, script: '''#!/usr/bin/env bash
 set -euo pipefail
 marker=/var/lib/oss-hub/runtime/prebuilt-main-sha
@@ -222,7 +222,8 @@ git -C "$src" fetch --quiet "$CONTROLLER_DIR" "+refs/remotes/origin/main:refs/pr
 git -C "$src" checkout --quiet --force --detach "$main_sha"
 git -C "$src" clean --quiet -ffdx
 printf '%s' "$main_sha" > "$marker"
-timeout -k 10 150 docker buildx build --quiet --output type=cacheonly --file "$src/apps/backend/Dockerfile" "$src" >/dev/null
+docker images --format '{{.Repository}}:{{.Tag}}' oss-hub-prebuilt | { grep -v "^oss-hub-prebuilt:${main_sha}$" || true; } | xargs -r docker image rm >/dev/null
+timeout -k 10 200 docker build --quiet --file "$src/apps/backend/Dockerfile" --tag "oss-hub-prebuilt:${main_sha}" --label "org.opencontainers.image.revision=${main_sha}" "$src" >/dev/null
 ''')
             }
           } catch (err) {
@@ -434,7 +435,16 @@ docker exec "$PREV_POSTGRES_ID" sh -c 'pg_isready -U "$POSTGRES_USER" -d "$POSTG
         dir("${env.RELEASE_SOURCE}") {
           sh '''#!/usr/bin/env bash
 set -euo pipefail
-docker build --file apps/backend/Dockerfile --build-arg "APP_VERSION=${IMAGE_TAG}" --tag "oss-hub-backend:${IMAGE_TAG}" --label "org.opencontainers.image.version=${RELEASE_TAG}" --label "org.opencontainers.image.revision=${RELEASE_SHA}" .
+prebuilt="oss-hub-prebuilt:${RELEASE_SHA}"
+if [ "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$prebuilt" 2>/dev/null)" = "$RELEASE_SHA" ]; then
+  context="$(mktemp -d)"
+  trap 'rm -rf "$context"' EXIT
+  printf 'FROM %s\\nARG APP_VERSION\\nENV APP_VERSION=${APP_VERSION}\\n' "$prebuilt" > "$context/Dockerfile"
+  docker build --file "$context/Dockerfile" --build-arg "APP_VERSION=${IMAGE_TAG}" --tag "oss-hub-backend:${IMAGE_TAG}" --label "org.opencontainers.image.version=${RELEASE_TAG}" --label "org.opencontainers.image.revision=${RELEASE_SHA}" "$context"
+  docker image rm "$prebuilt" >/dev/null || printf 'prebuilt 태그 정리 실패: %s\\n' "$prebuilt" >&2
+else
+  docker build --file apps/backend/Dockerfile --build-arg "APP_VERSION=${IMAGE_TAG}" --tag "oss-hub-backend:${IMAGE_TAG}" --label "org.opencontainers.image.version=${RELEASE_TAG}" --label "org.opencontainers.image.revision=${RELEASE_SHA}" .
+fi
 '''
         }
       }
