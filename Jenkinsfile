@@ -8,8 +8,9 @@ pipeline {
   options {
     disableConcurrentBuilds()
     skipDefaultCheckout(true)
+    buildDiscarder(logRotator(numToKeepStr: '300'))
   }
-  triggers { cron('H/10 * * * *') }
+  triggers { cron('* * * * *') }
   environment {
     COMPOSE_PROJECT_NAME = 'oss-hub'
     UC_STATE_ROOT = '/var/lib/oss-hub/user-consolidation'
@@ -70,14 +71,24 @@ NODE
             script: '''#!/usr/bin/env bash
 set -euo pipefail
 
-release_file="$(mktemp)"
-trap 'rm -f "$release_file"' EXIT
-
-curl --fail --silent --show-error \
-  --header 'Accept: application/vnd.github+json' \
-  --header 'X-GitHub-Api-Version: 2022-11-28' \
-  https://api.github.com/repos/JNU-SWCU/oss-hub/releases/latest \
-  --output "$release_file"
+cache_dir=/var/lib/oss-hub/runtime/release-poll
+release_file="$cache_dir/latest.json"
+mkdir -p "$cache_dir"
+tag_refs="$(git ls-remote --tags --refs https://github.com/JNU-SWCU/oss-hub.git 'v*')"
+tags="$(printf '%s' "$tag_refs" | sha256sum)"
+newest="$(printf '%s\\n' "$tag_refs" | sed -n 's#.*refs/tags/##p' | grep -E '^v[0-9]+\\.[0-9]+\\.[0-9]+$' | sort -V | tail -n 1)"
+if [ ! -s "$release_file" ] || [ "$(cat "$cache_dir/tags" 2>/dev/null)" != "$tags" ] || [ -n "$(find "$release_file" -mmin +10)" ] || { [ "$(jq -r .tag_name "$release_file")" != "$newest" ] && [ -n "$(find "$release_file" -mmin +1)" ]; }; then
+  response="$(mktemp)"
+  trap 'rm -f "$response"' EXIT
+  curl --fail --silent --show-error --connect-timeout 5 --max-time 15 \
+    --header 'Accept: application/vnd.github+json' \
+    --header 'X-GitHub-Api-Version: 2022-11-28' \
+    https://api.github.com/repos/JNU-SWCU/oss-hub/releases/latest \
+    --output "$response"
+  jq -e . "$response" >/dev/null
+  mv "$response" "$release_file"
+  printf '%s' "$tags" > "$cache_dir/tags"
+fi
 
 test "$(jq -r '.draft' "$release_file")" = 'false'
 test "$(jq -r '.prerelease' "$release_file")" = 'false'
@@ -128,6 +139,9 @@ node "$CONTROLLER_DIR/deploy/jenkins/probe-release-state.mjs" "$RELEASE_TAG" "$R
           env.PREV_BE_IMAGE_ID = fields[3]
           env.PREV_POSTGRES_ID = fields[4]
           currentBuild.description = "${env.RELEASE_TAG} ${fields[0]} (running ${env.PREV_TAG})"
+          if (env.DEPLOY_NOOP == 'false') {
+            currentBuild.keepLog = true
+          }
         }
       }
     }
