@@ -561,7 +561,9 @@ fi
 bash "$CONTROLLER_DIR/deploy/jenkins/prune-deploy-backups.sh" "$BACKUP_DIR" "$BACKUP_RETENTION_N"
 bash "$CONTROLLER_DIR/deploy/jenkins/prune-deploy-backups.sh" "$BACKUP_DIR/objects" "$BACKUP_RETENTION_N" --objects
 
-docker image rm "oss-hub-prebuilt:${RELEASE_SHA}" >/dev/null 2>&1 || true
+if [ -n "${RELEASE_SHA:-}" ]; then
+  docker image rm "oss-hub-prebuilt:${RELEASE_SHA}" >/dev/null 2>&1 || true
+fi
 
 echo "retention: kept image tags=${retention_keep_tags[*]}; backup keep newest n=${BACKUP_RETENTION_N}; build cache cap=${BUILD_CACHE_MAX_SPACE}"
 '''
