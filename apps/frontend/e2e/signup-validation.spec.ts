@@ -144,7 +144,7 @@ test('missing or invalid profile fields never send a signup request', async ({
   await page.getByRole('radio', { name: '학생' }).check();
   await page.getByLabel('학번').fill('12345');
   await acceptAll(page);
-  await page.getByRole('button', { name: '저장', exact: true }).click();
+  await page.getByRole('button', { name: '가입', exact: true }).click();
   for (const id of ['name', 'student-id', 'phone', 'department']) {
     await expect(page.locator(`#profile-${id}-error`)).toBeVisible();
   }
@@ -162,13 +162,13 @@ test('student signup needs all three agreements and sends exactly one signup POS
   if (!missing) throw new Error('Expected three required agreements');
   await acceptAll(page);
   await page.getByRole('checkbox', { name: missing.label }).uncheck();
-  await page.getByRole('button', { name: '저장', exact: true }).click();
+  await page.getByRole('button', { name: '가입', exact: true }).click();
   await expect(
     page.getByText('필수 동의 항목을 모두 확인해 주세요.'),
   ).toBeVisible();
   expect(wire.counts()).toEqual({ signupPosts: 0, consentPosts: 0 });
   await page.getByRole('checkbox', { name: missing.label }).check();
-  await page.getByRole('button', { name: '저장', exact: true }).click();
+  await page.getByRole('button', { name: '가입', exact: true }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
   expect(wire.counts()).toEqual({ signupPosts: 1, consentPosts: 0 });
   expect(wire.body()).toEqual({
@@ -190,7 +190,7 @@ test('staff signup opens the pending approval screen', async ({ page }) => {
   await page.getByLabel('이름').fill('합성 교직원 회원');
   await page.locator('#profile-department').selectOption('인공지능학부');
   await acceptAll(page);
-  await page.getByRole('button', { name: '저장', exact: true }).click();
+  await page.getByRole('button', { name: '가입', exact: true }).click();
   await expect(page).toHaveURL(/\/signup\/pending$/);
   await expect(page.getByText('교직원 승인을 기다리고 있습니다')).toBeVisible();
   expect(wire.counts()).toEqual({ signupPosts: 1, consentPosts: 0 });
@@ -217,7 +217,7 @@ test('a context conflict disables submission and asks the visitor to sign in aga
   });
   await fillStudent(page);
   await acceptAll(page);
-  await page.getByRole('button', { name: '저장', exact: true }).click();
+  await page.getByRole('button', { name: '가입', exact: true }).click();
   await expect(
     page.getByText('다른 탭에서 로그인한 계정이 바뀌었습니다.', {
       exact: false,
@@ -238,13 +238,13 @@ for (const [options, message] of [
     const wire = await installSignup(page, options);
     await fillStudent(page);
     await acceptAll(page);
-    await page.getByRole('button', { name: '저장', exact: true }).click();
+    await page.getByRole('button', { name: '가입', exact: true }).click();
     await expect(page.getByText(message, { exact: true })).toBeVisible();
     await expect(
       page.getByRole('link', { name: 'GitHub로 로그인' }),
     ).toBeVisible();
     await expect(
-      page.getByRole('button', { name: '저장', exact: true }),
+      page.getByRole('button', { name: '가입', exact: true }),
     ).toHaveCount(0);
     await expect(page).toHaveURL(/\/signup$/);
     expect(

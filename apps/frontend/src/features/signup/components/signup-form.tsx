@@ -258,7 +258,7 @@ export function SignupForm({
               type="submit"
               disabled={saving}
             >
-              {saving ? '저장 중…' : '저장'}
+              {saving ? '가입 중…' : '가입'}
             </Button>
           )}
         </div>
