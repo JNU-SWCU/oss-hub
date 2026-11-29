@@ -74,20 +74,33 @@ set -euo pipefail
 cache_dir=/var/lib/oss-hub/runtime/release-poll
 release_file="$cache_dir/latest.json"
 mkdir -p "$cache_dir"
-tag_refs="$(git ls-remote --tags --refs https://github.com/JNU-SWCU/oss-hub.git 'v*')"
-tags="$(printf '%s' "$tag_refs" | sha256sum)"
-newest="$(printf '%s\\n' "$tag_refs" | sed -n 's#.*refs/tags/##p' | grep -E '^v[0-9]+\\.[0-9]+\\.[0-9]+$' | sort -V | tail -n 1)"
-if [ ! -s "$release_file" ] || [ "$(cat "$cache_dir/tags" 2>/dev/null)" != "$tags" ] || [ -n "$(find "$release_file" -mmin +10)" ] || { [ "$(jq -r .tag_name "$release_file")" != "$newest" ] && [ -n "$(find "$release_file" -mmin +1)" ]; }; then
-  response="$(mktemp)"
-  trap 'rm -f "$response"' EXIT
-  curl --fail --silent --show-error --connect-timeout 5 --max-time 15 \
-    --header 'Accept: application/vnd.github+json' \
-    --header 'X-GitHub-Api-Version: 2022-11-28' \
-    https://api.github.com/repos/JNU-SWCU/oss-hub/releases/latest \
-    --output "$response"
-  jq -e . "$response" >/dev/null
-  mv "$response" "$release_file"
-  printf '%s' "$tags" > "$cache_dir/tags"
+fetch_latest() {
+  local response
+  response="$(mktemp "$cache_dir/latest.XXXXXX")"
+  if curl --fail --silent --show-error --connect-timeout 5 --max-time 15 \\
+    --header 'Accept: application/vnd.github+json' \\
+    --header 'X-GitHub-Api-Version: 2022-11-28' \\
+    https://api.github.com/repos/JNU-SWCU/oss-hub/releases/latest \\
+    --output "$response" && jq -e '.tag_name | strings' "$response" >/dev/null; then
+    mv "$response" "$release_file"
+    return 0
+  fi
+  rm -f "$response"
+  return 1
+}
+if tag_refs="$(timeout 30 git ls-remote --tags --refs https://github.com/JNU-SWCU/oss-hub.git 'v*')"; then
+  tags="$(printf '%s' "$tag_refs" | sha256sum)"
+  newest="$(printf '%s\\n' "$tag_refs" | sed -n 's#.*refs/tags/##p' | { grep -E '^v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$' || true; } | sort -V | tail -n 1)"
+  if [ ! -s "$release_file" ] || [ "$(cat "$cache_dir/tags" 2>/dev/null)" != "$tags" ] || [ -n "$(find "$release_file" -mmin +10)" ] || { [ "$(jq -r .tag_name "$release_file")" != "$newest" ] && [ -n "$(find "$release_file" -mmin +1)" ]; }; then
+    if fetch_latest; then
+      printf '%s' "$tags" > "$cache_dir/tags"
+    fi
+  fi
+fi
+test -s "$release_file"
+if [ -z "$(find "$release_file" -mmin -60)" ]; then
+  printf 'releases/latest를 60분 동안 갱신하지 못했습니다.\\n' >&2
+  exit 1
 fi
 
 test "$(jq -r '.draft' "$release_file")" = 'false'
@@ -107,8 +120,8 @@ jq -r '.tag_name' "$release_file"
             script: '''#!/usr/bin/env bash
 set -euo pipefail
 
-git fetch --quiet origin refs/heads/main:refs/remotes/origin/main
-git fetch --quiet origin "refs/tags/${RELEASE_TAG}:refs/tags/${RELEASE_TAG}"
+git fetch --quiet origin refs/heads/main:refs/remotes/origin/main || printf 'main fetch 실패, 로컬 origin/main으로 판단합니다.\\n' >&2
+git fetch --quiet origin "refs/tags/${RELEASE_TAG}:refs/tags/${RELEASE_TAG}" || git rev-parse --verify --quiet "refs/tags/${RELEASE_TAG}" >/dev/null
 release_sha="$(git rev-parse "${RELEASE_TAG}^{commit}")"
 git merge-base --is-ancestor "$release_sha" origin/main
 printf '%s' "$release_sha"
@@ -140,7 +153,33 @@ node "$CONTROLLER_DIR/deploy/jenkins/probe-release-state.mjs" "$RELEASE_TAG" "$R
           env.PREV_POSTGRES_ID = fields[4]
           currentBuild.description = "${env.RELEASE_TAG} ${fields[0]} (running ${env.PREV_TAG})"
           if (env.DEPLOY_NOOP == 'false') {
-            currentBuild.keepLog = true
+            def gate = sh(script: '''#!/usr/bin/env bash
+set -euo pipefail
+failed=/var/lib/oss-hub/runtime/release-poll/failed
+if [ -s "$failed" ] && [ "$(cat "$failed")" = "$RELEASE_TAG $RELEASE_SHA" ] && [ -n "$(find "$failed" -mmin -10)" ]; then
+  printf 'backoff'
+  exit 0
+fi
+live="$(mktemp)"
+trap 'rm -f "$live"' EXIT
+curl --fail --silent --show-error --connect-timeout 5 --max-time 15 \\
+  --header 'Accept: application/vnd.github+json' \\
+  --header 'X-GitHub-Api-Version: 2022-11-28' \\
+  https://api.github.com/repos/JNU-SWCU/oss-hub/releases/latest \\
+  --output "$live"
+test "$(jq -r '.tag_name' "$live")" = "$RELEASE_TAG"
+test "$(jq -r '.draft' "$live")" = 'false'
+test "$(jq -r '.prerelease' "$live")" = 'false'
+git fetch --quiet origin "refs/tags/${RELEASE_TAG}:refs/tags/${RELEASE_TAG}"
+test "$(git rev-parse "${RELEASE_TAG}^{commit}")" = "$RELEASE_SHA"
+printf 'deploy'
+''', returnStdout: true).trim()
+            if (gate == 'backoff') {
+              env.DEPLOY_NOOP = 'true'
+              currentBuild.description = "${env.RELEASE_TAG} backoff (running ${env.PREV_TAG})"
+            } else {
+              currentBuild.keepLog = true
+            }
           }
         }
       }
@@ -148,24 +187,31 @@ node "$CONTROLLER_DIR/deploy/jenkins/probe-release-state.mjs" "$RELEASE_TAG" "$R
     stage('main 이미지 빌드 캐시 예열') {
       when { expression { env.DEPLOY_NOOP == 'true' } }
       steps {
-        sh '''#!/usr/bin/env bash
+        script {
+          def prebuild = sh(returnStatus: true, script: '''#!/usr/bin/env bash
 set -euo pipefail
 marker=/var/lib/oss-hub/runtime/prebuilt-main-sha
 main_sha="$(git rev-parse refs/remotes/origin/main)"
 if [ "$(cat "$marker" 2>/dev/null)" = "$main_sha" ]; then
   exit 0
 fi
-src="$CONTROLLER_DIR/prebuild-source"
-if [ ! -d "$src" ]; then
+src=/var/lib/oss-hub/runtime/prebuild-source
+if [ -L "$src" ] || { [ -e "$src" ] && [ "$(git -C "$src" rev-parse --show-toplevel 2>/dev/null)" != "$src" ]; }; then
+  rm -rf "$src"
+fi
+if [ ! -e "$src" ]; then
   git clone --quiet --no-checkout --no-hardlinks "$CONTROLLER_DIR" "$src"
 fi
 git -C "$src" fetch --quiet "$CONTROLLER_DIR" "+refs/remotes/origin/main:refs/prebuild/main"
 git -C "$src" checkout --quiet --force --detach "$main_sha"
 git -C "$src" clean --quiet -ffdx
-docker buildx build --quiet --output type=cacheonly --file "$src/apps/backend/Dockerfile" "$src" >/dev/null || printf 'PREBUILD_FAILED %s\\n' "$main_sha" >&2
-mkdir -p "$(dirname "$marker")"
 printf '%s' "$main_sha" > "$marker"
-'''
+timeout 300 docker buildx build --quiet --output type=cacheonly --file "$src/apps/backend/Dockerfile" "$src" >/dev/null
+''')
+          if (prebuild != 0) {
+            echo "PREBUILD_FAILED status=${prebuild}"
+          }
+        }
       }
     }
     stage('exact release source와 복구 구성 캡처') {
@@ -481,7 +527,19 @@ echo "retention: kept image tags=${retention_keep_tags[*]}; backup keep newest n
   }
 
   post {
+    success {
+      script {
+        if (env.DEPLOY_NOOP == 'false') {
+          sh 'rm -f /var/lib/oss-hub/runtime/release-poll/failed'
+        }
+      }
+    }
     failure {
+      script {
+        if (env.DEPLOY_NOOP == 'false' && env.RELEASE_TAG && env.RELEASE_SHA) {
+          sh 'mkdir -p /var/lib/oss-hub/runtime/release-poll && printf "%s %s" "$RELEASE_TAG" "$RELEASE_SHA" > /var/lib/oss-hub/runtime/release-poll/failed'
+        }
+      }
       echo 'Jenkins 배포가 실패했습니다. 기존 서비스 상태와 보존된 build·Compose 로그를 확인하십시오.'
       script {
         emailext(
