@@ -176,7 +176,7 @@
         ]
       }
     },
-    "/api/v1/me/login-history": {
+    "/api/v1/login/history": {
       "get": {
         "operationId": "LoginHistoryController_findMine",
         "parameters": [
@@ -219,7 +219,7 @@
         ]
       }
     },
-    "/api/v1/me/account/deactivate": {
+    "/api/v1/account/deactivate": {
       "patch": {
         "operationId": "AccountDeactivationController_deactivate",
         "parameters": [],
@@ -240,7 +240,7 @@
         ]
       }
     },
-    "/api/v1/me/profile": {
+    "/api/v1/profile": {
       "get": {
         "operationId": "UsersController_getMyProfile",
         "parameters": [],
@@ -290,7 +290,7 @@
         ]
       }
     },
-    "/api/v1/me/role-requests": {
+    "/api/v1/role-requests": {
       "get": {
         "operationId": "RoleRequestsController_getMe",
         "parameters": [],
@@ -330,7 +330,7 @@
         ]
       }
     },
-    "/api/v1/me/consents": {
+    "/api/v1/consents": {
       "get": {
         "operationId": "ConsentsController_getCurrent",
         "parameters": [],
@@ -4656,7 +4656,7 @@
         ]
       }
     },
-    "/api/v1/me/notifications/team-decisions": {
+    "/api/v1/notifications/team-decisions": {
       "get": {
         "operationId": "ApplicationDecisionNotificationsController_listUnread",
         "parameters": [],
@@ -4677,7 +4677,7 @@
         ]
       }
     },
-    "/api/v1/me/notifications/team-decisions/{notificationId}/read": {
+    "/api/v1/notifications/team-decisions/{notificationId}/read": {
       "patch": {
         "operationId": "ApplicationDecisionNotificationsController_markRead",
         "parameters": [
@@ -4700,7 +4700,7 @@
         ]
       }
     },
-    "/api/v1/me/notifications/team-deletions": {
+    "/api/v1/notifications/team-deletions": {
       "get": {
         "operationId": "ApplicationDecisionNotificationsController_listUnreadTeamDeletions",
         "parameters": [],
@@ -4721,7 +4721,7 @@
         ]
       }
     },
-    "/api/v1/me/notifications/team-deletions/{notificationId}/read": {
+    "/api/v1/notifications/team-deletions/{notificationId}/read": {
       "patch": {
         "operationId": "ApplicationDecisionNotificationsController_markTeamDeletionRead",
         "parameters": [
@@ -4744,7 +4744,7 @@
         ]
       }
     },
-    "/api/v1/me/notification-email": {
+    "/api/v1/notifications/email": {
       "get": {
         "operationId": "NotificationSettingsController_getMyNotificationSettings",
         "parameters": [],
@@ -5249,7 +5249,7 @@
         ]
       }
     },
-    "/api/v1/me/repositories": {
+    "/api/v1/repositories": {
       "get": {
         "operationId": "MyRepositoriesController_getMyRepositories",
         "parameters": [],

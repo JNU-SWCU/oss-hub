@@ -31,23 +31,29 @@ test('되돌린 신청과 삭제된 팀을 현재 상태에 맞게 안내하고 
       'GET /api/v1/dashboard/student': async (route) =>
         fulfillJson(route, { items: [] }),
       'GET /api/v1/dashboard/student/feedback': async (route) =>
-        fulfillJson(route, { items: [] }),
-      'GET /api/v1/me/notifications/team-decisions': async (route) =>
-        fulfillJson(route, [
-          {
-            id: 'synthetic-revert-notice',
-            teamId: 'synthetic-application',
-            programId: 'seed:e2e:synthetic-program',
-            programName: '합성 오픈소스 프로그램',
-            decision: 'SUBMITTED',
-            decidedAt: '2026-10-19T11:00:00.000Z',
-          },
-        ]),
-      'PATCH /api/v1/me/notifications/team-decisions/synthetic-revert-notice/read':
+        fulfillJson(route, { items: [], nextCursor: null }),
+      'GET /api/v1/notifications/team-decisions': async (route) =>
+        fulfillJson(route, {
+          items: [
+            {
+              id: 'synthetic-revert-notice',
+              teamId: 'synthetic-application',
+              programId: 'seed:e2e:synthetic-program',
+              programName: '합성 오픈소스 프로그램',
+              decision: 'SUBMITTED',
+              decidedAt: '2026-10-19T11:00:00.000Z',
+            },
+          ],
+          hasMore: false,
+        }),
+      'PATCH /api/v1/notifications/team-decisions/synthetic-revert-notice/read':
         async (route) => route.fulfill({ status: 204 }),
-      'GET /api/v1/me/notifications/team-deletions': async (route) =>
-        fulfillJson(route, acknowledged.length ? [] : [deleted]),
-      'PATCH /api/v1/me/notifications/team-deletions/synthetic-team-deleted-notice/read':
+      'GET /api/v1/notifications/team-deletions': async (route) =>
+        fulfillJson(route, {
+          items: acknowledged.length ? [] : [deleted],
+          hasMore: false,
+        }),
+      'PATCH /api/v1/notifications/team-deletions/synthetic-team-deleted-notice/read':
         async (route) => {
           acknowledged.push(deleted.id);
           await route.fulfill({ status: 204 });

@@ -415,7 +415,7 @@ describe('my repositories loader boundary', () => {
     await expect(loadMyRepositories()).resolves.toMatchObject({
       items: [expect.objectContaining({ teamId: 'application-1' })],
     });
-    expect(apiClient).toHaveBeenCalledWith('me/repositories');
+    expect(apiClient).toHaveBeenCalledWith('repositories');
   });
 
   it.each([

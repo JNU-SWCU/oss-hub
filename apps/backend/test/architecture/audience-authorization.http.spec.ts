@@ -145,7 +145,7 @@ const routes: readonly RouteCase[] = [
   },
   {
     method: 'GET',
-    path: 'me/repositories',
+    path: 'repositories',
     statuses: [200, 200, 200, 200, 200, 200, 200, 401],
   },
   {

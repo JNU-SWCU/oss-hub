@@ -186,7 +186,7 @@ test('requirement feedback uses an optional reason and no separate expiry', asyn
       hasAdminAccess: false,
     },
     {
-      'GET /api/v1/me/consents': (route) =>
+      'GET /api/v1/consents': (route) =>
         fulfillJson(route, {
           policyVersion: '2026-11-01',
           requiredItems: [
@@ -202,11 +202,11 @@ test('requirement feedback uses an optional reason and no separate expiry', asyn
       'GET /api/v1/dashboard/student': (route) =>
         fulfillJson(route, { items: ITEMS }),
       'GET /api/v1/dashboard/student/feedback': (route) =>
-        fulfillJson(route, { items: FEEDBACK }),
-      'GET /api/v1/me/notifications/team-decisions': (route) =>
-        fulfillJson(route, []),
-      'GET /api/v1/me/notifications/team-deletions': (route) =>
-        fulfillJson(route, []),
+        fulfillJson(route, { items: FEEDBACK, nextCursor: null }),
+      'GET /api/v1/notifications/team-decisions': (route) =>
+        fulfillJson(route, { items: [], hasMore: false }),
+      'GET /api/v1/notifications/team-deletions': (route) =>
+        fulfillJson(route, { items: [], hasMore: false }),
       'GET /api/v1/team-invitations/received': (route) =>
         fulfillJson(route, []),
     },
@@ -293,13 +293,13 @@ test('학생 대시보드는 묶음·주 행동·접기·거르기를 넓은 화
         await fulfillJson(route, { items: ITEMS });
       },
       'GET /api/v1/dashboard/student/feedback': async (route) => {
-        await fulfillJson(route, { items: FEEDBACK });
+        await fulfillJson(route, { items: FEEDBACK, nextCursor: null });
       },
-      'GET /api/v1/me/notifications/team-decisions': async (route) => {
-        await fulfillJson(route, []);
+      'GET /api/v1/notifications/team-decisions': async (route) => {
+        await fulfillJson(route, { items: [], hasMore: false });
       },
-      'GET /api/v1/me/notifications/team-deletions': async (route) => {
-        await fulfillJson(route, []);
+      'GET /api/v1/notifications/team-deletions': async (route) => {
+        await fulfillJson(route, { items: [], hasMore: false });
       },
       'GET /api/v1/team-invitations/received': async (route) => {
         await fulfillJson(route, []);

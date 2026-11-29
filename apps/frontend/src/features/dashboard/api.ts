@@ -252,7 +252,7 @@ function isApplicationDecisionNotice(
 export async function fetchUnreadApplicationDecisionNotices(): Promise<
   readonly ApplicationDecisionNotice[]
 > {
-  const response = await apiClient<unknown>('me/notifications/team-decisions');
+  const response = await apiClient<unknown>('notifications/team-decisions');
   if (
     !isRecord(response) ||
     typeof response.hasMore !== 'boolean' ||
@@ -267,7 +267,7 @@ export async function markApplicationDecisionNoticeRead(
   notificationId: string,
 ): Promise<void> {
   await apiClient<unknown>(
-    `me/notifications/team-decisions/${encodeURIComponent(notificationId)}/read`,
+    `notifications/team-decisions/${encodeURIComponent(notificationId)}/read`,
     { method: 'PATCH' },
   );
 }

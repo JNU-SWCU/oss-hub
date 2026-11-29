@@ -39,7 +39,7 @@ async function installRoutes(page: Page) {
           },
         },
       });
-    } else if (path === '/api/v1/me/consents') {
+    } else if (path === '/api/v1/consents') {
       await route.fulfill({ json: CONSENTED_RESPONSE });
     } else if (path === '/api/v1/programs/status-counts') {
       await route.fulfill({

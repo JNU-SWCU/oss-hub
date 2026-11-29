@@ -85,7 +85,7 @@ async function installExactApiRouter(
     const method = route.request().method();
     const pathname = new URL(route.request().url()).pathname;
     const allHandlers: F3ApiHandlers = {
-      'GET /api/v1/me/consents': (consentRoute) =>
+      'GET /api/v1/consents': (consentRoute) =>
         fulfillJson(consentRoute, CONSENTED_RESPONSE),
       ...handlers(),
     };
@@ -144,17 +144,17 @@ export async function installSettingsSaveFailureFixture(
   await installExactApiRouter(page, () => ({
     ...extraHandlers,
     'GET /api/v1/auth/session': sessionGetHandler(() => true),
-    'GET /api/v1/me/profile': async (route) => {
+    'GET /api/v1/profile': async (route) => {
       await fulfillJson(route, F3_SAVED_PROFILE);
     },
-    'PATCH /api/v1/me/profile': async (route) => {
+    'PATCH /api/v1/profile': async (route) => {
       profileWrites += 1;
       await fulfillProblem(route);
     },
-    'GET /api/v1/me/notification-email': async (route) => {
+    'GET /api/v1/notifications/email': async (route) => {
       await fulfillJson(route, F3_SAVED_NOTIFICATION);
     },
-    'PATCH /api/v1/me/notification-email': async (route) => {
+    'PATCH /api/v1/notifications/email': async (route) => {
       notificationWrites += 1;
       await fulfillJson(route, F3_SAVED_NOTIFICATION);
     },

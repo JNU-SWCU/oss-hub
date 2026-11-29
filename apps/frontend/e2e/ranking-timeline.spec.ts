@@ -97,7 +97,7 @@ async function mockRanking(
       }),
     }),
   );
-  await page.route('**/api/v1/me/consents', (route) =>
+  await page.route('**/api/v1/consents', (route) =>
     route.fulfill({
       status: 200,
       contentType: 'application/json',

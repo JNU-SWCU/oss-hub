@@ -112,10 +112,9 @@ function settingsApiHandlers(
   consent: unknown = CONSENTED_RESPONSE,
 ): MemberAccessApiHandlers {
   return {
-    'GET /api/v1/me/consents': async (route) => fulfillJson(route, consent),
-    'GET /api/v1/me/profile': async (route) =>
-      fulfillJson(route, actor.profile),
-    'GET /api/v1/me/notification-email': async (route) =>
+    'GET /api/v1/consents': async (route) => fulfillJson(route, consent),
+    'GET /api/v1/profile': async (route) => fulfillJson(route, actor.profile),
+    'GET /api/v1/notifications/email': async (route) =>
       fulfillJson(route, NOTIFICATION_CHANNEL),
     'GET /api/v1/team-invitations/received': async (route) =>
       fulfillJson(route, []),

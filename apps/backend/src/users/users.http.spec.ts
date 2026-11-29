@@ -57,7 +57,7 @@ async function write(
   body: unknown,
   origin = allowedOrigin,
 ): Promise<Response> {
-  return fetch(`${baseUrl}/api/v1/me/profile`, {
+  return fetch(`${baseUrl}/api/v1/profile`, {
     method,
     headers: {
       connection: 'close',
@@ -129,7 +129,7 @@ afterAll(async () => {
 });
 
 it('비로그인 GET을 401 AUT_003으로 거부한다', async () => {
-  const response = await fetch(`${baseUrl}/api/v1/me/profile`, {
+  const response = await fetch(`${baseUrl}/api/v1/profile`, {
     headers: { connection: 'close' },
   });
 
@@ -138,7 +138,7 @@ it('비로그인 GET을 401 AUT_003으로 거부한다', async () => {
 });
 
 it('인증된 GET 프로필 응답은 private no-store 캐시 제어를 설정한다', async () => {
-  const response = await fetch(`${baseUrl}/api/v1/me/profile`, {
+  const response = await fetch(`${baseUrl}/api/v1/profile`, {
     headers: { connection: 'close', cookie: sessionCookie },
   });
 
@@ -147,7 +147,7 @@ it('인증된 GET 프로필 응답은 private no-store 캐시 제어를 설정�
 });
 
 it('인증된 GET 프로필 응답은 staffNumber를 nullable 필드로 포함한다', async () => {
-  const response = await fetch(`${baseUrl}/api/v1/me/profile`, {
+  const response = await fetch(`${baseUrl}/api/v1/profile`, {
     headers: {
       connection: 'close',
       cookie: sessionCookie,

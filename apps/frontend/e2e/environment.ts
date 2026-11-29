@@ -4,7 +4,7 @@ const DEFAULT_SESSION_SECRET = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
 
 const LEGACY_CONTRACTS = {
   users: '/api/v1/users',
-  staffRequests: '/api/v1/me/role-requests',
+  staffRequests: '/api/v1/role-requests',
 } as const;
 
 const UNIFIED_ACCESS_PATTERN = /^\/api\/v1\/users(?:\/[^/]+)?\/access(?:\/|$)/;

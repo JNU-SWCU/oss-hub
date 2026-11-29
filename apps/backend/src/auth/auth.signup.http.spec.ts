@@ -152,12 +152,9 @@ it('rejects an absent, invalid, or session-shaped signup cookie', async () => {
 });
 
 it('does not accept a signup cookie on a member-only route', async () => {
-  const response = await fetch(
-    `${await app.getUrl()}/api/v1/me/login-history`,
-    {
-      headers: { cookie, connection: 'close' },
-    },
-  );
+  const response = await fetch(`${await app.getUrl()}/api/v1/login/history`, {
+    headers: { cookie, connection: 'close' },
+  });
   expect(response.status).toBe(401);
   expect(response.headers.get('cache-control')).toBe('private, no-store');
 });

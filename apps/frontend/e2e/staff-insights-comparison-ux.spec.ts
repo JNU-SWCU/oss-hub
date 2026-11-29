@@ -245,7 +245,7 @@ async function routeInsightsApi(
             ? { isAuthenticated: false }
             : authenticatedSessionBody(actor),
         );
-      case apiPath('/me/consents'):
+      case apiPath('/consents'):
         return fulfillJson(route, CONSENTED_RESPONSE);
       case apiPath('/team-invitations/received'):
         return fulfillJson(route, []);

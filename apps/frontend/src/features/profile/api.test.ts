@@ -57,7 +57,7 @@ test('본인 프로필을 단일 API 클라이언트 경로로 조회한다', as
   vi.stubGlobal('fetch', fetchMock);
 
   await expect(getMyProfile()).resolves.toEqual(emptyProfile);
-  expect(fetchMock).toHaveBeenCalledWith(apiPath('me/profile'), undefined);
+  expect(fetchMock).toHaveBeenCalledWith(apiPath('profile'), undefined);
 });
 
 test('완료 사용자는 이름·학과·전화번호만 PATCH하고 학번은 보내지 않는다', async () => {
@@ -76,7 +76,7 @@ test('완료 사용자는 이름·학과·전화번호만 PATCH하고 학번은 
   vi.stubGlobal('fetch', fetchMock);
 
   await expect(updateMyProfile(updateRequest)).resolves.toEqual(response);
-  expect(fetchMock).toHaveBeenCalledWith(apiPath('me/profile'), {
+  expect(fetchMock).toHaveBeenCalledWith(apiPath('profile'), {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(updateRequest),
@@ -344,7 +344,7 @@ test.each([
       title: '합성 오류',
       status,
       detail: '합성 오류 상세',
-      instance: '/me/profile',
+      instance: '/profile',
       code,
     });
 

@@ -1,5 +1,10 @@
 [
   {
+    "method": "PATCH",
+    "path": "/api/v1/account/deactivate",
+    "access": "PROTECTED"
+  },
+  {
     "method": "POST",
     "path": "/api/v1/admin/collection/trigger",
     "access": "PROTECTED"
@@ -41,6 +46,16 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/consents",
+    "access": "PROTECTED"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/consents",
+    "access": "PROTECTED"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/dashboard/staff/insights",
     "access": "PROTECTED"
   },
@@ -75,78 +90,8 @@
     "access": "PUBLIC"
   },
   {
-    "method": "PATCH",
-    "path": "/api/v1/me/account/deactivate",
-    "access": "PROTECTED"
-  },
-  {
     "method": "GET",
-    "path": "/api/v1/me/consents",
-    "access": "PROTECTED"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/me/consents",
-    "access": "PROTECTED"
-  },
-  {
-    "method": "GET",
-    "path": "/api/v1/me/login-history",
-    "access": "PROTECTED"
-  },
-  {
-    "method": "GET",
-    "path": "/api/v1/me/notification-email",
-    "access": "PROTECTED"
-  },
-  {
-    "method": "PATCH",
-    "path": "/api/v1/me/notification-email",
-    "access": "PROTECTED"
-  },
-  {
-    "method": "GET",
-    "path": "/api/v1/me/notifications/team-decisions",
-    "access": "PROTECTED"
-  },
-  {
-    "method": "PATCH",
-    "path": "/api/v1/me/notifications/team-decisions/:notificationId/read",
-    "access": "PROTECTED"
-  },
-  {
-    "method": "GET",
-    "path": "/api/v1/me/notifications/team-deletions",
-    "access": "PROTECTED"
-  },
-  {
-    "method": "PATCH",
-    "path": "/api/v1/me/notifications/team-deletions/:notificationId/read",
-    "access": "PROTECTED"
-  },
-  {
-    "method": "GET",
-    "path": "/api/v1/me/profile",
-    "access": "PROTECTED"
-  },
-  {
-    "method": "PATCH",
-    "path": "/api/v1/me/profile",
-    "access": "PROTECTED"
-  },
-  {
-    "method": "GET",
-    "path": "/api/v1/me/repositories",
-    "access": "PROTECTED"
-  },
-  {
-    "method": "GET",
-    "path": "/api/v1/me/role-requests",
-    "access": "PROTECTED"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/me/role-requests",
+    "path": "/api/v1/login/history",
     "access": "PROTECTED"
   },
   {
@@ -227,6 +172,46 @@
   {
     "method": "GET",
     "path": "/api/v1/milestones/:milestoneId/documents/collection/archive",
+    "access": "PROTECTED"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/notifications/email",
+    "access": "PROTECTED"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/notifications/email",
+    "access": "PROTECTED"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/notifications/team-decisions",
+    "access": "PROTECTED"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/notifications/team-decisions/:notificationId/read",
+    "access": "PROTECTED"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/notifications/team-deletions",
+    "access": "PROTECTED"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/notifications/team-deletions/:notificationId/read",
+    "access": "PROTECTED"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/profile",
+    "access": "PROTECTED"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/profile",
     "access": "PROTECTED"
   },
   {
@@ -570,8 +555,23 @@
     "access": "PUBLIC"
   },
   {
+    "method": "GET",
+    "path": "/api/v1/repositories",
+    "access": "PROTECTED"
+  },
+  {
     "method": "POST",
     "path": "/api/v1/repositories/:repositoryId/publish",
+    "access": "PROTECTED"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/role-requests",
+    "access": "PROTECTED"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/role-requests",
     "access": "PROTECTED"
   },
   {

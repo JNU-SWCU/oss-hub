@@ -28,7 +28,7 @@ function parseAccountDeactivation(value: unknown): AccountDeactivationResult {
 
 export async function deactivateMyAccount(): Promise<AccountDeactivationResult> {
   return parseAccountDeactivation(
-    await apiClient<unknown>('me/account/deactivate', {
+    await apiClient<unknown>('account/deactivate', {
       method: 'PATCH',
     }),
   );

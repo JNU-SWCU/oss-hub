@@ -37,7 +37,7 @@ describe('apiClient', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     await expect(
-      apiClient<{ status: string } | null>('me/role-requests'),
+      apiClient<{ status: string } | null>('role-requests'),
     ).resolves.toBeNull();
   });
 
@@ -51,7 +51,7 @@ describe('apiClient', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     await expect(
-      apiClient<{ status: string } | null>('me/role-requests'),
+      apiClient<{ status: string } | null>('role-requests'),
     ).resolves.toBeNull();
   });
 
