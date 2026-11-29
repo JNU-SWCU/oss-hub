@@ -7,6 +7,27 @@ import {
 } from '../platform/auth-session.service';
 import { AuthService, LoginHistoryService } from './auth.service';
 import type { AuthUser, OptionalSessionRequest } from './http-auth.types';
+import { SignupTokenService } from '../platform/signup-token.service';
+import { DomainException } from '../platform/error-code.error';
+import { AUTH_ERROR_CODES, AuthErrorCode } from './auth-error-code.error';
+import { MemberSignupService } from '../users/member-signup.service';
+import {
+  CURRENT_CONSENT_POLICY,
+  type ConsentPolicy,
+} from '../users/consents.service';
+import type {
+  MemberSignupInput,
+  MemberSignupOutcome,
+} from '../users/member-signup.types';
+
+export interface SignupContextView {
+  readonly githubLogin: string;
+  readonly avatarUrl: string | null;
+  readonly mode: 'NEW' | 'REENTRY';
+  readonly flowId: string;
+  readonly expiresAt: string;
+  readonly policy: ConsentPolicy;
+}
 
 const FLOW_COOKIE_MAX_AGE_SECONDS = 600;
 
@@ -25,6 +46,8 @@ export class AuthFlowService {
     private readonly config: AuthConfig,
     private readonly loginHistoryService: LoginHistoryService,
     private readonly authSessionService: AuthSessionService,
+    private readonly signupTokens: SignupTokenService,
+    private readonly signupService: MemberSignupService,
   ) {}
 
   startGithubLogin(prompt: 'select_account' | undefined, res: Response): void {
@@ -79,10 +102,30 @@ export class AuthFlowService {
         state,
         flowCookie: cookies[this.authSessionService.flowCookieName(secure)],
       });
+      if (login.kind === 'SIGNUP') {
+        res.setHeader('Set-Cookie', [
+          clearFlowCookie,
+          this.authSessionService.serializeClearedSessionCookie(secure),
+          this.authSessionService.serializeSignupCookie(secure, login.token),
+        ]);
+        this.logger.log({ event: 'auth.signup.token_issued' });
+        res.redirect(302, `${this.config.frontendUrl}/signup`);
+        return;
+      }
+      if (login.kind === 'BLOCKED') {
+        res.setHeader('Set-Cookie', [
+          clearFlowCookie,
+          this.authSessionService.serializeClearedSessionCookie(secure),
+          this.authSessionService.serializeSignupCookie(secure),
+        ]);
+        this.redirectWithError(res);
+        return;
+      }
       const sessionToken = await this.authService.issueSession(login.user);
       await this.recordLoginHistory(login.user.id);
       res.setHeader('Set-Cookie', [
         clearFlowCookie,
+        this.authSessionService.serializeSignupCookie(secure),
         this.authSessionService.serializeCookie(
           this.authSessionService.sessionCookieName(secure),
           sessionToken,
@@ -92,10 +135,7 @@ export class AuthFlowService {
           },
         ),
       ]);
-      res.redirect(
-        302,
-        this.authSessionService.loginLandingUrl(this.config.frontendUrl, login),
-      );
+      res.redirect(302, this.config.frontendUrl);
     } catch (error) {
       this.logger.warn(
         `GitHub OAuth callback 실패: ${
@@ -113,6 +153,97 @@ export class AuthFlowService {
           : undefined,
       );
     }
+  }
+
+  async getSignup(req: Request): Promise<SignupContextView> {
+    const context = await this.requireSignup(req);
+    return {
+      githubLogin: context.login,
+      avatarUrl: context.avatarUrl,
+      mode: context.mode,
+      flowId: context.fid,
+      expiresAt: new Date(context.exp * 1000).toISOString(),
+      policy: CURRENT_CONSENT_POLICY,
+    };
+  }
+
+  async signup(
+    req: Request,
+    res: Response,
+    input: MemberSignupInput,
+  ): Promise<MemberSignupOutcome & { sessionIssued: boolean }> {
+    const secure = this.config.useSecureCookies;
+    const context = await this.requireSignup(req);
+    try {
+      const result = await this.signupService.register(context, input);
+      this.authService.observePrivate(
+        context.accessToken,
+        result.githubId,
+        context.login,
+      );
+      res.setHeader(
+        'Set-Cookie',
+        this.authSessionService.serializeSignupCookie(secure),
+      );
+      const outcome = {
+        memberKind: result.memberKind,
+        approvalStatus: result.approvalStatus,
+      };
+      try {
+        const token = await this.authSessionService.issueSessionToken(
+          this.config.sessionSecret,
+          result.githubId,
+          result.sessionVersion,
+        );
+        res.append(
+          'Set-Cookie',
+          this.authSessionService.serializeCookie(
+            this.authSessionService.sessionCookieName(secure),
+            token,
+            { maxAgeSeconds: SESSION_MAX_AGE_SECONDS, secure },
+          ),
+        );
+      } catch {
+        this.logger.error('Session signing failed after signup commit');
+        res.append(
+          'Set-Cookie',
+          this.authSessionService.serializeClearedSessionCookie(secure),
+        );
+        return { ...outcome, sessionIssued: false };
+      }
+      await this.recordLoginHistory(result.userId);
+      return { ...outcome, sessionIssued: true };
+    } catch (error) {
+      if (
+        error instanceof DomainException &&
+        error.errorCode.code === 'ALREADY_MEMBER'
+      ) {
+        res.setHeader(
+          'Set-Cookie',
+          this.authSessionService.serializeSignupCookie(secure),
+        );
+      }
+      throw error;
+    }
+  }
+
+  private async requireSignup(req: Request) {
+    const cookies = this.authSessionService.parseCookies(req.headers.cookie);
+    const context = await this.signupTokens.read(
+      cookies[
+        this.authSessionService.signupCookieName(this.config.useSecureCookies)
+      ],
+    );
+    if (!context) {
+      this.logger.log({
+        event: 'auth.signup.rejected',
+        reason: 'TOKEN_INVALID',
+      });
+      throw new DomainException(
+        AUTH_ERROR_CODES[AuthErrorCode.UNAUTHENTICATED],
+      );
+    }
+    return context;
   }
 
   sessionUser(
@@ -136,7 +267,11 @@ export class AuthFlowService {
     auth: OptionalSessionRequest['auth'],
     res: Response,
   ): Promise<void> {
-    this.clearSessionCookie(res);
+    const secure = this.config.useSecureCookies;
+    res.setHeader('Set-Cookie', [
+      this.authSessionService.serializeClearedSessionCookie(secure),
+      this.authSessionService.serializeSignupCookie(secure),
+    ]);
     switch (auth.kind) {
       case HTTP_AUTH_KINDS.ANONYMOUS:
         return;
@@ -208,7 +343,7 @@ export class AuthFlowService {
 
   private setCallbackSecurityHeaders(res: Response): void {
     res.setHeader('Referrer-Policy', 'no-referrer');
-    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Cache-Control', 'private, no-store');
   }
 }
 

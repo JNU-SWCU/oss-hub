@@ -198,7 +198,6 @@ test('requirement feedback uses an optional reason and no separate expiry', asyn
           ],
           acceptedPolicyVersion: '2026-11-01',
           consented: true,
-          nextUrl: '/dashboard',
         }),
       'GET /api/v1/dashboard/student': (route) =>
         fulfillJson(route, { items: ITEMS }),

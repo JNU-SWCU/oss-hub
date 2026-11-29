@@ -123,7 +123,7 @@ export class AdminAccessRepository implements AdminAccessRepositoryPort {
       githubId: user.githubId,
       githubLogin: user.nickname,
       name: user.name,
-      memberKind: user.type === 'UNSELECTED' ? null : user.type,
+      memberKind: user.type,
       approvalStatus: user.approvalStatus,
       profileCreatedAt: user.profileCreatedAt,
       department: user.department,

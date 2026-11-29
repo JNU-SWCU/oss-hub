@@ -126,7 +126,9 @@ export function AdminAccessControl({
               size="sm"
               className="h-11"
               aria-label="회원 유형 변경"
-              disabled={disabled || reason !== null}
+              disabled={
+                disabled || reason !== null || target.accountStatus !== 'ACTIVE'
+              }
               aria-describedby={reason ? reasonId : undefined}
               onClick={() =>
                 onRequestAction(ADMIN_ACCESS_MUTATION_ACTIONS.RESET_MEMBER_KIND)
@@ -152,7 +154,7 @@ export function AdminAccessControl({
       id: 'admin-access-control',
       label: '관리자 접근',
       value: target.hasAdminAccess ? 'GRANTED' : 'NONE',
-      disabled: false,
+      disabled: target.memberKind === null,
       note: target.hasAdminAccess ? null : guards.elevatedRoleBlockedReason,
       options: [
         {
@@ -176,7 +178,7 @@ export function AdminAccessControl({
       id: 'access-status-control',
       label: '계정 상태',
       value: target.accountStatus,
-      disabled: false,
+      disabled: target.memberKind === null,
       note: null,
       options: [
         {
@@ -231,6 +233,7 @@ export function AdminAccessControl({
           value={control.value}
           disabled={disabled || control.disabled}
           onValueChange={(next) => {
+            if (disabled || control.disabled) return;
             const selected = control.options.find(
               (option) => option.value === next,
             );

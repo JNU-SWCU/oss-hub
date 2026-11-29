@@ -1268,7 +1268,7 @@ export class ProgramOverviewRepository {
     return {
       ...user,
       userId: user.id,
-      memberKind: user.type === 'UNSELECTED' ? null : user.type,
+      memberKind: user.type,
       hasStaffAccess:
         user.type === 'STAFF' && user.approvalStatus === 'APPROVED',
       hasAdminAccess: user.admin !== null,

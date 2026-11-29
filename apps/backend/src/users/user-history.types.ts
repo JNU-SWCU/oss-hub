@@ -18,7 +18,7 @@ export type RequestSnapshot = {
 };
 
 type ApprovalState = {
-  readonly type: UserType;
+  readonly type: UserType | null;
   readonly approvalStatus: ApprovalStatus;
   readonly approvalRequestId: string | null;
 };

@@ -112,6 +112,7 @@ describe('SubmissionMatrixService integration', () => {
           id: ADMIN_VIEWER_ID,
           githubId: seedGithubId(ADMIN_VIEWER_ID),
           nickname: ADMIN_VIEWER_ID,
+          type: UserType.STUDENT,
           ...{ admin: { create: { origin: 'MIGRATION' as const } } },
         },
         {
@@ -125,8 +126,8 @@ describe('SubmissionMatrixService integration', () => {
           id: PENDING_STAFF_ID,
           githubId: seedGithubId(PENDING_STAFF_ID),
           nickname: PENDING_STAFF_ID,
-          type: UserType.UNSELECTED,
-          approvalStatus: ApprovalStatus.NOT_REQUIRED,
+          type: UserType.STAFF,
+          approvalStatus: ApprovalStatus.PENDING,
         },
         {
           id: DEACTIVATED_STAFF_ID,
@@ -448,9 +449,9 @@ describe('SubmissionMatrixService integration', () => {
             id,
             githubId: seedGithubId(id),
             nickname: id,
+            type: UserType.STUDENT,
             ...(name !== undefined && {
               name,
-              type: UserType.STUDENT,
               department: 'Synthetic department',
               departmentType: DepartmentType.DEPARTMENT,
               profileCreatedAt: at,

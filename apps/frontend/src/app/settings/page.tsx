@@ -5,7 +5,7 @@ import {
   isSettingsOpenForStaffAwaitingRole,
   SETTINGS_ALLOWED_SURFACES,
 } from './settings-access';
-import { SettingsOnboardingNotice } from './settings-onboarding-notice';
+import { SettingsStaffApprovalNotice } from './settings-staff-approval-notice';
 import { SettingsRoute } from './settings-route';
 
 export default function SettingsPage() {
@@ -13,7 +13,7 @@ export default function SettingsPage() {
     <RoleGate
       allow={SETTINGS_ALLOWED_SURFACES}
       unassignedAccess={isSettingsOpenForStaffAwaitingRole}
-      unassignedNotice={<SettingsOnboardingNotice />}
+      unassignedNotice={<SettingsStaffApprovalNotice />}
     >
       <SettingsRoute />
     </RoleGate>

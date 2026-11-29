@@ -32,7 +32,6 @@ const policyResponse = {
   ],
   consented: false,
   acceptedPolicyVersion: null,
-  nextUrl: '/onboarding/role',
 } as const;
 
 type FetchCall = (target: string, init?: RequestInit) => Promise<Response>;
@@ -97,7 +96,6 @@ describe('ConsentRequiredDialog', () => {
               ? {
                   policyVersion,
                   consentedAt: '2026-11-01T00:00:00.000Z',
-                  nextUrl: '/onboarding/role',
                 }
               : { ...policyResponse, policyVersion },
           ),

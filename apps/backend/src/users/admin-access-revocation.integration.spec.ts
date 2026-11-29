@@ -308,7 +308,7 @@ it('감사 기록이 실패하면 역할 CAS와 REVOKED 행이 함께 되돌아�
     requestHistory(prisma, target.id).then((rows) => rows.length),
   ).resolves.toBe(0);
 });
-it('회수가 커밋되기 직전에 로그인이 끼어들어도 시드가 권한을 되살리지 못한다', async () => {
+it('회수가 커밋되기 직전에 로그인이 끼어들어도 권한을 되살리지 못한다', async () => {
   const actor = await createUser('login-race-actor', 'ADMIN');
   const target = await createUser('login-race-target', 'STAFF');
   const approved = await writeApprovalFixture(prisma, {
@@ -354,14 +354,15 @@ it('회수가 커밋되기 직전에 로그인이 끼어들어도 시드가 권�
     expectedPendingRequest: null,
   });
   await reachedCommitBoundary.promise;
-  const login = authRepository.withTransaction((store) =>
-    store.upsertUser({
+  const login = authRepository.refreshIdentity(
+    {
       githubId: target.githubId,
       login: 'synthetic-login-race',
       name: null,
       avatarUrl: null,
       email: null,
-    }),
+    },
+    0,
   );
   await waitUntilBlockedBy(prisma, {
     waiterPid: await loginBackend.pid,
@@ -370,7 +371,7 @@ it('회수가 커밋되기 직전에 로그인이 끼어들어도 시드가 권�
   releaseRevocation.resolve();
   const [revoked, loggedIn] = await Promise.all([revocation, login]);
   expect(revoked.role).toBeNull();
-  expect(loggedIn.user.approvalStatus).toBe('REVOKED');
+  expect(loggedIn?.approvalStatus).toBe('REVOKED');
   const persisted = await prisma.user.findUniqueOrThrow({
     include: { admin: true },
     where: { id: target.id },

@@ -18,6 +18,7 @@ import { AUTH_ERROR_CODES, AuthErrorCode } from './auth-error-code.error';
 import { CollectionUserActivityService } from '../github/collection-user-activity.service';
 import { UserProfileService } from '../users/user-profile.service';
 import { AuthSessionService } from '../platform/auth-session.service';
+import { SignupTokenService } from '../platform/signup-token.service';
 
 @Injectable()
 export class LoginHistoryService {
@@ -68,6 +69,7 @@ export class AuthService {
     private readonly userProfileService: UserProfileService,
     private readonly authSessionService: AuthSessionService,
     private readonly userActivityService: CollectionUserActivityService,
+    private readonly signupTokens: SignupTokenService,
   ) {}
 
   buildAuthorizeRedirect(prompt?: 'select_account'): AuthorizeRedirect {
@@ -104,15 +106,30 @@ export class AuthService {
     }
     const accessToken = await this.exchangeCode(input.code, flow.verifier);
     const profile = await this.fetchProfile(accessToken);
-    const login = await this.repository.withTransaction((store) =>
-      store.upsertUser(profile),
-    );
-    void this.userActivityService.observePrivate(
+    const user = await this.repository.findByGithubId(profile.githubId);
+    if (user?.accountStatus === AccountStatus.ACTIVE) {
+      const refreshed = await this.repository.refreshIdentity(
+        profile,
+        user.sessionVersion,
+      );
+      if (!refreshed) return { kind: 'BLOCKED' };
+      this.observePrivate(accessToken, profile.githubId, profile.login);
+      return { kind: 'MEMBER', user: this.toAuthUser(refreshed) };
+    }
+    if (user && user.memberKind !== null) return { kind: 'BLOCKED' };
+    const token = await this.signupTokens.issue({
+      ...profile,
+      githubId: profile.githubId.toString(),
       accessToken,
-      profile.githubId,
-      profile.login,
-    );
-    return { user: this.toAuthUser(login.user), isNew: login.isNew };
+      ...(user
+        ? { mode: 'REENTRY', uid: user.id, sv: user.sessionVersion }
+        : { mode: 'NEW' }),
+    });
+    return { kind: 'SIGNUP', token };
+  }
+
+  observePrivate(accessToken: string, githubId: bigint, login: string): void {
+    void this.userActivityService.observePrivate(accessToken, githubId, login);
   }
 
   async issueSession(user: AuthUser): Promise<string> {

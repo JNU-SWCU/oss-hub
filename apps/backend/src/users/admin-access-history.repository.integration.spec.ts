@@ -78,6 +78,7 @@ beforeAll(async () => {
         BigInt(Date.now() % 1_000_000) * 100n +
         BigInt(index),
       nickname: id,
+      type: 'STUDENT' as const,
     })),
   });
 });
@@ -94,6 +95,8 @@ beforeEach(async () => {
         10n +
         BigInt(userIndex),
       nickname: target,
+      type: 'STAFF',
+      approvalStatus: 'PENDING',
     },
   });
 });

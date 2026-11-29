@@ -94,10 +94,13 @@ async function seed(member: SyntheticMember): Promise<void> {
       id: userId,
       githubId: member.githubId,
       nickname: login(member),
-      accountStatus: AccountStatus.ACTIVE,
+      accountStatus:
+        member.memberKind === 'no-profile' || member.memberKind === null
+          ? AccountStatus.DEACTIVATED
+          : AccountStatus.ACTIVE,
       type:
         member.memberKind === 'no-profile' || member.memberKind === null
-          ? 'UNSELECTED'
+          ? null
           : member.memberKind,
       approvalStatus:
         member.memberKind === MemberKind.STAFF ? 'APPROVED' : 'NOT_REQUIRED',

@@ -4,14 +4,9 @@ import {
   requestHistory,
 } from './user-history.integration-fixture';
 
-import { flatProfileFixture } from './canonical-user-fixture';
 import { AdminRepository } from './admin.repository';
 import { UserTransitionRepository } from './user-transition.repository';
-import {
-  DepartmentType,
-  MemberKind,
-  StaffAccessRequestStatus,
-} from './user-contract.config';
+import { StaffAccessRequestStatus } from './user-contract.config';
 import { AdminAccessReadOrderingRepository } from './admin-access-read-ordering.repository';
 import { AdminAccessReadRepository } from './admin-access-read.repository';
 import { AdminAccessHistoryRepository } from './admin-access-history.repository';
@@ -58,29 +53,7 @@ afterAll(() => prisma.$disconnect());
 describe('Admin access atomic request decisions', () => {
   it('approves the request, grants STAFF, and appends one immutable audit row', async () => {
     const actor = await createUser('ADMIN', 'approve-actor');
-    const target = await createUser(null, 'approve-target');
-    const profile = {
-      name: '합성 승인 대상',
-      studentId: target.githubId.toString(),
-      department: '소프트웨어공학과',
-      memberKind: MemberKind.STUDENT,
-      departmentType: DepartmentType.DEPARTMENT,
-    };
-    await prisma.user.update({
-      where: { id: target.id },
-      data: {
-        approvalRequestId: null,
-        approvalRequestedAt: null,
-        approvalDecidedAt: null,
-        approvalDecidedById: null,
-        approvalReason: null,
-        ...flatProfileFixture(profile),
-        profileCreatedAt: new Date(),
-        profileUpdatedAt: new Date(),
-        type: MemberKind.STUDENT,
-        approvalStatus: 'NOT_REQUIRED',
-      },
-    });
+    const target = await createUser('STAFF', 'approve-target');
     const request = await writeApprovalFixture(prisma, {
       id: `${target.id}:request`,
       userId: target.id,
@@ -188,7 +161,7 @@ describe('Admin access atomic request decisions', () => {
   });
   it('rejects a pending request and deactivates the account while preserving role', async () => {
     const actor = await createUser('ADMIN', 'reject-actor');
-    const target = await createUser(null, 'reject-target');
+    const target = await createUser('STAFF', 'reject-target');
     const request = await writeApprovalFixture(prisma, {
       id: `${target.id}:request`,
       userId: target.id,
@@ -237,10 +210,7 @@ describe('Admin access atomic request decisions', () => {
     ).resolves.toBe(1);
   });
 });
-async function createUser(
-  role: 'STUDENT' | 'STAFF' | 'ADMIN' | null,
-  label: string,
-) {
+async function createUser(role: 'STAFF' | 'ADMIN', label: string) {
   sequence += 1;
   return prisma.user.create({
     data: canonicalUserCreateFromLabel(role, {

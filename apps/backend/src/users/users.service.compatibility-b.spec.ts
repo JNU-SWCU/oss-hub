@@ -2,12 +2,8 @@ import { SignupProfileValidationService } from './signup-profile-validation.serv
 import { profileRecord } from './member-authority-test-fixtures';
 import { MemberKind } from './user-contract.config';
 import { DomainException } from '../platform/error-code.error';
-import { SystemErrorCode } from '../platform/system-error-code.error';
 import { UsersErrorCode } from './users-error-code.error';
-import type {
-  ProfileCompletionOutcome,
-  UsersRepositoryPort,
-} from './users.repository';
+import type { UsersRepositoryPort } from './users.repository';
 import type { PatchUserProfileInput } from './profile-validation.config';
 import { UsersService } from './users.service';
 import { HistoryMetadataService } from '../platform/history-metadata.service';
@@ -37,7 +33,6 @@ type StoredUser = {
 function buildService(
   overrides: {
     readonly user?: StoredUser | null;
-    readonly completed?: ProfileCompletionOutcome;
     readonly studentIdFill?: StudentIdFillOutcome;
     readonly consentError?: Error;
   } = {},
@@ -78,9 +73,6 @@ function buildService(
           selectedMemberKind: kind,
         }),
   );
-  const completeProfileIfUnchanged = jest
-    .fn()
-    .mockResolvedValue(overrides.completed ?? 'completed');
   const updateProfileFields = jest.fn().mockResolvedValue(undefined);
   const fillStudentId = jest
     .fn()
@@ -88,7 +80,6 @@ function buildService(
   const repository: UsersRepositoryPort = {
     findByGithubId,
     listParticipationMemberships: jest.fn().mockResolvedValue([]),
-    completeProfileIfUnchanged,
     fillStudentId,
     updateProfileFields,
   };
@@ -104,27 +95,8 @@ function buildService(
     ),
     requireCurrent,
     findByGithubId,
-    completeProfileIfUnchanged,
     fillStudentId,
     updateProfileFields,
-  };
-}
-function emptyUser(role: 'STUDENT' | 'STAFF' | 'ADMIN' | null): StoredUser {
-  const selectedMemberKind =
-    role === 'STUDENT'
-      ? MemberKind.STUDENT
-      : role === 'STAFF'
-        ? MemberKind.STAFF
-        : null;
-  return {
-    id: 'synthetic-user',
-    name: 'GitHub 합성 이름',
-    studentId: null,
-    department: null,
-    role,
-    selectedMemberKind,
-    memberKind: selectedMemberKind,
-    hasAdminAccess: role === 'ADMIN',
   };
 }
 async function captureDomainException(
@@ -141,23 +113,6 @@ async function captureDomainException(
   throw new Error('Expected DomainException');
 }
 describe('기존 데이터 호환 후속', () => {
-  it('학과가 빈 미완료 학생이 학번만 채워도 완료되지 않는다', async () => {
-    const { service, completeProfileIfUnchanged } = buildService({
-      user: { ...emptyUser('STUDENT'), name: null },
-    });
-    const error = await captureDomainException(() =>
-      service.completeMyProfile(githubId, {
-        name: input.name,
-        studentId,
-        department: '',
-      }),
-    );
-    expect(error.errorCode).toMatchObject({
-      code: SystemErrorCode.VALIDATION_FAILED,
-      status: 400,
-    });
-    expect(completeProfileIfUnchanged).not.toHaveBeenCalled();
-  });
   it('이미 학번이 있는 학생이 다른 값을 보내면 USR_003으로 거부한다', async () => {
     const { service, updateProfileFields } = buildService({
       user: {

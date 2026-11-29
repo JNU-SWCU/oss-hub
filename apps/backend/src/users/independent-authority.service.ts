@@ -181,7 +181,7 @@ export class IndependentAuthorityService {
         target === AUTHORITY_TARGETS.STAFF
           ? before.hasStaffAccess
           : before.hasAdminAccess;
-      if (current === enabled) {
+      if (current === enabled || (enabled && before.memberKind === null)) {
         throw this.adminAccessMutationService.staleAccessError(before);
       }
       if (

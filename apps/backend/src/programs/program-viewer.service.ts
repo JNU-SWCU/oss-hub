@@ -53,7 +53,7 @@ export class ProgramViewerService {
             ? 'PENDING'
             : null;
         break;
-      case UserType.UNSELECTED:
+      case null:
         break;
       default:
         return assertNever(user.type);

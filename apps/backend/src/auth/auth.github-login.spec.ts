@@ -12,6 +12,8 @@ import { UserProfileService } from '../users/user-profile.service';
 import { AuthSessionService } from '../platform/auth-session.service';
 import { STATELESS_PROVIDERS } from '../../test/stateless-providers.fixture';
 import { CollectionUserActivityService } from '../github/collection-user-activity.service';
+import { SignupTokenService } from '../platform/signup-token.service';
+import { MemberSignupService } from '../users/member-signup.service';
 
 const authSessionService = new AuthSessionService();
 
@@ -31,6 +33,8 @@ describe('GitHub login account choice', () => {
         AuthFlowService,
         ...STATELESS_PROVIDERS,
         AuthSessionService,
+        SignupTokenService,
+        { provide: MemberSignupService, useValue: {} },
         UserProfileService,
         AuthService,
         {

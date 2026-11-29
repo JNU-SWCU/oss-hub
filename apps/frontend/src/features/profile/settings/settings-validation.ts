@@ -1,4 +1,4 @@
-import type { ProfileMemberKind } from '../profile-requirements';
+import type { ProfileMemberKind } from '@/lib/profile/profile-requirements';
 import { validateSettingsForm } from './settings-state';
 import type { SettingsFormErrors, SettingsFormValues } from './types';
 

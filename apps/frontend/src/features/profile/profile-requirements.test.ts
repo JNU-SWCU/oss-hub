@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '@/lib/api-client';
-import { classifyProfileApiError } from './api';
+import { classifyProfileApiError } from '@/features/profile/api';
 import {
   isConsistentCompleteProfile,
   isDepartmentRequiredForProfile,
@@ -12,7 +12,7 @@ import {
   isValidStudentId,
   profileFieldRequirement,
   type ProfileRole,
-} from './profile-requirements';
+} from '@/lib/profile/profile-requirements';
 
 const STUDENT_ID = '1'.repeat(6);
 const TEN_DIGIT_PHONE = '1'.repeat(10);

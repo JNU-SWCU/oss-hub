@@ -17,11 +17,6 @@ const STAFF_HOME: SessionEntry = {
   label: STAFF_MENU[0].label,
   compactLabel: '대시보드',
 };
-const CONTINUE_SIGNUP: SessionEntry = {
-  href: '/consent',
-  label: '가입 이어하기',
-  compactLabel: '가입 이어하기',
-};
 const ADMIN_HOME: SessionEntry = {
   href: ADMIN_SYSTEM_MENU[0].href,
   label: ADMIN_SYSTEM_MENU[0].label,
@@ -47,10 +42,16 @@ export function resolveSessionEntry(
       return null;
 
     case 'unassigned':
-      return CONTINUE_SIGNUP;
+      return isProfileComplete
+        ? {
+            href: '/signup/pending',
+            label: '승인 상태',
+            compactLabel: '승인 상태',
+          }
+        : null;
     case 'assigned':
       if (!isProfileComplete) {
-        return CONTINUE_SIGNUP;
+        return null;
       }
 
       if (access && hasStaffAudience(access)) return STAFF_HOME;

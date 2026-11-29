@@ -20,6 +20,7 @@ describe('Bootstrap audit feed', () => {
         id: HISTORY_FEED_PREFIX + 'user',
         githubId: 9_501_102_001n,
         nickname: 'bootstrap-subject',
+        accountStatus: 'DEACTIVATED',
       },
     });
   }, 60_000);
@@ -80,7 +81,7 @@ describe('Bootstrap audit feed', () => {
           id: userId,
           name: null,
           login: 'bootstrap-subject',
-          role: 'UNSELECTED',
+          role: null,
           programName: null,
           teamName: null,
         },
@@ -101,7 +102,7 @@ describe('Bootstrap audit feed', () => {
           id: userId,
           name: null,
           login: 'bootstrap-subject',
-          role: 'UNSELECTED',
+          role: null,
           programName: null,
           teamName: null,
         },

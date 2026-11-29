@@ -13,12 +13,7 @@ export { EmptyState } from './empty-state';
 export { ListPanel, ListRow } from './list-panel';
 export { SectionHeading } from './section-heading';
 export { PageBody } from './page-body';
-export {
-  signupPrimaryClassName,
-  SignupEyebrow,
-  SignupLede,
-  SignupTitle,
-} from './signup-typography';
+export { signupPrimaryClassName, SignupTitle } from './signup-typography';
 export { ProgramCountdown } from './program/program-countdown';
 export { ParticipantOnlyNotice } from './participant-only-notice';
 export { ProgramCover } from './program/program-cover';

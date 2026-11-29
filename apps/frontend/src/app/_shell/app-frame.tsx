@@ -19,11 +19,7 @@ import { ProgramNameReportProvider } from './program-name-report-context';
 import { sectionItemsFor } from './section-list';
 import { ShellNav } from './shell-nav';
 import { hasShellSidebar, shellSheetKind } from './sidebar-presence';
-import {
-  COSMOS_GROUND_PATHS,
-  PRE_MEMBER_PATHS,
-  SIGNUP_FLOW_PATHS,
-} from './signup-routes';
+import { COSMOS_GROUND_PATHS, PRE_MEMBER_PATHS } from './signup-routes';
 import { SessionError } from './session-error';
 import { SessionRoleProvider } from './session-role-context';
 import { useSessionRole } from './use-session-role';
@@ -61,7 +57,8 @@ function SessionAppFrame({
   const { status, isProfileComplete } = session;
   const queryClient = useQueryClient();
   const shouldCheckConsent =
-    status === 'assigned' && !SIGNUP_FLOW_PATHS.has(pathname);
+    (status === 'assigned' || status === 'unassigned') &&
+    pathname !== '/signup';
   const consent = useCurrentConsentQuery(shouldCheckConsent);
   const consentStatus = consent.isError
     ? 'error'
@@ -74,7 +71,12 @@ function SessionAppFrame({
   const handleConsentCompleted = useCallback(() => {
     queryClient.setQueryData<CurrentConsent>(
       featureKey('consents'),
-      (current) => current && { ...current, consented: true },
+      (current) =>
+        current && {
+          ...current,
+          consented: true,
+          acceptedPolicyVersion: current.policyVersion,
+        },
     );
   }, [queryClient]);
   const consentRequiredDialog = shouldCheckConsent ? (

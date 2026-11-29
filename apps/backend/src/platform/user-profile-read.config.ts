@@ -16,12 +16,6 @@ export const USER_AUTHORITY_SELECT = {
   admin: { select: { userId: true } },
 } as const;
 
-export type UserProfileView = {
-  readonly name: string | null;
-  readonly studentId: string | null;
-  readonly department: string | null;
-};
-
 export type UserProfileNameSource = { readonly name: string | null };
 
 export const STUDENT_MEMBER_WHERE = { type: 'STUDENT' } as const;

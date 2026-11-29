@@ -148,6 +148,7 @@ describe('CollectionSyncService — probe/collect (실 DB)', () => {
         id: MEMBER_USER_ID,
         githubId: MEMBER_GITHUB_ID,
         nickname: 'synthetic-member',
+        type: 'STUDENT',
       },
     });
     await prisma.team.create({

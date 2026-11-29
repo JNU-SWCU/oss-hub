@@ -23,7 +23,7 @@ describe('AdminAccessService mutation guards', () => {
     repository.activeAdminCount = 1;
     repository.target = accessUser({
       id: 'other-admin',
-      ...roleFacts('ADMIN'),
+      ...roleFacts('STUDENT'),
       hasAdminAccess: true,
     });
     const audit = auditLogHarness();
@@ -67,7 +67,7 @@ describe('AdminAccessService mutation guards', () => {
     repository.target = accessUser({
       id: 'admin',
       githubId: ADMIN_GITHUB_ID,
-      ...roleFacts('ADMIN'),
+      ...roleFacts('STUDENT'),
       hasAdminAccess: true,
     });
     const service = new AdminAccessService(

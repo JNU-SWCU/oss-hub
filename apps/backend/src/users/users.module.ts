@@ -23,10 +23,11 @@ import { UsersRepository } from './users.repository';
 import { UsersService } from './users.service';
 import { UserProfileService } from './user-profile.service';
 import { ConsentsController } from './consents.controller';
-import { MemberOnboardingRepository } from './member-onboarding.repository';
+import { StaffAccessRequestRepository } from './staff-access-request.repository';
 import { ConsentsService } from './consents.service';
-import { MemberOnboardingService } from './member-onboarding.service';
-import { OnboardingController } from './onboarding.controller';
+import { StaffAccessRequestService } from './staff-access-request.service';
+import { MemberSignupRepository } from './member-signup.repository';
+import { MemberSignupService } from './member-signup.service';
 import { RoleRequestsController } from './role-requests.controller';
 import { AdminAccessMutationService } from './admin-access-mutation.service';
 import { AdminProfileMutationService } from './admin-profile-mutation.service';
@@ -40,7 +41,6 @@ import { SignupProfileValidationService } from './signup-profile-validation.serv
   controllers: [
     AccountDeactivationController,
     UsersController,
-    OnboardingController,
     RoleRequestsController,
     ConsentsController,
   ],
@@ -69,11 +69,14 @@ import { SignupProfileValidationService } from './signup-profile-validation.serv
     ConsentsService,
     RequiredConsentService,
     SignupProfileValidationService,
-    MemberOnboardingRepository,
-    MemberOnboardingService,
+    StaffAccessRequestRepository,
+    StaffAccessRequestService,
+    MemberSignupRepository,
+    MemberSignupService,
     UserProfileService,
   ],
   exports: [
+    MemberSignupService,
     UsersService,
     ConsentsService,
     AdminAccessMutationService,

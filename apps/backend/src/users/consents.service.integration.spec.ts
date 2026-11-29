@@ -2,9 +2,7 @@ import { RequiredConsentService } from './required-consent.service';
 import { TEST_READ_LIMIT } from '../../test/test-read-limit.config';
 import { UserPolicyRepository } from './user-policy.repository';
 import { assertIsolatedIntegrationDatabase } from '../../test/integration-database.guard';
-import { runProfile } from '../../prisma/seed';
-import { AUTH_SCENARIOS } from '../../prisma/seeds/auth';
-import { prisma, seedGithubId, SeedStats } from '../../prisma/seeds/helpers';
+import { canonicalUserCreate } from './canonical-user-fixture';
 import { PrismaService } from '../platform/prisma.service';
 import { ConsentsService, CURRENT_CONSENT_POLICY } from './consents.service';
 assertIsolatedIntegrationDatabase({
@@ -12,33 +10,36 @@ assertIsolatedIntegrationDatabase({
   runnerSentinel: process.env.OSS_HUB_INTEGRATION_RUNNER,
 });
 const DATABASE_CONNECTION_TIMEOUT_MS = 60000;
-const SEED_RUN_TIMEOUT_MS = 60000;
-const consentRequiredUserId = AUTH_SCENARIOS['consent-required'];
-const consentRequiredGithubId = seedGithubId(consentRequiredUserId);
-const alreadyConsentedUserId = AUTH_SCENARIOS['user-role-unselected'];
-const alreadyConsentedGithubId = seedGithubId(alreadyConsentedUserId);
 const PAST_POLICY_VERSION = '2025-12';
 const allRequiredKeys = CURRENT_CONSENT_POLICY.requiredItems.map(
   (item) => item.key,
 );
-describe('ConsentsService integration (seed auth 시나리오)', () => {
-  const prismaService = new PrismaService();
+describe('ConsentsService integration', () => {
+  const prisma = new PrismaService();
   const service = new ConsentsService(
-    new UserPolicyRepository(prismaService),
+    new UserPolicyRepository(prisma),
     new RequiredConsentService(),
   );
+  let sequence = 0;
+  let consentRequiredUserId: string;
+  let consentRequiredGithubId: bigint;
   beforeAll(async () => {
-    await prismaService.$connect();
-    await runProfile('auth', new SeedStats());
-  }, DATABASE_CONNECTION_TIMEOUT_MS + SEED_RUN_TIMEOUT_MS);
-  afterEach(async () => {
-    await prisma.userPolicy.deleteMany({
-      where: { userId: consentRequiredUserId },
+    await prisma.$connect();
+  }, DATABASE_CONNECTION_TIMEOUT_MS);
+  beforeEach(async () => {
+    sequence += 1;
+    consentRequiredUserId = `test:consent:${sequence}`;
+    consentRequiredGithubId = 9099000000n + BigInt(sequence);
+    await prisma.user.create({
+      data: canonicalUserCreate({
+        id: consentRequiredUserId,
+        githubId: consentRequiredGithubId,
+        nickname: `synthetic-consent-${sequence}`,
+      }),
     });
   });
   afterAll(async () => {
     await prisma.$disconnect();
-    await prismaService.$disconnect();
   });
   it('consent-required 사용자는 현행 정책에 미동의 상태로 조회된다', async () => {
     const status = await service.getCurrent(consentRequiredGithubId);
@@ -56,7 +57,7 @@ describe('ConsentsService integration (seed auth 시나리오)', () => {
       take: TEST_READ_LIMIT,
       where: { userId: consentRequiredUserId },
     });
-    expect(grant.nextUrl).toBe(CURRENT_CONSENT_POLICY.nextUrl);
+    expect(grant.policyVersion).toBe(CURRENT_CONSENT_POLICY.policyVersion);
     expect(rows).toHaveLength(1);
     expect(rows[0]?.policyVersion).toBe(CURRENT_CONSENT_POLICY.policyVersion);
     const status = await service.getCurrent(consentRequiredGithubId);
@@ -119,8 +120,14 @@ describe('ConsentsService integration (seed auth 시나리오)', () => {
       CURRENT_CONSENT_POLICY.policyVersion,
     ]);
   });
-  it('현행 버전에 이미 동의한 seed 사용자(user-role-unselected)는 consented=true다 — 재방문 자동 통과 근거', async () => {
-    const status = await service.getCurrent(alreadyConsentedGithubId);
+  it('현행 버전에 이미 동의한 가입 사용자는 consented=true다', async () => {
+    await prisma.userPolicy.create({
+      data: {
+        userId: consentRequiredUserId,
+        policyVersion: CURRENT_CONSENT_POLICY.policyVersion,
+      },
+    });
+    const status = await service.getCurrent(consentRequiredGithubId);
     expect(status.consented).toBe(true);
   });
   it('과거 버전만 동의한 사용자는 미동의로 보이고, 새 버전 동의가 과거 행을 지우지 않는다', async () => {

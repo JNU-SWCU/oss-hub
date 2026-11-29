@@ -1,4 +1,5 @@
 import { PrismaService } from '../platform/prisma.service';
+import { AdminBootstrapSignupRequiredError } from './admin-bootstrap-signup-required.error';
 import { AdminRepository } from './admin.repository';
 
 function harness(
@@ -6,6 +7,7 @@ function harness(
     readonly admins?: number;
     readonly histories?: number;
     readonly active?: boolean;
+    readonly signup?: 'missing' | 'reset' | 'incomplete';
   } = {},
 ) {
   const grant = jest.fn().mockResolvedValue({});
@@ -22,10 +24,18 @@ function harness(
       create: history,
     },
     user: {
-      findUniqueOrThrow: jest.fn().mockResolvedValue({
-        id: 'bootstrap-user',
-        accountStatus: options.active === false ? 'DEACTIVATED' : 'ACTIVE',
-      }),
+      findUnique: jest.fn().mockResolvedValue(
+        options.signup === 'missing'
+          ? null
+          : {
+              type: options.signup === 'reset' ? null : 'STUDENT',
+              profileCreatedAt:
+                options.signup === undefined ? new Date(0) : null,
+              id: 'bootstrap-user',
+              accountStatus:
+                options.active === false ? 'DEACTIVATED' : 'ACTIVE',
+            },
+      ),
     },
   });
   Object.assign(prisma, {
@@ -88,6 +98,18 @@ describe('explicit administrator bootstrap', () => {
     ).rejects.toThrow('Bootstrap requires an active account');
     expect(grant).not.toHaveBeenCalled();
   });
+
+  it.each(['missing', 'reset', 'incomplete'] as const)(
+    'classifies %s signup',
+    async (signup) => {
+      const { repository, grant, history } = harness({ signup });
+      await expect(
+        repository.bootstrap({ githubId: 123n, operatorReceipt: 'change:125' }),
+      ).rejects.toBeInstanceOf(AdminBootstrapSignupRequiredError);
+      expect(grant).not.toHaveBeenCalled();
+      expect(history).not.toHaveBeenCalled();
+    },
+  );
 
   it('propagates history failure through the transaction instead of returning a grant receipt', async () => {
     const { repository, history } = harness();

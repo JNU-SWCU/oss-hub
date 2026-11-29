@@ -274,7 +274,6 @@ function adminUsersHandlers(store: AdminUsersStore): MemberAccessApiHandlers {
         ],
         acceptedPolicyVersion: '2026-11-01',
         consented: true,
-        nextUrl: '/dashboard/users',
       });
     },
     'GET /api/v1/users/access': async (route) => {

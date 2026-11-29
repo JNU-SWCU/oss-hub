@@ -1,5 +1,5 @@
 import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import { DomainException } from './error-code.error';
 import { AUTH_ERROR_CODES, AuthErrorCode } from '../auth/auth-error-code.error';
 import { AuthConfig } from './auth.config';
@@ -9,7 +9,8 @@ export class OriginGuard implements CanActivate {
   constructor(private readonly config: AuthConfig) {}
 
   canActivate(context: ExecutionContext): boolean {
-    const request = context.switchToHttp().getRequest<Request>();
+    const http = context.switchToHttp();
+    const request = http.getRequest<Request>();
     const origin = request.headers.origin;
     if (origin === this.config.allowedOrigin) {
       return true;
@@ -24,6 +25,9 @@ export class OriginGuard implements CanActivate {
         return true;
       }
     }
+    http
+      .getResponse<Response>()
+      .setHeader('Cache-Control', 'private, no-store');
     throw new DomainException(AUTH_ERROR_CODES[AuthErrorCode.ORIGIN_FORBIDDEN]);
   }
 }

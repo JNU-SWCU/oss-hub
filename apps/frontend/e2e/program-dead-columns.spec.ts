@@ -25,7 +25,6 @@ const consent = {
   ],
   acceptedPolicyVersion: '2026-11-01',
   consented: true,
-  nextUrl: '/dashboard',
 };
 const overview = {
   programId,

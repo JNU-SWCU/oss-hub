@@ -45,7 +45,7 @@ function assignedStaffSession(): SessionRoleState {
     hasAdminAccess: false,
     staffAccessRequestStatus: null,
     staffAccessRequestRejectionReason: null,
-    selectedRole: null,
+
     isProfileComplete: true,
   };
 }

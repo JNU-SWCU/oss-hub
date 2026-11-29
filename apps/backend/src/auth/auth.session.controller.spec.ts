@@ -1,3 +1,5 @@
+import type { MemberSignupService } from '../users/member-signup.service';
+import type { SignupTokenService } from '../platform/signup-token.service';
 import { AuthFlowService } from './auth-flow.service';
 import { randomBytes } from 'node:crypto';
 import { AccountStatus } from '@prisma/client';
@@ -88,6 +90,8 @@ function createController(findMe: jest.Mock): AuthController {
       } as unknown as AuthConfig,
       {} as LoginHistoryService,
       new AuthSessionService(),
+      {} as SignupTokenService,
+      {} as MemberSignupService,
     ),
   );
 }

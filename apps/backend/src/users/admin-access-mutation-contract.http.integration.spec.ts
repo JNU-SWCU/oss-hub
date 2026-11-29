@@ -146,6 +146,35 @@ it('returns 400/ROL_016 for a contradictory pending-request decision', async () 
     RolesErrorCode.INVALID_ACCESS_REQUEST_DECISION,
   );
 });
+it('rejects reactivation of a reset account even when the expected state matches', async () => {
+  const actor = await harness.createUser(
+    'reset-reactivation-actor',
+    'ADMIN',
+    AccountStatus.ACTIVE,
+  );
+  const target = await harness.createUser(
+    'reset-reactivation-target',
+    null,
+    AccountStatus.DEACTIVATED,
+  );
+  const response = await harness.request(
+    'PATCH',
+    `/users/${target.id}/access`,
+    actor.githubId,
+    accessBody({
+      expectedRole: null,
+      desiredRole: null,
+      expectedAccountStatus: AccountStatus.DEACTIVATED,
+    }),
+  );
+  await expectProblem(response, 409, RolesErrorCode.ACCESS_STATE_MISMATCH);
+  await expect(
+    harness.prisma.user.findUniqueOrThrow({
+      where: { id: target.id },
+      select: { type: true, accountStatus: true },
+    }),
+  ).resolves.toEqual({ type: null, accountStatus: AccountStatus.DEACTIVATED });
+});
 it('returns 409/ROL_017 for administrator self-deactivation', async () => {
   const actor = await harness.createUser(
     'self-deactivate',
@@ -437,7 +466,7 @@ async function pendingScenario(label: string) {
   );
   const target = await harness.createUser(
     `${label}-target`,
-    null,
+    'STAFF',
     AccountStatus.ACTIVE,
   );
   const requestId = `${target.id}:pending`;

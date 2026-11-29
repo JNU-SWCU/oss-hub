@@ -113,8 +113,8 @@ export class AdminAccessReadRepository {
       name: user.name,
       studentId: user.studentId,
       department: user.department,
-      memberKind: user.type === 'UNSELECTED' ? null : user.type,
-      selectedMemberKind: user.type === 'UNSELECTED' ? null : user.type,
+      memberKind: user.type,
+      selectedMemberKind: user.type,
       hasAdminAccess: user.admin !== null,
       accountStatus: user.accountStatus,
       createdAt: user.createdAt,
@@ -284,7 +284,7 @@ export type AdminAccessUserUpdate = {
   readonly desiredHasStaffAccess: boolean;
   readonly desiredHasAdminAccess: boolean;
   readonly actorId: string;
-  readonly expectedType: UserType;
+  readonly expectedType: UserType | null;
   readonly expectedApprovalStatus: ApprovalStatus;
   readonly expectedApprovalRequestId: string | null;
 };

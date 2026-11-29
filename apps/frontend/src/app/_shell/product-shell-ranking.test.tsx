@@ -80,7 +80,7 @@ describe('ProductShell ranking fetch', () => {
       status: 'assigned',
       role: 'STUDENT',
       staffAccessRequestStatus: null,
-      selectedRole: null,
+
       isProfileComplete: true,
       retry: () => {},
     });

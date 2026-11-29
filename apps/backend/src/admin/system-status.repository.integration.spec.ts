@@ -36,6 +36,7 @@ beforeAll(async () => {
       id: ADMIN_ID,
       githubId: ADMIN_GITHUB_ID,
       nickname: 'synthetic-system-status-admin',
+      type: 'STUDENT',
       admin: { create: { origin: 'BOOTSTRAP' } },
       accountStatus: 'ACTIVE',
     },
@@ -45,6 +46,7 @@ beforeAll(async () => {
       id,
       githubId: 9_517_000_000_002n + BigInt(index),
       nickname: id,
+      type: 'STUDENT' as const,
     })),
   });
 });
@@ -337,6 +339,7 @@ it('preserves removal peaks and admin change counts across history pages', async
       id: subjectId,
       githubId: 9_517_000_000_004n,
       nickname: subjectId,
+      type: 'STUDENT',
     },
   });
   await seedTeamRemovals(501, weekdayNoon, 0);

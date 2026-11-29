@@ -46,7 +46,7 @@ describe('팀 초대 대상 자격', () => {
       {
         name: null,
         department: null,
-        type: 'UNSELECTED',
+        type: null,
         profileCreatedAt: null,
         accountStatus: AccountStatus.ACTIVE,
       },

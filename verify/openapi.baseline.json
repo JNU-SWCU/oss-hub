@@ -105,6 +105,56 @@
         ]
       }
     },
+    "/api/v1/auth/signup": {
+      "get": {
+        "operationId": "AuthController_getSignup",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignupContextResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Auth"
+        ]
+      },
+      "post": {
+        "operationId": "AuthController_signup",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignupRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignupResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
     "/api/v1/auth/logout": {
       "post": {
         "operationId": "AuthController_logout",
@@ -210,35 +260,6 @@
           "Users"
         ]
       },
-      "post": {
-        "operationId": "UsersController_completeMyProfile",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateMyProfileRequestDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UserProfileResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "Users"
-        ]
-      },
       "patch": {
         "operationId": "UsersController_patchMyProfile",
         "parameters": [],
@@ -266,56 +287,6 @@
         },
         "tags": [
           "Users"
-        ]
-      }
-    },
-    "/api/v1/onboarding/role": {
-      "get": {
-        "operationId": "OnboardingController_getMySelection",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MemberKindSelectionStateResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "Onboarding"
-        ]
-      },
-      "post": {
-        "operationId": "OnboardingController_selectRole",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SelectRoleRequestDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RoleSelectionResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "Onboarding"
         ]
       }
     },
@@ -5819,6 +5790,166 @@
           "isAuthenticated"
         ]
       },
+      "SignupPolicyItemResponseDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "enum": [
+              "PRIVACY_COLLECTION",
+              "GITHUB_ACTIVITY",
+              "ORG_REPOSITORY_TERMS"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "documentUrl": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "documentUrl"
+        ]
+      },
+      "SignupPolicyResponseDto": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SignupPolicyItemResponseDto"
+            }
+          }
+        },
+        "required": [
+          "version",
+          "items"
+        ]
+      },
+      "SignupContextResponseDto": {
+        "type": "object",
+        "properties": {
+          "avatarUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "mode": {
+            "enum": [
+              "NEW",
+              "REENTRY"
+            ],
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "githubLogin": {
+            "type": "string"
+          },
+          "flowId": {
+            "type": "string"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/SignupPolicyResponseDto"
+          }
+        },
+        "required": [
+          "avatarUrl",
+          "mode",
+          "expiresAt",
+          "githubLogin",
+          "flowId",
+          "policy"
+        ]
+      },
+      "SignupRequestDto": {
+        "type": "object",
+        "properties": {
+          "memberKind": {
+            "enum": [
+              "STUDENT",
+              "STAFF"
+            ],
+            "type": "string"
+          },
+          "flowId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "department": {
+            "type": "string"
+          },
+          "departmentType": {
+            "type": "string",
+            "enum": [
+              "DEPARTMENT",
+              "PROGRAM_OFFICE"
+            ]
+          },
+          "studentId": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "staffNumber": {
+            "type": "string"
+          },
+          "policyVersion": {
+            "type": "string"
+          },
+          "acceptedItems": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "memberKind",
+          "flowId",
+          "name",
+          "department",
+          "policyVersion",
+          "acceptedItems"
+        ]
+      },
+      "SignupResponseDto": {
+        "type": "object",
+        "properties": {
+          "memberKind": {
+            "enum": [
+              "STUDENT",
+              "STAFF"
+            ],
+            "type": "string"
+          },
+          "approvalStatus": {
+            "enum": [
+              "NOT_REQUIRED",
+              "PENDING"
+            ],
+            "type": "string"
+          },
+          "sessionIssued": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "memberKind",
+          "approvalStatus",
+          "sessionIssued"
+        ]
+      },
       "LogoutResponseDto": {
         "type": "object",
         "properties": {
@@ -6005,52 +6136,6 @@
           "name"
         ]
       },
-      "MemberKindSelectionStateResponseDto": {
-        "type": "object",
-        "properties": {
-          "selectedRole": {
-            "type": "string",
-            "nullable": true,
-            "enum": [
-              "STUDENT",
-              "STAFF"
-            ]
-          }
-        },
-        "required": [
-          "selectedRole"
-        ]
-      },
-      "SelectRoleRequestDto": {
-        "type": "object",
-        "properties": {
-          "selectedRole": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "selectedRole"
-        ]
-      },
-      "RoleSelectionResponseDto": {
-        "type": "object",
-        "properties": {
-          "selectedRole": {
-            "type": "string",
-            "enum": [
-              "STUDENT",
-              "STAFF"
-            ]
-          },
-          "redirectTo": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "selectedRole",
-          "redirectTo"
-        ]
-      },
       "RoleRequestResponseDto": {
         "type": "object",
         "properties": {
@@ -6151,17 +6236,13 @@
           "acceptedPolicyVersion": {
             "type": "string",
             "nullable": true
-          },
-          "nextUrl": {
-            "type": "string"
           }
         },
         "required": [
           "policyVersion",
           "requiredItems",
           "consented",
-          "acceptedPolicyVersion",
-          "nextUrl"
+          "acceptedPolicyVersion"
         ]
       },
       "CreateConsentRequestDto": {
@@ -6190,15 +6271,11 @@
           },
           "consentedAt": {
             "type": "string"
-          },
-          "nextUrl": {
-            "type": "string"
           }
         },
         "required": [
           "policyVersion",
-          "consentedAt",
-          "nextUrl"
+          "consentedAt"
         ]
       },
       "PendingRequestResponseDto": {
@@ -9300,8 +9377,8 @@
           "membership": {
             "type": "string",
             "enum": [
-              "NONE",
               "MEMBER",
+              "NONE",
               "LEADER"
             ]
           },

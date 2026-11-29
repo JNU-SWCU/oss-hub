@@ -67,7 +67,7 @@ export function ProgramDetailPage({
   const load = () => invalidateProgram(queryClient, programId);
   useEffect(() => {
     if (program?.viewer.role === 'PENDING') {
-      router.replace('/onboarding/pending');
+      router.replace('/signup/pending');
     }
   }, [router, program]);
   useEffect(() => {

@@ -53,7 +53,7 @@ describe('가입 완료 안내 표시', () => {
 
   it('승인 대기로 간 교직원의 표시는 대시보드에서 인정되지 않고 그대로 버려진다', () => {
     const storage = fakeStorage();
-    writeSignupCompletionNotice(storage, '/onboarding/pending');
+    writeSignupCompletionNotice(storage, '/signup/pending');
 
     const shown = takeSignupCompletionNotice(storage, '/dashboard');
 

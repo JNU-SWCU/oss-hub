@@ -5,7 +5,6 @@ import {
   Header,
   Inject,
   Patch,
-  Post,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -24,9 +23,7 @@ export class UsersController {
     @Inject(UsersService)
     private readonly usersService: Pick<
       UsersService,
-      | 'getMyProfile'
-      | 'completeMyProfileFromRequest'
-      | 'patchMyProfileFromRequest'
+      'getMyProfile' | 'patchMyProfileFromRequest'
     >,
   ) {}
 
@@ -38,21 +35,6 @@ export class UsersController {
   ): Promise<UserProfileResponseDto> {
     return UserProfileResponseDto.from(
       await this.usersService.getMyProfile(request.sessionGithubId),
-    );
-  }
-
-  @Post()
-  @Protected()
-  @UseGuards(OriginGuard)
-  async completeMyProfile(
-    @Req() request: SessionIdentity,
-    @Body() body: UpdateMyProfileRequestDto,
-  ): Promise<UserProfileResponseDto> {
-    return UserProfileResponseDto.from(
-      await this.usersService.completeMyProfileFromRequest(
-        request.sessionGithubId,
-        body,
-      ),
     );
   }
 

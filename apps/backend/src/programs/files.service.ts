@@ -1182,7 +1182,7 @@ export class RequirementFilesService {
     if (
       !this.userProfileService.isStaffEligible({
         accountStatus: viewer.accountStatus,
-        memberKind: viewer.type === 'UNSELECTED' ? null : viewer.type,
+        memberKind: viewer.type,
         hasStaffAccess:
           viewer.type === 'STAFF' && viewer.approvalStatus === 'APPROVED',
         isProfileComplete:

@@ -15,8 +15,8 @@ import { assertIsolatedIntegrationDatabase } from '../../test/integration-databa
 import { UserHistoryRepository } from './user-history.repository';
 import type { ConsentsService } from './consents.service';
 import { PrismaService } from '../platform/prisma.service';
-import { MemberOnboardingRepository } from './member-onboarding.repository';
-import { MemberOnboardingService } from './member-onboarding.service';
+import { StaffAccessRequestRepository } from './staff-access-request.repository';
+import { StaffAccessRequestService } from './staff-access-request.service';
 import { canonicalUserCreateFromLabel } from './canonical-user-fixture';
 import { IndependentAuthorityRepository } from './independent-authority.repository';
 import { STAFF_ACCESS_COMMANDS } from './admin-access-query.config';
@@ -53,10 +53,9 @@ const authority = new IndependentAuthorityService(
 const consentsService: Pick<ConsentsService, 'requireCurrent'> = {
   requireCurrent: jest.fn().mockResolvedValue(undefined),
 };
-const roles = new MemberOnboardingService(
-  new MemberOnboardingRepository(prisma, new UserTransitionRepository()),
+const roles = new StaffAccessRequestService(
+  new StaffAccessRequestRepository(prisma, new UserTransitionRepository()),
   consentsService,
-  new UserProfileService(),
 );
 const TEST_PREFIX = 'test:1383:independent-authority-revocation:';
 const GITHUB_ID_BASE = 9013830000n;
@@ -67,7 +66,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await prisma.$disconnect();
 });
-it('화면이 쓰는 회수 API는 REVOKED 행을 남겨 당사자를 역할 선택으로 되돌린다', async () => {
+it('화면이 쓰는 회수 API는 REVOKED 행을 남겨 당사자의 재신청을 허용한다', async () => {
   const actor = await createUser('recovery-actor', 'ADMIN');
   const target = await createUser('recovery-target', 'STAFF');
   const approved = await writeApprovalFixture(prisma, {

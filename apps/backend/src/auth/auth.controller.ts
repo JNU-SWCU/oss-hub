@@ -1,6 +1,8 @@
 import {
+  Body,
   Controller,
   Get,
+  Header,
   HttpCode,
   Post,
   Query,
@@ -17,6 +19,9 @@ import { SessionResponseDto } from './dto/session-response.dto';
 import { OriginGuard } from '../platform/origin.guard';
 import { type OptionalSessionRequest } from './http-auth.types';
 import { OptionalSession, Protected, Public } from './auth-route.decorator';
+import { SignupRequestDto } from './dto/signup-request.dto';
+import { SignupContextResponseDto } from './dto/signup-context-response.dto';
+import { SignupResponseDto } from './dto/signup-response.dto';
 
 @Controller('auth')
 @Protected()
@@ -60,6 +65,25 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ): SessionResponseDto {
     return SessionResponseDto.from(this.authFlow.sessionUser(req.auth, res));
+  }
+
+  @Get('signup')
+  @Public()
+  @Header('Cache-Control', 'private, no-store')
+  async getSignup(@Req() req: Request): Promise<SignupContextResponseDto> {
+    return SignupContextResponseDto.from(await this.authFlow.getSignup(req));
+  }
+
+  @Post('signup')
+  @Public()
+  @Header('Cache-Control', 'private, no-store')
+  @UseGuards(OriginGuard)
+  async signup(
+    @Body() body: SignupRequestDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<SignupResponseDto> {
+    return SignupResponseDto.from(await this.authFlow.signup(req, res, body));
   }
 
   @Post('logout')

@@ -82,7 +82,6 @@ for (const width of [1440, 390]) {
             ],
             acceptedPolicyVersion: '2026-11-01',
             consented: true,
-            nextUrl: '/dashboard',
           }),
         'GET /api/v1/team-invitations/received': (route) =>
           fulfillJson(route, []),

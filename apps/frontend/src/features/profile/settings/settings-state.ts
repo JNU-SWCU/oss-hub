@@ -1,17 +1,17 @@
 import {
   normalizeProfileText,
+  staffNumberError,
   type ProfileRole,
-} from '../profile-requirements';
+} from '@/lib/profile/profile-requirements';
 import {
   createInitialProfileForm,
   toUpdateProfileRequest,
   validateSettingsProfileForm,
-} from '../profile-state';
-import type { UserProfile } from '../types';
+} from '@/lib/profile/profile-state';
+import type { UserProfile } from '@/lib/profile/types';
 import type { SettingsFormErrors, SettingsFormValues } from './types';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const STAFF_NUMBER_MAX_LENGTH = 100;
 
 function isValidNotificationEmail(email: string): boolean {
   return EMAIL_PATTERN.test(email.trim());
@@ -78,19 +78,6 @@ export function toSettingsProfileRequest(
     ...request,
     staffNumber: staffNumber.length > 0 ? staffNumber : null,
   };
-}
-
-function staffNumberError(
-  staffNumber: string,
-  memberKind: ProfileRole | null,
-): string | null {
-  if (memberKind !== 'STAFF') {
-    return null;
-  }
-  const normalized = normalizeProfileText(staffNumber);
-  return Array.from(normalized).length > STAFF_NUMBER_MAX_LENGTH
-    ? `교직원 번호는 ${STAFF_NUMBER_MAX_LENGTH}자 이하로 입력해 주세요.`
-    : null;
 }
 
 export function toSettingsNotificationRequest(values: SettingsFormValues) {

@@ -1,6 +1,6 @@
 import { type StaffAccessRequestStatus } from '../user-contract.config';
 
-import type { StaffAccessRequestRecord } from '../member-onboarding.repository';
+import type { StaffAccessRequestRecord } from '../staff-access-request.repository';
 import { RoleRequestResponseDto } from './role-request-response.dto';
 
 export class MyStaffAccessRequestResponseDto {

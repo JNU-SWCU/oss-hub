@@ -5,7 +5,6 @@ import {
   type DepartmentType,
   type Prisma,
   type User,
-  type UserType,
 } from '@prisma/client';
 import { CONSENT_POLICY_VERSION } from '../../src/users/consents.service';
 import {
@@ -59,23 +58,36 @@ export async function upsertSeedUser(
 ): Promise<User> {
   const { id, role, accountStatus = AccountStatus.ACTIVE } = params;
   const existing = await prisma.user.findUnique({ where: { id } });
-  const profileType = existing?.profileCreatedAt ? existing.type : 'UNSELECTED';
+  const profileType = existing?.profileCreatedAt ? existing.type : null;
   const types = {
     STUDENT: 'STUDENT',
     STAFF: 'STAFF',
-    ADMIN: profileType,
+    ADMIN: 'STAFF',
   } as const;
   const type = role === null ? profileType : types[role];
-  const approvals: Record<UserType, ApprovalStatus> = {
-    UNSELECTED: 'NOT_REQUIRED',
-    STUDENT: 'NOT_REQUIRED',
-    STAFF: role === 'STAFF' ? 'APPROVED' : 'PENDING',
-  };
+  const approvalStatus: ApprovalStatus =
+    type !== 'STAFF'
+      ? 'NOT_REQUIRED'
+      : role === 'STAFF' || role === 'ADMIN'
+        ? 'APPROVED'
+        : 'PENDING';
+  const adminProfile =
+    role === 'ADMIN'
+      ? {
+          name: existing?.name ?? id,
+          department: existing?.department ?? '오픈소스 SW 개발 사업단',
+          departmentType:
+            existing?.departmentType ?? ('PROGRAM_OFFICE' as const),
+          profileCreatedAt: existing?.profileCreatedAt ?? seedNow(),
+          profileUpdatedAt: existing?.profileUpdatedAt ?? seedNow(),
+        }
+      : {};
   const write = {
     nickname: id.replace(/^seed:/, 'seed-').replace(/:/g, '-'),
-    accountStatus,
+    ...adminProfile,
+    accountStatus: type === null ? AccountStatus.DEACTIVATED : accountStatus,
     type,
-    approvalStatus: approvals[type],
+    approvalStatus,
     studentId: type === 'STUDENT' ? undefined : null,
     approvalRequestId: null,
     approvalRequestedAt: null,
@@ -153,6 +165,7 @@ export async function upsertSeedProfile(params: {
       studentId: params.type === 'STUDENT' ? params.studentId : null,
       department: params.department,
       type: params.type,
+      accountStatus: user.type === null ? AccountStatus.ACTIVE : undefined,
       departmentType: params.departmentType ?? departments[params.type],
       approvalStatus: approvals[params.type],
       profileCreatedAt: user.profileCreatedAt ?? seedNow(),

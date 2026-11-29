@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import type { AuthUser } from '../auth/http-auth.types';
 import { AuthConfig } from './auth.config';
+import { SIGNUP_MAX_AGE_SECONDS } from './signup-token.service';
 import { randomBytes, timingSafeEqual, createHash } from 'node:crypto';
 import { SignJWT, jwtVerify } from 'jose';
 
@@ -58,6 +58,20 @@ export class AuthSessionService {
     return secure ? '__Host-oss_session' : 'oss_session_dev';
   }
 
+  signupCookieName(secure: boolean): string {
+    return secure ? '__Host-oss_signup' : 'oss_signup_dev';
+  }
+
+  serializeSignupCookie(secure: boolean, token = ''): string {
+    const cookie = this.serializeCookie(this.signupCookieName(secure), token, {
+      maxAgeSeconds: token ? SIGNUP_MAX_AGE_SECONDS : 0,
+      secure,
+    });
+    if (Buffer.byteLength(cookie) > 3500)
+      throw new Error('Signup cookie exceeds size limit');
+    return cookie;
+  }
+
   selectGithubPrimaryEmail(emails: readonly GithubEmailEntry[]): string | null {
     const primaryVerified = emails.find(
       (entry) => entry.primary && entry.verified,
@@ -71,25 +85,6 @@ export class AuthSessionService {
     }
     const verified = emails.find((entry) => entry.verified);
     return verified?.email ?? null;
-  }
-
-  loginLandingUrl(
-    frontendUrl: string,
-    login: {
-      readonly user: Pick<
-        AuthUser,
-        'memberKind' | 'hasStaffAccess' | 'hasAdminAccess' | 'isProfileComplete'
-      >;
-      readonly isNew: boolean;
-    },
-  ): string {
-    const needsOnboarding =
-      login.isNew ||
-      !hasAssignedAccess(login.user) ||
-      !login.user.isProfileComplete;
-    return needsOnboarding
-      ? `${frontendUrl}${ONBOARDING_ENTRY_PATH}`
-      : frontendUrl;
   }
 
   createFlowState(): OauthFlowState {
@@ -213,16 +208,6 @@ export class AuthSessionService {
       hasSessionCookie: true,
     };
   }
-}
-
-const ONBOARDING_ENTRY_PATH = '/consent';
-
-function hasAssignedAccess(
-  user: Pick<AuthUser, 'memberKind' | 'hasStaffAccess' | 'hasAdminAccess'>,
-): boolean {
-  return (
-    user.memberKind === 'STUDENT' || user.hasStaffAccess || user.hasAdminAccess
-  );
 }
 
 const SEGMENT_RE = /^[A-Za-z0-9_-]{43}$/;

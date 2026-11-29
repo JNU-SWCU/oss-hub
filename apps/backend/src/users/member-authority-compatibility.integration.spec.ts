@@ -9,11 +9,12 @@ import { assertIsolatedIntegrationDatabase } from '../../test/integration-databa
 import {
   compatibilityAccess as access,
   compatibilityPrisma as prisma,
-  compatibilityUsers as users,
   ACTIVE_ACCESS_STATE,
-  completeStaff,
+  signUpStaff,
   createAdmin,
-  createOnboardingUser,
+  createSignedUpUser,
+  register,
+  signupContext,
   pendingRequest,
   storedMember,
 } from './member-authority-compatibility.integration-support';
@@ -28,9 +29,8 @@ beforeAll(async () => {
 afterAll(async () => {
   await prisma.$disconnect();
 });
-it('student completion writes canonical profile and authority defaults atomically', async () => {
-  const user = await createOnboardingUser('student', MemberKind.STUDENT);
-  await users.completeMyProfile(user.githubId, {
+it('student signup writes canonical profile and authority defaults atomically', async () => {
+  const user = await createSignedUpUser('student', MemberKind.STUDENT, {
     name: '  합성 학생  ',
     studentId: '801001',
     phone: '80000801001',
@@ -46,9 +46,8 @@ it('student completion writes canonical profile and authority defaults atomicall
     admin: null,
   });
 });
-it('staff completion writes program-office affiliation, null student ID, defaults, and one pending request atomically', async () => {
-  const user = await createOnboardingUser('staff', MemberKind.STAFF);
-  await users.completeMyProfile(user.githubId, {
+it('staff signup writes program-office affiliation, null student ID, defaults, and one pending request atomically', async () => {
+  const user = await createSignedUpUser('staff', MemberKind.STAFF, {
     name: '  합성 교직원  ',
     departmentType: DepartmentType.PROGRAM_OFFICE,
     department: '  합성 사업단  ',
@@ -71,7 +70,7 @@ it('staff completion writes program-office affiliation, null student ID, default
 });
 it('approval grants staff access without changing staff member kind or admin access', async () => {
   const actor = await createAdmin('approval-actor');
-  const target = await completeStaff('approval-target');
+  const target = await signUpStaff('approval-target');
   const request = await pendingRequest(target.id);
   await access.patchAccess(actor.githubId, target.id, {
     ...ACTIVE_ACCESS_STATE,
@@ -91,7 +90,7 @@ it('approval grants staff access without changing staff member kind or admin acc
 });
 it('rejection keeps staff access disabled without erasing staff member kind', async () => {
   const actor = await createAdmin('rejection-actor');
-  const target = await completeStaff('rejection-target');
+  const target = await signUpStaff('rejection-target');
   const request = await pendingRequest(target.id);
   await access.patchAccess(actor.githubId, target.id, {
     ...ACTIVE_ACCESS_STATE,
@@ -114,7 +113,7 @@ it('rejection keeps staff access disabled without erasing staff member kind', as
 });
 it('revocation removes staff access without erasing staff member kind or granting admin access', async () => {
   const actor = await createAdmin('revocation-actor');
-  const target = await completeStaff('revocation-target');
+  const target = await signUpStaff('revocation-target');
   const request = await pendingRequest(target.id);
   await access.patchAccess(actor.githubId, target.id, {
     ...ACTIVE_ACCESS_STATE,
@@ -147,16 +146,16 @@ it('revocation removes staff access without erasing staff member kind or grantin
 });
 it('admin grant stays independent from student membership and staff access', async () => {
   const actor = await createAdmin('admin-grant-actor');
-  const target = await createOnboardingUser(
+  const target = await createSignedUpUser(
     'student-admin-target',
     MemberKind.STUDENT,
+    {
+      name: '합성 학생 관리자',
+      studentId: '801010',
+      phone: '80000801010',
+      department: '인공지능학부',
+    },
   );
-  await users.completeMyProfile(target.githubId, {
-    name: '합성 학생 관리자',
-    studentId: '801010',
-    phone: '80000801010',
-    department: '인공지능학부',
-  });
   await access.patchAccess(actor.githubId, target.id, {
     ...ACTIVE_ACCESS_STATE,
     expectedRole: 'STUDENT',
@@ -169,56 +168,50 @@ it('admin grant stays independent from student membership and staff access', asy
     admin: { userId: target.id },
   });
 });
-it('concurrent completion allows exactly one atomic winner', async () => {
-  const target = await createOnboardingUser(
-    'concurrent-target',
-    MemberKind.STUDENT,
-  );
-  const complete = () =>
-    users.completeMyProfile(target.githubId, {
+it('concurrent signup allows exactly one atomic winner', async () => {
+  const context = signupContext('concurrent-target');
+  const signUp = () =>
+    register(context, MemberKind.STUDENT, {
       name: '합성 동시 학생',
       studentId: '801011',
       phone: '80000801011',
       department: '인공지능학부',
     });
-  const results = await Promise.allSettled([complete(), complete()]);
-  expect(results.filter(({ status }) => status === 'fulfilled')).toHaveLength(
-    1,
+  const results = await Promise.all([signUp(), signUp()]);
+  expect(results.map(({ kind }) => kind)).toEqual(
+    expect.arrayContaining(['registered', 'ALREADY_MEMBER']),
   );
-  expect(results.filter(({ status }) => status === 'rejected')).toHaveLength(1);
-  await expect(storedMember(target.id)).resolves.toMatchObject({
+  await expect(
+    prisma.user.findUnique({
+      where: { githubId: BigInt(context.githubId) },
+      select: { type: true, studentId: true, name: true },
+    }),
+  ).resolves.toMatchObject({
     type: MemberKind.STUDENT,
     studentId: '801011',
     name: '합성 동시 학생',
   });
 });
-it('duplicate student ID completion fails closed without partial writes', async () => {
-  const first = await createOnboardingUser(
-    'duplicate-first',
-    MemberKind.STUDENT,
-  );
-  const second = await createOnboardingUser(
-    'duplicate-second',
-    MemberKind.STUDENT,
-  );
-  await users.completeMyProfile(first.githubId, {
+it('duplicate student ID signup fails closed without partial writes', async () => {
+  const input = {
     name: '합성 첫 학생',
     studentId: '801012',
     phone: '80000801012',
     department: '인공지능학부',
-  });
-  const completion = users.completeMyProfile(second.githubId, {
-    name: '합성 둘째 학생',
-    studentId: '801012',
-    phone: '80000801013',
-    department: '인공지능학부',
-  });
-  await expect(completion).rejects.toMatchObject({
-    errorCode: { code: 'USR_004', status: 409 },
-  });
-  await expect(storedMember(second.id)).resolves.toMatchObject({
-    profileCreatedAt: null,
-    approvalStatus: 'NOT_REQUIRED',
-    admin: null,
-  });
+  };
+  await createSignedUpUser('duplicate-first', MemberKind.STUDENT, input);
+  const context = signupContext('duplicate-second');
+  await expect(
+    register(context, MemberKind.STUDENT, {
+      ...input,
+      name: '합성 둘째 학생',
+      phone: '80000801013',
+    }),
+  ).resolves.toEqual({ kind: 'STUDENT_ID_TAKEN' });
+  await expect(
+    prisma.user.findUnique({
+      where: { githubId: BigInt(context.githubId) },
+      select: { id: true },
+    }),
+  ).resolves.toBeNull();
 });

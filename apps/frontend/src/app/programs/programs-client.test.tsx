@@ -40,7 +40,7 @@ function assigned(
     hasAdminAccess,
     staffAccessRequestStatus: null,
     staffAccessRequestRejectionReason: null,
-    selectedRole: null,
+
     isProfileComplete,
     retry: () => {},
   };

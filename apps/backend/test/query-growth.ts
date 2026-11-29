@@ -147,7 +147,6 @@ export async function startQueryGrowthApp(
         GITHUB_OAUTH_CALLBACK_URL: `${FRONTEND_ORIGIN}/api/v1/auth/github/callback`,
         GITHUB_OAUTH_CLIENT_ID: 'query-growth-client',
         GITHUB_OAUTH_CLIENT_SECRET: 'query-growth-secret',
-        AUTH_INITIAL_ROLES: '',
         MAIL_MODE: 'dry-run',
       }),
     )

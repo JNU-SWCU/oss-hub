@@ -16,7 +16,6 @@ const currentConsentResponse = {
   ],
   consented: false,
   acceptedPolicyVersion: null,
-  nextUrl: '/next-from-server',
 };
 
 afterEach(() => {
@@ -76,7 +75,6 @@ test('완료 동의를 JSON 본문과 함께 전송하고 서버 응답 경로�
       JSON.stringify({
         policyVersion: 'policy-test-v2',
         consentedAt: '2026-07-21T00:00:00.000Z',
-        nextUrl: '/destination-from-response',
       }),
       {
         status: 200,
@@ -94,7 +92,6 @@ test('완료 동의를 JSON 본문과 함께 전송하고 서버 응답 경로�
   ).resolves.toEqual({
     policyVersion: 'policy-test-v2',
     consentedAt: '2026-07-21T00:00:00.000Z',
-    nextUrl: '/destination-from-response',
   });
   expect(fetchMock).toHaveBeenCalledOnce();
   expect(fetchMock).toHaveBeenCalledWith(apiPath('consents'), {
@@ -115,7 +112,6 @@ test('알 수 없는 현재 정책 응답을 안전한 타입 오류로 거부�
         requiredItems: [{ key: 'ALPHA', label: '항목' }],
         consented: false,
         acceptedPolicyVersion: null,
-        nextUrl: '/next-from-server',
       }),
       {
         status: 200,
@@ -128,30 +124,6 @@ test('알 수 없는 현재 정책 응답을 안전한 타입 오류로 거부�
   await expect(getCurrentConsent()).rejects.toBeInstanceOf(
     ConsentResponseError,
   );
-});
-
-test('외부 성공 경로가 섞인 저장 응답을 내비게이션 전에 거부한다', async () => {
-  const fetchMock = vi.fn().mockResolvedValue(
-    new Response(
-      JSON.stringify({
-        policyVersion: 'policy-test-v2',
-        consentedAt: '2026-07-21T00:00:00.000Z',
-        nextUrl: 'https://example.test/untrusted',
-      }),
-      {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      },
-    ),
-  );
-  vi.stubGlobal('fetch', fetchMock);
-
-  await expect(
-    acceptConsent({
-      policyVersion: 'policy-test-v2',
-      acceptedItems: ['ALPHA', 'BETA'],
-    }),
-  ).rejects.toBeInstanceOf(ConsentResponseError);
 });
 
 test.each([

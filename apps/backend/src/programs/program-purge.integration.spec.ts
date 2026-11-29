@@ -300,6 +300,7 @@ async function ensureGlobalActors(): Promise<void> {
       id: `${PREFIX}global:admin`,
       githubId: ADMIN_GITHUB_ID,
       nickname: 'synthetic-purge7-admin',
+      type: MemberKind.STUDENT,
       accountStatus: AccountStatus.ACTIVE,
       ...{ admin: { create: { origin: 'MIGRATION' as const } } },
     },

@@ -14,7 +14,7 @@ function state(overrides: Partial<SessionRoleState> = {}): SessionRoleState {
     hasAdminAccess: false,
     staffAccessRequestStatus: null,
     staffAccessRequestRejectionReason: null,
-    selectedRole: null,
+
     isProfileComplete: false,
     ...overrides,
   };
@@ -38,7 +38,6 @@ describe('isSettingsOpenForStaffAwaitingRole', () => {
           state({
             status: 'unassigned',
             staffAccessRequestStatus,
-            selectedRole: 'STAFF',
           }),
         ),
       ).toBe(true);
@@ -55,13 +54,12 @@ describe('isSettingsOpenForStaffAwaitingRole', () => {
 
   it.each(['STUDENT', 'STAFF'] as const)(
     '가입 중 %s를 고르기만 한 사용자에게는 열지 않는다',
-    (selectedRole) => {
+    () => {
       expect(
         isSettingsOpenForStaffAwaitingRole(
           state({
             status: 'unassigned',
             staffAccessRequestStatus: null,
-            selectedRole,
           }),
         ),
       ).toBe(false);

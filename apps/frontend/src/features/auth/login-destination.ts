@@ -5,8 +5,6 @@ const MAX_AGE_MS = 10 * 60 * 1000;
 const EXCLUDED = [
   '/signup',
   '/logout',
-  '/consent',
-  '/onboarding',
   '/api',
   '/auth',
   '/account-deactivated',

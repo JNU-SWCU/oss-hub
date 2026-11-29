@@ -61,7 +61,7 @@ function mockSession(
     hasAdminAccess: overrides.hasAdminAccess ?? role === 'ADMIN',
     staffAccessRequestStatus: overrides.staffAccessRequestStatus ?? null,
     staffAccessRequestRejectionReason: null,
-    selectedRole: null,
+
     isProfileComplete: overrides.isProfileComplete ?? false,
     retry: () => {},
   });
@@ -210,7 +210,7 @@ describe('AccountSlot', () => {
   });
 
   it('역할은 배정됐지만 프로필을 마치지 않은 사용자에게는 역할칩을 붙이지 않는다', () => {
-    mocks.usePathname.mockReturnValue('/onboarding/profile');
+    mocks.usePathname.mockReturnValue('/signup');
     mockSession({
       status: 'assigned',
       role: 'STUDENT',
@@ -230,7 +230,7 @@ describe('AccountSlot', () => {
       status: 'unassigned',
       role: null,
       staffAccessRequestStatus: 'PENDING',
-      isProfileComplete: false,
+      isProfileComplete: true,
     });
 
     const html = renderToStaticMarkup(<AccountSlot />);

@@ -2,10 +2,7 @@ import { SignupProfileValidationService } from './signup-profile-validation.serv
 import { DepartmentType, MemberKind } from './user-contract.config';
 import { DomainException } from '../platform/error-code.error';
 import { SystemErrorCode } from '../platform/system-error-code.error';
-import type {
-  ProfileCompletionOutcome,
-  UsersRepositoryPort,
-} from './users.repository';
+import type { UsersRepositoryPort } from './users.repository';
 import type { PatchUserProfileInput } from './profile-validation.config';
 import { UsersService } from './users.service';
 import { HistoryMetadataService } from '../platform/history-metadata.service';
@@ -34,7 +31,6 @@ type StoredUser = {
 function buildService(
   overrides: {
     readonly user?: StoredUser | null;
-    readonly completed?: ProfileCompletionOutcome;
     readonly studentIdFill?: StudentIdFillOutcome;
     readonly consentError?: Error;
   } = {},
@@ -57,9 +53,6 @@ function buildService(
         }
       : overrides.user,
   );
-  const completeProfileIfUnchanged = jest
-    .fn()
-    .mockResolvedValue(overrides.completed ?? 'completed');
   const updateProfileFields = jest.fn().mockResolvedValue(undefined);
   const fillStudentId = jest
     .fn()
@@ -67,7 +60,6 @@ function buildService(
   const repository: UsersRepositoryPort = {
     findByGithubId,
     listParticipationMemberships: jest.fn().mockResolvedValue([]),
-    completeProfileIfUnchanged,
     fillStudentId,
     updateProfileFields,
   };
@@ -83,7 +75,6 @@ function buildService(
     ),
     requireCurrent,
     findByGithubId,
-    completeProfileIfUnchanged,
     fillStudentId,
     updateProfileFields,
   };
@@ -129,10 +120,9 @@ describe('기존 데이터 호환', () => {
       phone: null,
       memberKind: MemberKind.STAFF,
     };
-    const { service, updateProfileFields, completeProfileIfUnchanged } =
-      buildService({
-        user: existingStaff,
-      });
+    const { service, updateProfileFields } = buildService({
+      user: existingStaff,
+    });
     const profile = await service.patchMyProfile(githubId, {
       name: '수정된 이름',
       department: '소프트웨어공학과',
@@ -158,7 +148,6 @@ describe('기존 데이터 호환', () => {
       expect.any(Function),
       expect.any(Function),
     );
-    expect(completeProfileIfUnchanged).not.toHaveBeenCalled();
   });
   it('관리자 갱신도 이름·학과를 함께 보낸다', async () => {
     const existingAdmin = {

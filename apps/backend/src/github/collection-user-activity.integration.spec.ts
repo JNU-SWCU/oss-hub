@@ -92,6 +92,7 @@ describe('사람 축 활동 수집 sweep (실 Postgres)', () => {
         id: `${SEED_PREFIX}-${githubId.toString()}`,
         githubId,
         nickname,
+        type: 'STUDENT',
         accountStatus,
       },
     });

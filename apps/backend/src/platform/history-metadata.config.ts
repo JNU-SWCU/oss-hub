@@ -2,7 +2,6 @@ import type {
   AccountStatus,
   ProgramLifecycle,
   RepositoryVisibility,
-  UserType,
 } from '@prisma/client';
 import type { AuthorityLabel } from '../users/authority-label.types';
 import type {
@@ -210,8 +209,8 @@ export type HistoryAuditMetadataView =
   | {
       readonly schemaVersion: 1;
       readonly recordKind: 'TYPE_SELECTION';
-      readonly before: UserType;
-      readonly after: UserType;
+      readonly before: string;
+      readonly after: string;
     }
   | {
       readonly schemaVersion: 1;

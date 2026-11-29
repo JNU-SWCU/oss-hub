@@ -1,6 +1,6 @@
 import { type StaffAccessRequestStatus } from '../user-contract.config';
 
-import type { StaffAccessRequestRecord } from '../member-onboarding.repository';
+import type { StaffAccessRequestRecord } from '../staff-access-request.repository';
 
 export class RoleRequestResponseDto {
   declare readonly requestedRole: 'STAFF';

@@ -125,6 +125,7 @@ describe('account self-deactivation integration', () => {
           id,
           githubId,
           nickname: `${id}-login`,
+          type: MemberKind.STUDENT,
         };
       }),
     });

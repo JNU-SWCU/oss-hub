@@ -1,7 +1,6 @@
 import type { ErrorCode } from '../platform/error-code.error';
 
 export enum UsersErrorCode {
-  PROFILE_ALREADY_COMPLETE = 'USR_001',
   PROFILE_INCOMPLETE = 'USR_002',
   STUDENT_ID_IMMUTABLE = 'USR_003',
   STUDENT_ID_TAKEN = 'USR_004',
@@ -10,21 +9,15 @@ export enum UsersErrorCode {
   LAST_ACTIVE_ADMIN = 'USR_007',
   STUDENT_ID_TAKEN_BY_ADMIN = 'USR_008',
   PROFILE_UPDATE_CONFLICT = 'USR_009',
-  PROFILE_COMPLETE_REQUIRES_POST = 'USR_010',
   LEGACY_RECLASSIFICATION_NOT_FOUND = 'USR_011',
   LEGACY_RECLASSIFICATION_CONFLICT = 'USR_012',
 }
 
 export const USERS_ERROR_CODES: Record<UsersErrorCode, ErrorCode> = {
-  [UsersErrorCode.PROFILE_ALREADY_COMPLETE]: {
-    code: UsersErrorCode.PROFILE_ALREADY_COMPLETE,
-    status: 409,
-    message: '온보딩 프로필이 이미 저장되었습니다.',
-  },
   [UsersErrorCode.PROFILE_INCOMPLETE]: {
     code: UsersErrorCode.PROFILE_INCOMPLETE,
     status: 409,
-    message: '역할을 선택하기 전에 온보딩 프로필을 완료해 주세요.',
+    message: '가입을 먼저 마쳐 주세요.',
   },
   [UsersErrorCode.STUDENT_ID_IMMUTABLE]: {
     code: UsersErrorCode.STUDENT_ID_IMMUTABLE,
@@ -67,12 +60,6 @@ export const USERS_ERROR_CODES: Record<UsersErrorCode, ErrorCode> = {
       '다른 관리자가 동시에 같은 사용자의 프로필을 수정하고 있어 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.',
   },
 
-  [UsersErrorCode.PROFILE_COMPLETE_REQUIRES_POST]: {
-    code: UsersErrorCode.PROFILE_COMPLETE_REQUIRES_POST,
-    status: 409,
-    message:
-      '가입을 마치려면 이름과 학과를 한 번에 보내야 합니다. 부분 수정으로는 가입할 수 없습니다.',
-  },
   [UsersErrorCode.LEGACY_RECLASSIFICATION_NOT_FOUND]: {
     code: UsersErrorCode.LEGACY_RECLASSIFICATION_NOT_FOUND,
     status: 404,

@@ -8,72 +8,33 @@ import { SIGNUP_FLOW_PATHS } from './signup-routes';
 
 const OUTSIDE = '/programs';
 
-const INSIDE = '/consent';
+const INSIDE = '/signup';
 
 function state(
   overrides: Partial<SignupCompletionState> = {},
 ): SignupCompletionState {
   return {
     status: 'unassigned',
-    staffAccessRequestStatus: null,
     isProfileComplete: false,
     ...overrides,
   };
 }
 
 describe('isSignupComplete', () => {
-  it('승인 대기 교직원은 역할이 없어도 회원이다', () => {
-    expect(
-      isSignupComplete(
-        state({ status: 'unassigned', staffAccessRequestStatus: 'PENDING' }),
-      ),
-    ).toBe(true);
-  });
-
-  it('승인 대기 교직원은 가입 화면 밖에서도 계정 표식을 유지한다', () => {
-    expect(
-      shouldShowAccountSlot(
-        state({ status: 'unassigned', staffAccessRequestStatus: 'PENDING' }),
-        OUTSIDE,
-      ),
-    ).toBe(true);
-  });
-
-  it('승인된 요청을 든 미배정 사용자도 회원으로 본다', () => {
-    expect(
-      isSignupComplete(
-        state({ status: 'unassigned', staffAccessRequestStatus: 'APPROVED' }),
-      ),
-    ).toBe(true);
-  });
-
-  it('로그인·약관 동의만 한 사람은 회원이 아니다', () => {
-    expect(isSignupComplete(state({ staffAccessRequestStatus: null }))).toBe(
-      false,
-    );
-  });
-
-  it.each(['REJECTED', 'REVOKED'] as const)(
-    '%s 요청은 가입을 마친 것으로 보지 않는다',
-    (staffAccessRequestStatus) => {
-      expect(isSignupComplete(state({ staffAccessRequestStatus }))).toBe(false);
+  it.each(['assigned', 'unassigned'] as const)(
+    'requires a complete profile for %s members regardless of approval',
+    (status) => {
+      expect(isSignupComplete(state({ status, isProfileComplete: true }))).toBe(
+        true,
+      );
+      expect(
+        isSignupComplete(state({ status, isProfileComplete: false })),
+      ).toBe(false);
     },
   );
 
-  it('역할만 배정되고 프로필이 비어 있으면 회원이 아니다', () => {
-    expect(
-      isSignupComplete(state({ status: 'assigned', isProfileComplete: false })),
-    ).toBe(false);
-  });
-
-  it('역할과 프로필을 모두 마치면 회원이다', () => {
-    expect(
-      isSignupComplete(state({ status: 'assigned', isProfileComplete: true })),
-    ).toBe(true);
-  });
-
   it.each(['loading', 'error', 'anonymous'] as const)(
-    '%s 상태는 회원으로 보지 않는다',
+    'does not treat %s as a member',
     (status) => {
       expect(isSignupComplete(state({ status }))).toBe(false);
     },

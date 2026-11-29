@@ -1,6 +1,4 @@
 import { userAuditRows } from './user-history.integration-fixture';
-import { flatProfileFixture } from './canonical-user-fixture';
-import { DepartmentType, MemberKind } from './user-contract.config';
 import {
   AccountStatus,
   ApplicationStatus,
@@ -294,7 +292,7 @@ it('lets STAFF read the pending queue but not the directory', async () => {
   );
   const pending = await harness.createUser(
     'queue-pending',
-    null,
+    'STAFF',
     AccountStatus.ACTIVE,
   );
   const student = await harness.createUser(
@@ -325,29 +323,9 @@ it('lets STAFF approve a pending request and rejects SET_ROLE', async () => {
   );
   const pending = await harness.createUser(
     'approve-pending',
-    null,
+    'STAFF',
     AccountStatus.ACTIVE,
   );
-  const pendingProfile = {
-    name: '합성 승인 대상',
-    studentId: '813017',
-    department: '소프트웨어공학과',
-    memberKind: MemberKind.STUDENT,
-    departmentType: DepartmentType.DEPARTMENT,
-  };
-  await harness.prisma.user.update({
-    where: { id: pending.id },
-    data: {
-      approvalRequestId: null,
-      approvalRequestedAt: null,
-      approvalDecidedAt: null,
-      approvalDecidedById: null,
-      approvalReason: null,
-      ...flatProfileFixture(pendingProfile),
-      type: MemberKind.STUDENT,
-      approvalStatus: 'NOT_REQUIRED',
-    },
-  });
   const request = await harness.createPendingRequest(pending.id);
   const student = await harness.createUser(
     'approve-student',
@@ -418,7 +396,7 @@ it('withholds a pending applicant participations from STAFF and returns them to 
   );
   const applicant = await harness.createUser(
     'privacy-applicant',
-    null,
+    'STAFF',
     AccountStatus.ACTIVE,
   );
   await harness.createPendingRequest(applicant.id);

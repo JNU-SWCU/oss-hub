@@ -1,5 +1,5 @@
 import { Prisma } from '@prisma/client';
-import { buildRow } from '../auth/auth.repository.spec-support';
+import { buildRow } from './member-registration-reset.spec-support';
 import { PrismaService } from '../platform/prisma.service';
 import { PrismaSerializationRetryRepository } from '../platform/prisma-serialization-retry.repository';
 import { AdminAccessRepository } from './admin-access.repository';
@@ -31,17 +31,27 @@ function harness() {
     user: {
       count,
       findUnique: () => Promise.resolve(row),
-      updateMany: jest
-        .fn()
-        .mockImplementation(
-          (args: { where: Partial<typeof row>; data: Partial<typeof row> }) => {
-            const matches = Object.entries(args.where).every(
-              ([key, value]) => Reflect.get(row, key) === value,
-            );
-            if (matches) row = { ...row, ...args.data };
-            return Promise.resolve({ count: matches ? 1 : 0 });
-          },
-        ),
+      updateMany: jest.fn().mockImplementation(
+        (args: {
+          where: Partial<typeof row>;
+          data: Partial<Omit<typeof row, 'sessionVersion'>> & {
+            sessionVersion: { increment: number };
+          };
+        }) => {
+          const matches = Object.entries(args.where).every(
+            ([key, value]) => Reflect.get(row, key) === value,
+          );
+          if (matches) {
+            const { sessionVersion, ...fields } = args.data;
+            row = {
+              ...row,
+              ...fields,
+              sessionVersion: row.sessionVersion + sessionVersion.increment,
+            };
+          }
+          return Promise.resolve({ count: matches ? 1 : 0 });
+        },
+      ),
     },
     userHistory: { create: history },
     teamHistory: { findFirst: jest.fn().mockResolvedValue(null) },
@@ -153,7 +163,8 @@ it.each(['PENDING', 'APPROVED'] as const)(
       expect(await store.resetRegistration(target, 'actor')).toBe(true);
     });
     expect(h.row()).toMatchObject({
-      type: 'UNSELECTED',
+      type: null,
+      accountStatus: 'DEACTIVATED',
       name: null,
       studentId: null,
       phone: null,
@@ -168,7 +179,7 @@ it.each(['PENDING', 'APPROVED'] as const)(
       approvalDecidedAt: null,
       approvalDecidedById: null,
       approvalReason: null,
-      sessionVersion: 0,
+      sessionVersion: 1,
     });
     const recorded: unknown = h.history.mock.calls[0]?.[0];
     expect(recorded).toMatchObject({
@@ -188,7 +199,7 @@ it('does not write a request history when the conditional update loses', async (
   await h.repository.withTransaction(async (store) => {
     const target = await store.findTargetForUpdate('target');
     if (!target) throw new Error('Missing fixture');
-    h.setRow({ ...h.row(), type: 'STAFF', approvalStatus: 'PENDING' });
+    h.setRow({ ...h.row(), accountStatus: 'DEACTIVATED' });
     expect(await store.resetRegistration(target, 'actor')).toBe(false);
   });
   expect(h.history).not.toHaveBeenCalled();

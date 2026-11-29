@@ -24,7 +24,6 @@ const mocks = vi.hoisted(() => ({
   usePathname: vi.fn(() => '/dashboard'),
   useSearchParams: vi.fn(() => new URLSearchParams()),
   fetchMyStaffAccessRequest: vi.fn(),
-  fetchMyRoleSelection: vi.fn(),
   getMyProfile: vi.fn(),
   getMyNotificationChannel: vi.fn(),
   useSession: vi.fn(),
@@ -60,9 +59,8 @@ vi.mock('next/link', () => ({
   ),
 }));
 
-vi.mock('@/features/roles/onboarding/api', () => ({
+vi.mock('@/features/signup/staff-request-api', () => ({
   fetchMyStaffAccessRequest: mocks.fetchMyStaffAccessRequest,
-  fetchMyRoleSelection: mocks.fetchMyRoleSelection,
   selectRole: vi.fn(),
   requestStaffRole: vi.fn(),
 }));
@@ -92,11 +90,10 @@ vi.mock('@/features/auth/use-session', () => ({
 }));
 
 import { AppFrame } from './app-frame';
-import { onboardingPathFor } from './onboarding-route';
 import DashboardPage from '../dashboard/page';
-import OnboardingPendingPage from '../onboarding/pending/page';
+import SignupPendingPage from '../signup/pending/page';
 import SettingsPage from '../settings/page';
-import { SETTINGS_ONBOARDING_NOTICE_HEADING } from '../settings/settings-onboarding-notice';
+import { SETTINGS_STAFF_APPROVAL_NOTICE_HEADING } from '../settings/settings-staff-approval-notice';
 import {
   ACCESS_DENIED_HEADING,
   ASSIGNED_PERSONAS,
@@ -132,7 +129,6 @@ describe('면이 없는 회원의 화면 도달', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     mocks.usePathname.mockReturnValue('/dashboard');
-    mocks.fetchMyRoleSelection.mockResolvedValue({ selectedRole: null });
     mocks.fetchMyStaffAccessRequest.mockResolvedValue(null);
     mocks.getMyProfile.mockResolvedValue({
       name: '합성 사용자',
@@ -200,7 +196,7 @@ describe('면이 없는 회원의 화면 도달', () => {
         const { text, redirects } = await mount(<DashboardPage />);
 
         expect(text).not.toContain(ACCESS_DENIED_HEADING);
-        expect(redirects).toContain(onboardingPathFor(status));
+        expect(redirects).toContain('/signup/pending');
       },
     );
 
@@ -236,7 +232,7 @@ describe('면이 없는 회원의 화면 도달', () => {
     });
 
     it('승인 대기 화면은 사정을 설명하고 어디로도 보내지 않는다', async () => {
-      const { text, redirects } = await mount(<OnboardingPendingPage />);
+      const { text, redirects } = await mount(<SignupPendingPage />);
 
       expect(redirects).toEqual([]);
       expect(mocks.refresh).not.toHaveBeenCalled();
@@ -249,11 +245,9 @@ describe('면이 없는 회원의 화면 도달', () => {
 
     it('대시보드에서 출발해도 한 번의 이동으로 멈춘다', async () => {
       const departure = await mount(<DashboardPage />);
-      const arrival = await mount(<OnboardingPendingPage />);
+      const arrival = await mount(<SignupPendingPage />);
 
-      expect([...new Set(departure.redirects)]).toEqual([
-        '/onboarding/pending',
-      ]);
+      expect([...new Set(departure.redirects)]).toEqual(['/signup/pending']);
       expect(departure.text).not.toContain(ACCESS_DENIED_HEADING);
       expect(arrival.redirects).toEqual([]);
     });
@@ -268,15 +262,19 @@ describe('면이 없는 회원의 화면 도달', () => {
         staffAccessRequest({ status: 'PENDING' }),
       );
 
-      const { text, redirects } = await mount(<OnboardingPendingPage />);
+      const { text, redirects } = await mount(<SignupPendingPage />);
 
       expect(redirects).toEqual([]);
       expect(text).toContain('교직원 승인을 기다리고 있습니다');
     });
 
-    it.each(['REJECTED', 'REVOKED', null] as const)(
-      '%s 상태는 승인 대기 화면에 머무르지 않고 역할 선택으로 간다',
-      async (status) => {
+    it.each([
+      ['REJECTED', '다시 승인 요청하기'],
+      ['REVOKED', '다시 승인 요청하기'],
+      [null, '로그인 정보를 확인하지 못했습니다'],
+    ] as const)(
+      '%s 상태는 승인 상태 화면에서 처리한다',
+      async (status, message) => {
         mocks.useSession.mockReturnValue(
           authenticatedSession(ZERO_SURFACE_STAFF),
         );
@@ -284,9 +282,10 @@ describe('면이 없는 회원의 화면 도달', () => {
           status === null ? null : staffAccessRequest({ status }),
         );
 
-        const { redirects } = await mount(<OnboardingPendingPage />);
+        const { redirects, text } = await mount(<SignupPendingPage />);
 
-        expect(redirects).toContain('/onboarding/role');
+        expect(redirects).toEqual([]);
+        expect(text).toContain(message);
       },
     );
   });
@@ -303,12 +302,12 @@ describe('면이 없는 회원의 화면 도달', () => {
       const { text, redirects } = await mount(<SettingsPage />);
 
       expect(redirects).toEqual([]);
-      expect(text).toContain(SETTINGS_ONBOARDING_NOTICE_HEADING);
+      expect(text).toContain(SETTINGS_STAFF_APPROVAL_NOTICE_HEADING);
       expect(text).not.toContain(ACCESS_DENIED_HEADING);
     });
 
     it.each(['REJECTED', 'REVOKED'] as const)(
-      '%s 교직원에게는 설정을 열지 않고 역할 선택으로 되돌린다',
+      '%s 교직원에게는 설정 대신 승인 상태 화면을 열어 준다',
       async (status) => {
         mocks.useSession.mockReturnValue(
           authenticatedSession(ZERO_SURFACE_STAFF),
@@ -319,7 +318,7 @@ describe('면이 없는 회원의 화면 도달', () => {
 
         const { redirects } = await mount(<SettingsPage />);
 
-        expect(redirects).toContain('/onboarding/role');
+        expect(redirects).toContain('/signup/pending');
       },
     );
   });

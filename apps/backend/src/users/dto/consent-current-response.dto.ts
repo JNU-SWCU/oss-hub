@@ -21,7 +21,6 @@ export class ConsentCurrentResponseDto {
   declare readonly requiredItems: ConsentRequiredItemResponseDto[];
   declare readonly consented: boolean;
   declare readonly acceptedPolicyVersion: string | null;
-  declare readonly nextUrl: string;
 
   static from(status: ConsentStatus): ConsentCurrentResponseDto {
     return {
@@ -31,7 +30,6 @@ export class ConsentCurrentResponseDto {
       ),
       consented: status.consented,
       acceptedPolicyVersion: status.acceptedPolicyVersion,
-      nextUrl: status.policy.nextUrl,
     };
   }
 }

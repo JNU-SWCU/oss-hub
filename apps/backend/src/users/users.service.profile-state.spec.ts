@@ -2,11 +2,8 @@ import { SignupProfileValidationService } from './signup-profile-validation.serv
 import { profileRecord } from './member-authority-test-fixtures';
 import { MemberKind } from './user-contract.config';
 import { DomainException } from '../platform/error-code.error';
-import { UsersErrorCode } from './users-error-code.error';
-import type {
-  ProfileCompletionOutcome,
-  UsersRepositoryPort,
-} from './users.repository';
+
+import type { UsersRepositoryPort } from './users.repository';
 import type { PatchUserProfileInput } from './profile-validation.config';
 import { UsersService } from './users.service';
 import { HistoryMetadataService } from '../platform/history-metadata.service';
@@ -37,7 +34,6 @@ type StoredUser = {
 function buildService(
   overrides: {
     readonly user?: StoredUser | null;
-    readonly completed?: ProfileCompletionOutcome;
     readonly studentIdFill?: StudentIdFillOutcome;
     readonly consentError?: Error;
   } = {},
@@ -78,9 +74,6 @@ function buildService(
           selectedMemberKind: kind,
         }),
   );
-  const completeProfileIfUnchanged = jest
-    .fn()
-    .mockResolvedValue(overrides.completed ?? 'completed');
   const updateProfileFields = jest
     .fn<Promise<void>, Parameters<UsersRepositoryPort['updateProfileFields']>>()
     .mockResolvedValue(undefined);
@@ -90,7 +83,6 @@ function buildService(
   const repository: UsersRepositoryPort = {
     findByGithubId,
     listParticipationMemberships: jest.fn().mockResolvedValue([]),
-    completeProfileIfUnchanged,
     fillStudentId,
     updateProfileFields,
   };
@@ -106,7 +98,6 @@ function buildService(
     ),
     requireCurrent,
     findByGithubId,
-    completeProfileIfUnchanged,
     fillStudentId,
     updateProfileFields,
   };
@@ -134,10 +125,9 @@ it('완료된 프로필은 이름·학과만 갱신한다', async () => {
     phone: null,
     role: 'STUDENT' as const,
   };
-  const { service, completeProfileIfUnchanged, updateProfileFields } =
-    buildService({
-      user: existingUser,
-    });
+  const { service, updateProfileFields } = buildService({
+    user: existingUser,
+  });
   await expect(
     service.patchMyProfile(githubId, {
       name: '수정된 이름',
@@ -168,7 +158,6 @@ it('완료된 프로필은 이름·학과만 갱신한다', async () => {
     expect.any(Function),
     expect.any(Function),
   );
-  expect(completeProfileIfUnchanged).not.toHaveBeenCalled();
 });
 describe('본인 교직원 번호 수정', () => {
   const staff: StoredUser = {
@@ -216,21 +205,6 @@ describe('본인 교직원 번호 수정', () => {
     expect(error.errorCode.status).toBe(400);
     expect(updateProfileFields).not.toHaveBeenCalled();
   });
-  it('가입 완료 요청의 사번을 조용히 버리지 않고 거절한다', async () => {
-    const { service, completeProfileIfUnchanged } = buildService();
-    const error = await captureDomainException(() =>
-      service.completeMyProfile(githubId, { ...input, staffNumber: 'NEW' }),
-    );
-    expect(error.errorCode.status).toBe(400);
-    expect(completeProfileIfUnchanged).not.toHaveBeenCalled();
-  });
-});
-it('동시 저장에서 선점에 실패하면 덮어쓰지 않고 409로 거부한다', async () => {
-  const { service } = buildService({ completed: 'conflict' });
-  const error = await captureDomainException(() =>
-    service.completeMyProfile(githubId, input),
-  );
-  expect(error.errorCode.code).toBe(UsersErrorCode.PROFILE_ALREADY_COMPLETE);
 });
 it('완료된 프로필은 역할 선택 가능 상태로 확인한다', async () => {
   const { service } = buildService({

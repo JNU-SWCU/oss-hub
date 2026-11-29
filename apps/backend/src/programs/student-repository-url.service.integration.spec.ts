@@ -611,7 +611,11 @@ async function waitForRepoUpdateWaiter(): Promise<void> {
 
 it('lets the original applicant read but rejects writes after leadership changes', async () => {
   const successor = await prisma.user.create({
-    data: { githubId: targetGithubId + 5n, nickname: 'synthetic-successor' },
+    data: {
+      githubId: targetGithubId + 5n,
+      nickname: 'synthetic-successor',
+      type: 'STUDENT',
+    },
   });
   await prisma.teamMember.create({
     data: { teamId, programId, userId: successor.id },

@@ -27,6 +27,7 @@ beforeEach(async () => {
       id: userId,
       githubId: 987654321234n,
       nickname: 'synthetic-mail-bridge',
+      type: 'STUDENT',
     },
   });
   await database.prisma.user.create({
@@ -34,6 +35,7 @@ beforeEach(async () => {
       id: otherUserId,
       githubId: 987654321235n,
       nickname: 'synthetic-mail-bridge-other',
+      type: 'STUDENT',
     },
   });
   await database.prisma.program.create({
@@ -280,7 +282,12 @@ describe('when legacy finishes work after an unfinished paused import', () => {
       const prisma = database.prisma;
       const missing = 'synthetic-missing-recipient';
       await prisma.user.create({
-        data: { id: missing, githubId: 987654321236n, nickname: missing },
+        data: {
+          id: missing,
+          githubId: 987654321236n,
+          nickname: missing,
+          type: 'STUDENT',
+        },
       });
       await completeAfterRollback([otherUserId, missing]);
       const receipts = new ProgramMailJobRepository(prisma, payloads);
@@ -493,6 +500,7 @@ it(
       data: members.map((id, i) => ({
         id,
         nickname: id,
+        type: 'STUDENT',
         githubId: 987654322000n + BigInt(i),
       })),
     });

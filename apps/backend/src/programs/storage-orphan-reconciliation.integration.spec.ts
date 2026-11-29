@@ -127,6 +127,7 @@ async function installLiveFixture(): Promise<void> {
       id: USER_ID,
       githubId: 9060001n,
       nickname: 'synthetic-reconcile-user',
+      type: 'STUDENT',
     },
   });
   await prisma.program.create({

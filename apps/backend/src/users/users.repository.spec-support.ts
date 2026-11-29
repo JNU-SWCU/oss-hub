@@ -112,7 +112,7 @@ export function usersRepositoryHarness(
   };
 }
 function toRow(record: UserProfileRecord): Row {
-  const type = record.memberKind ?? 'UNSELECTED';
+  const type = record.memberKind;
   return {
     id: record.id,
     githubId: record.githubId ?? 4242n,
@@ -135,7 +135,7 @@ function toRow(record: UserProfileRecord): Row {
     approvalDecidedById: null,
     approvalReason: null,
     admin: record.hasAdminAccess ? { userId: record.id } : null,
-    accountStatus: 'ACTIVE',
+    accountStatus: type === null ? 'DEACTIVATED' : 'ACTIVE',
     sessionVersion: 0,
     notificationEmail: null,
     notifyEnabled: true,

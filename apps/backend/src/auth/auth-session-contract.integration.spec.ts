@@ -12,6 +12,8 @@ import type { AuthUser } from './http-auth.types';
 import { OriginGuard } from '../platform/origin.guard';
 import { ProblemDetailFilter } from '../platform/problem-detail.filter';
 import { SystemErrorCode } from '../platform/system-error-code.error';
+import { SignupTokenService } from '../platform/signup-token.service';
+import { MemberSignupService } from '../users/member-signup.service';
 import {
   AuthSessionService,
   SESSION_MAX_AGE_SECONDS,
@@ -46,6 +48,8 @@ describe('canonical auth session HTTP contract', () => {
       providers: [
         AuthFlowService,
         AuthSessionService,
+        SignupTokenService,
+        { provide: MemberSignupService, useValue: {} },
         AuthenticationGuard,
         OriginGuard,
         { provide: AuthService, useValue: authService },
@@ -81,7 +85,7 @@ describe('canonical auth session HTTP contract', () => {
     expiredSessionCookie = `${authSessionService.sessionCookieName(false)}=${await authSessionService.issueSessionToken(sessionSecret, githubId, 0, Math.floor(Date.now() / 1000) - SESSION_MAX_AGE_SECONDS - 60)}`;
   });
   afterAll(async () => {
-    await application.close();
+    await application?.close();
   });
   function request(path: string, cookie?: string): Promise<Response> {
     return fetch(`${baseUrl}${path}`, {

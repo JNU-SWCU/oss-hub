@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError, type ProblemDetail } from '@/lib/api-client';
-import { OTHER_DEPARTMENT } from '../departments';
+import { OTHER_DEPARTMENT } from '@/lib/departments';
 import {
   classifyNotificationChannelApiError,
   NotificationChannelResponseError,

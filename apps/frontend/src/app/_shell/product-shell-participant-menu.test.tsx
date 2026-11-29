@@ -90,7 +90,7 @@ function mockSession(role: 'STUDENT' | 'STAFF') {
     status: 'assigned',
     role,
     staffAccessRequestStatus: null,
-    selectedRole: null,
+
     memberKind: role,
     hasStaffAccess: role === 'STAFF',
     hasAdminAccess: false,
@@ -104,7 +104,7 @@ function mockStudentAdminSession() {
     status: 'assigned',
     role: 'STUDENT',
     staffAccessRequestStatus: null,
-    selectedRole: null,
+
     memberKind: 'STUDENT',
     hasStaffAccess: false,
     hasAdminAccess: true,
@@ -118,7 +118,7 @@ function mockAnonymousSession() {
     status: 'anonymous',
     role: null,
     staffAccessRequestStatus: null,
-    selectedRole: null,
+
     memberKind: null,
     hasStaffAccess: false,
     hasAdminAccess: false,

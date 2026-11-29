@@ -96,6 +96,7 @@ describe('MANUAL QA — 사람 축 sweep 51명 규모 (실 Postgres)', () => {
         id: `${QA_PREFIX}-${githubId.toString()}`,
         githubId,
         nickname: loginAt(index),
+        type: 'STUDENT',
         accountStatus: AccountStatus.ACTIVE,
       })),
     });

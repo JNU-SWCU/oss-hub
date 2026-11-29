@@ -71,19 +71,48 @@ describe('loadRuntimeConfig', () => {
   });
 
   it('matches the literal key manifest exactly', () => {
+    const expectedKeys = [
+      'DATABASE_URL',
+      'SESSION_SECRET',
+      'FRONTEND_URL',
+      'GITHUB_OAUTH_CLIENT_ID',
+      'GITHUB_OAUTH_CLIENT_SECRET',
+      'GITHUB_OAUTH_CALLBACK_URL',
+      'GITHUB_APP_ORG',
+      'GITHUB_COLLECTION_APP_ID',
+      'GITHUB_COLLECTION_APP_PRIVATE_KEY_FILE',
+      'GITHUB_PUBLIC_READ_TOKEN',
+      'GITHUB_OPERATIONS_APP_ID',
+      'GITHUB_OPERATIONS_APP_PRIVATE_KEY_FILE',
+      'PORT',
+      'OSS_HUB_MAINTENANCE',
+      'GMAIL_SENDER',
+      'GMAIL_OAUTH_CLIENT_ID',
+      'GMAIL_OAUTH_CLIENT_SECRET',
+      'GMAIL_OAUTH_REFRESH_TOKEN',
+      'DIGEST_FORCE_TO',
+      'SUBMISSION_FILE_STORAGE_MODE',
+      'SUBMISSION_FILE_S3_ENDPOINT',
+      'SUBMISSION_FILE_S3_REGION',
+      'SUBMISSION_FILE_S3_BUCKET',
+      'SUBMISSION_FILE_S3_ACCESS_KEY_ID',
+      'SUBMISSION_FILE_S3_SECRET_ACCESS_KEY',
+      'SUBMISSION_FILE_S3_FORCE_PATH_STYLE',
+      'SUBMISSION_FILE_CLEANUP_OPERATOR_ID',
+      'SUBMISSION_FILE_CLEANUP_MAINTENANCE_ENABLED',
+      'MAIL_MODE',
+      'NODE_ENV',
+      'APP_VERSION',
+    ] satisfies RuntimeEnvKey[];
     const config = loadRuntimeConfig(syntheticEnv());
-    const loadedKeys = Object.keys(config) as RuntimeEnvKey[];
 
-    expect(loadedKeys).toEqual([...RUNTIME_CONFIG_KEYS]);
-    expect(RUNTIME_CONFIG_KEYS).toHaveLength(32);
-    expect(RUNTIME_CONFIG_KEYS).toContain('MAIL_MODE');
+    expect(RUNTIME_CONFIG_KEYS).toHaveLength(31);
+    expect(RUNTIME_CONFIG_KEYS).toEqual(expectedKeys);
+    expect(Object.keys(config)).toEqual(expectedKeys);
 
     const expected: RuntimeConfig = Object.freeze(
       Object.fromEntries(
-        RUNTIME_CONFIG_KEYS.map((key) => [
-          key,
-          `synthetic-${key.toLowerCase()}`,
-        ]),
+        expectedKeys.map((key) => [key, `synthetic-${key.toLowerCase()}`]),
       ),
     ) as RuntimeConfig;
     expect(config).toEqual(expected);

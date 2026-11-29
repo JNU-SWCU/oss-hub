@@ -1,10 +1,15 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma, type UserPolicy } from '@prisma/client';
+import { Prisma, type AccountStatus, type UserPolicy } from '@prisma/client';
 import { PrismaService } from '../platform/prisma.service';
-import type {
-  ConsentUser,
-  ConsentRecord,
-} from './member-onboarding.repository';
+export interface ConsentUser {
+  readonly id: string;
+  readonly accountStatus: AccountStatus;
+}
+
+export interface ConsentRecord {
+  readonly policyVersion: string;
+  readonly consentedAt: Date;
+}
 
 @Injectable()
 export class UserPolicyRepository {
@@ -31,7 +36,20 @@ export class UserPolicyRepository {
   async createConsent(
     userId: string,
     policyVersion: string,
+    transaction?: Prisma.TransactionClient,
   ): Promise<ConsentRecord> {
+    if (transaction) {
+      await transaction.userPolicy.createMany({
+        data: { userId, policyVersion },
+        skipDuplicates: true,
+      });
+      return this.toDomain(
+        await transaction.userPolicy.findUniqueOrThrow({
+          where: { userId_policyVersion: { userId, policyVersion } },
+          select: { policyVersion: true, consentedAt: true },
+        }),
+      );
+    }
     try {
       const created = await this.prisma.userPolicy.create({
         data: { userId, policyVersion },
@@ -51,7 +69,9 @@ export class UserPolicyRepository {
     }
   }
 
-  private toDomain(consent: UserPolicy): ConsentRecord {
+  private toDomain(
+    consent: Pick<UserPolicy, 'policyVersion' | 'consentedAt'>,
+  ): ConsentRecord {
     return {
       policyVersion: consent.policyVersion,
       consentedAt: consent.consentedAt,

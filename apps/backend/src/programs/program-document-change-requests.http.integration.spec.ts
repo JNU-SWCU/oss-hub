@@ -37,6 +37,7 @@ async function seedSecondTeam(): Promise<void> {
       id: extra.student,
       githubId: 960000001562002n,
       nickname: extra.student,
+      type: 'STUDENT',
     },
   });
   await fixture.prisma.team.create({

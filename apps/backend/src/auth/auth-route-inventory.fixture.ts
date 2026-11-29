@@ -17,7 +17,6 @@ export const EXPECTED_APP_CONTROLLER_NAMES = [
   'MilestonesController',
   'MyRepositoriesController',
   'NotificationSettingsController',
-  'OnboardingController',
   'ProgramApplicationsController',
   'ProgramAuthoringController',
   'ProgramDocumentArchivesController',
@@ -56,6 +55,7 @@ function route(
 export const EXPECTED_PUBLIC_AUTH_ROUTES = [
   route('GET', '/api/v1/auth/github', 'PUBLIC'),
   route('GET', '/api/v1/auth/github/callback', 'PUBLIC'),
+  route('GET', '/api/v1/auth/signup', 'PUBLIC'),
   route('GET', '/api/v1/health', 'PUBLIC'),
   route('GET', '/api/v1/programs/:id', 'PUBLIC'),
   route('GET', '/api/v1/programs/:id/cover/:coverId', 'PUBLIC'),
@@ -66,6 +66,7 @@ export const EXPECTED_PUBLIC_AUTH_ROUTES = [
   route('GET', '/api/v1/projects/landing-stats', 'PUBLIC'),
   route('GET', '/api/v1/ranking/years', 'PUBLIC'),
   route('GET', '/api/v1/users/:userId/public-profile', 'PUBLIC'),
+  route('POST', '/api/v1/auth/signup', 'PUBLIC'),
 ] as const;
 
 export const EXPECTED_OPTIONAL_SESSION_AUTH_ROUTES = [
@@ -98,6 +99,7 @@ export const EXPECTED_AUTH_ROUTE_INVENTORY = [
   'PUBLIC GET /api/v1/auth/github',
   'PUBLIC GET /api/v1/auth/github/callback',
   'OPTIONAL_SESSION GET /api/v1/auth/session',
+  'PUBLIC GET /api/v1/auth/signup',
   'PROTECTED GET /api/v1/consents/current',
   'PROTECTED GET /api/v1/dashboard/staff/insights',
   'PROTECTED GET /api/v1/dashboard/staff/insights/students',
@@ -115,7 +117,6 @@ export const EXPECTED_AUTH_ROUTE_INVENTORY = [
   'PROTECTED GET /api/v1/milestones/:milestoneId/documents/:documentId/template',
   'PROTECTED GET /api/v1/milestones/:milestoneId/documents/collection',
   'PROTECTED GET /api/v1/milestones/:milestoneId/documents/collection/archive',
-  'PROTECTED GET /api/v1/onboarding/role',
   'PROTECTED GET /api/v1/program-authoring/notices',
   'PROTECTED GET /api/v1/program-authoring/upload-policy',
   'OPTIONAL_SESSION GET /api/v1/programs',
@@ -191,12 +192,12 @@ export const EXPECTED_AUTH_ROUTE_INVENTORY = [
   'PROTECTED PATCH /api/v1/users/me/profile',
   'PROTECTED POST /api/v1/admin/collection/trigger',
   'OPTIONAL_SESSION POST /api/v1/auth/logout',
+  'PUBLIC POST /api/v1/auth/signup',
   'PROTECTED POST /api/v1/consents',
   'PROTECTED POST /api/v1/milestone-document-files',
   'PROTECTED POST /api/v1/milestone-document-files/checks',
   'PROTECTED POST /api/v1/milestones/:milestoneId/documents/:documentId/submissions',
   'PROTECTED POST /api/v1/milestones/:milestoneId/documents/:documentId/teams/:teamId/reviews',
-  'PROTECTED POST /api/v1/onboarding/role',
   'PROTECTED POST /api/v1/program-authoring/cover-uploads',
   'PROTECTED POST /api/v1/program-authoring/notice-preview',
   'PROTECTED POST /api/v1/program-authoring/programs',
@@ -222,5 +223,4 @@ export const EXPECTED_AUTH_ROUTE_INVENTORY = [
   'PROTECTED POST /api/v1/team-invitations/:invitationId/decline',
   'PROTECTED POST /api/v1/team-invitations/teams/:teamId/invitations',
   'PROTECTED POST /api/v1/users/:id/member-kind/reset',
-  'PROTECTED POST /api/v1/users/me/profile',
 ] as const;

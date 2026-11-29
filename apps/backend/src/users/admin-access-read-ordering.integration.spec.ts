@@ -80,7 +80,8 @@ beforeAll(async () => {
       profileCreatedAt: null,
       profileUpdatedAt: null,
       phone: null,
-      type: 'UNSELECTED',
+      accountStatus: 'DEACTIVATED',
+      type: null,
       approvalStatus: 'NOT_REQUIRED',
       approvalRequestId: null,
       approvalRequestedAt: null,
@@ -169,7 +170,8 @@ afterAll(async () => {
       profileCreatedAt: null,
       profileUpdatedAt: null,
       phone: null,
-      type: 'UNSELECTED',
+      accountStatus: 'DEACTIVATED',
+      type: null,
       approvalStatus: 'NOT_REQUIRED',
       approvalRequestId: null,
       approvalRequestedAt: null,
@@ -281,11 +283,11 @@ function createUser(input: SyntheticUser) {
             profileUpdatedAt: new Date(),
           }),
       type:
-        input.role === 'STUDENT'
+        input.role === 'STUDENT' || input.role === 'ADMIN'
           ? MemberKind.STUDENT
           : input.role === 'STAFF'
             ? MemberKind.STAFF
-            : 'UNSELECTED',
+            : null,
       approvalStatus: input.role === 'STAFF' ? 'APPROVED' : 'NOT_REQUIRED',
       ...(input.role === 'ADMIN'
         ? { admin: { create: { origin: 'BOOTSTRAP' as const } } }

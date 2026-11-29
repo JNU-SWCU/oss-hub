@@ -135,6 +135,7 @@ describe('collection incremental migration — DB invariants', () => {
         id: `${TEST_PREFIX}user`,
         githubId: 9_414_000_201n,
         nickname: 'octocat-414',
+        type: 'STUDENT',
       },
     });
     await prisma.user.create({
@@ -142,6 +143,7 @@ describe('collection incremental migration — DB invariants', () => {
         id: `${TEST_PREFIX}user:second`,
         githubId: 9_414_000_202n,
         nickname: 'octocat-414-second',
+        type: 'STUDENT',
       },
     });
     await prisma.program.create({

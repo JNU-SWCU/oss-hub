@@ -342,8 +342,7 @@ function toCommentRecord(comment: CommentRow): BoardCommentRecord {
     postId: comment.postId,
     authorId: comment.authorId,
 
-    authorMemberKind:
-      comment.author.type === 'UNSELECTED' ? null : comment.author.type,
+    authorMemberKind: comment.author.type,
     authorHasStaffAccess:
       comment.author.type === 'STAFF' &&
       comment.author.approvalStatus === 'APPROVED',

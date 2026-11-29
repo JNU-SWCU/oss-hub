@@ -22,8 +22,11 @@ export function canonicalUserCreate(
     id: fixture.id,
     githubId: fixture.githubId,
     nickname: fixture.nickname,
-    accountStatus: fixture.accountStatus ?? AccountStatus.ACTIVE,
-    type: fixture.memberKind === null ? 'UNSELECTED' : memberKind,
+    accountStatus:
+      fixture.memberKind === null
+        ? AccountStatus.DEACTIVATED
+        : (fixture.accountStatus ?? AccountStatus.ACTIVE),
+    type: fixture.memberKind === null ? null : memberKind,
     approvalStatus:
       fixture.memberKind === null || memberKind === 'STUDENT'
         ? 'NOT_REQUIRED'
@@ -95,7 +98,7 @@ export function authorityFactsFor(
       };
     case 'ADMIN':
       return {
-        selectedMemberKind: null,
+        selectedMemberKind: MemberKind.STUDENT,
         hasStaffAccess: false,
         hasAdminAccess: true,
       };

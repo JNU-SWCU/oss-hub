@@ -1,19 +1,6 @@
-export const PRE_MEMBER_PATHS: ReadonlySet<string> = new Set([
-  '/',
-  '/consent',
-  '/onboarding/role',
-  '/onboarding/profile',
-]);
-
-export const COSMOS_GROUND_PATHS: ReadonlySet<string> = new Set([
-  '/consent',
-  '/onboarding/role',
-  '/onboarding/profile',
-]);
-
+export const PRE_MEMBER_PATHS: ReadonlySet<string> = new Set(['/', '/signup']);
+export const COSMOS_GROUND_PATHS: ReadonlySet<string> = new Set(['/signup']);
 export const SIGNUP_FLOW_PATHS: ReadonlySet<string> = new Set([
-  '/consent',
-  '/onboarding/role',
-  '/onboarding/profile',
-  '/onboarding/pending',
+  '/signup',
+  '/signup/pending',
 ]);

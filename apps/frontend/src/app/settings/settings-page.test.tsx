@@ -3,7 +3,7 @@ import { createQueryRoot as createRoot } from '../../../test-support/render-with
 type Root = ReturnType<typeof createRoot>;
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { StaffAccessRequestStatus } from '@/features/roles/onboarding/types';
+import type { StaffAccessRequestStatus } from '@/features/signup/staff-request-types';
 import type { SessionRoleState } from '../_shell/use-session-role';
 
 const mocks = vi.hoisted(() => ({
@@ -26,7 +26,7 @@ vi.mock('../_shell/use-session-role', () => ({
 }));
 
 import SettingsPage from './page';
-import { SETTINGS_ONBOARDING_NOTICE_HEADING } from './settings-onboarding-notice';
+import { SETTINGS_STAFF_APPROVAL_NOTICE_HEADING } from './settings-staff-approval-notice';
 import {
   SETTINGS_SAVED_NOTIFICATION as SAVED_NOTIFICATION,
   SETTINGS_SAVED_PROFILE as SAVED_PROFILE,
@@ -99,7 +99,7 @@ describe('설정 화면', () => {
       hasAdminAccess: false,
       staffAccessRequestStatus: null,
       staffAccessRequestRejectionReason: null,
-      selectedRole: null,
+
       isProfileComplete: false,
       ...overrides,
       retry: () => {},
@@ -112,8 +112,8 @@ describe('설정 화면', () => {
   ): Promise<void> {
     return render({
       status: 'unassigned',
+      isProfileComplete: true,
       staffAccessRequestStatus,
-      selectedRole: 'STAFF',
     });
   }
 
@@ -142,7 +142,7 @@ describe('설정 화면', () => {
 
       expect(mocks.replace).not.toHaveBeenCalled();
       expect(container.textContent).toContain(
-        SETTINGS_ONBOARDING_NOTICE_HEADING,
+        SETTINGS_STAFF_APPROVAL_NOTICE_HEADING,
       );
       expect(field('settings-name').value).toBe(SAVED_PROFILE.name);
 
@@ -238,43 +238,37 @@ describe('설정 화면', () => {
 
       expect(mocks.replace).not.toHaveBeenCalled();
       expect(container.textContent).not.toContain(
-        SETTINGS_ONBOARDING_NOTICE_HEADING,
+        SETTINGS_STAFF_APPROVAL_NOTICE_HEADING,
       );
       expect(field('settings-name').value).toBe(SAVED_PROFILE.name);
     },
   );
 
   it.each([
-    ['역할 요청이 없는 사용자', '/onboarding/role', {}],
-    [
-      '가입 중 학생을 고른 사용자',
-      '/onboarding/role',
-      { selectedRole: 'STUDENT' as const },
-    ],
-    [
-      '가입 중 교직원을 고르기만 한 사용자',
-      '/onboarding/role',
-      { selectedRole: 'STAFF' as const },
-    ],
+    ['역할 요청이 없는 사용자', '/signup/pending', {}],
     [
       '반려된 사용자',
-      '/onboarding/role',
+      '/signup/pending',
       { staffAccessRequestStatus: 'REJECTED' },
     ],
     [
       '회수된 사용자',
-      '/onboarding/role',
+      '/signup/pending',
       { staffAccessRequestStatus: 'REVOKED' },
     ],
   ] as readonly (readonly [string, string, Partial<SessionRoleState>])[])(
     '%s 에게는 설정을 열지 않고 %s 로 되돌린다',
     async (_label, path, overrides) => {
-      await render({ status: 'unassigned', ...overrides });
+      await render({
+        status: 'unassigned',
+        isProfileComplete: true,
+        ...overrides,
+      });
 
       expect(mocks.replace).toHaveBeenCalledWith(path);
       expect(container.querySelector('#settings-name')).toBeNull();
       expect(container.textContent).not.toContain(
-        SETTINGS_ONBOARDING_NOTICE_HEADING,
+        SETTINGS_STAFF_APPROVAL_NOTICE_HEADING,
       );
     },
   );

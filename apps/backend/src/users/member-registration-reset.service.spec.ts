@@ -1,4 +1,4 @@
-import { buildRow } from '../auth/auth.repository.spec-support';
+import { buildRow } from './member-registration-reset.spec-support';
 import { PrismaService } from '../platform/prisma.service';
 import { HistoryMetadataService } from '../platform/history-metadata.service';
 import { AdminAccessMutationService } from './admin-access-mutation.service';
@@ -90,7 +90,11 @@ describe('member registration reset', () => {
       });
       const recorded: unknown = h.audit.record.mock.calls[0]?.[0];
       expect(recorded).toMatchObject({
-        metadata: { command: 'RESET_MEMBER_KIND' },
+        metadata: {
+          command: 'RESET_MEMBER_KIND',
+          before: { accountStatus: 'ACTIVE' },
+          after: { accountStatus: 'DEACTIVATED' },
+        },
       });
       expect(h.audit.record.mock.calls[0]?.[1]).toBe(h.store.userHistoryWriter);
     },
@@ -99,6 +103,11 @@ describe('member registration reset', () => {
     ['missing', null, 'ROL_010'],
     ['self', buildRow({ id: 'actor', type: 'STUDENT' }), 'ROL_023'],
     ['unselected', buildRow({ id: 'target' }), 'ROL_013'],
+    [
+      'deactivated',
+      buildRow({ id: 'target', type: 'STUDENT', accountStatus: 'DEACTIVATED' }),
+      'ROL_013',
+    ],
     [
       'admin',
       buildRow({ id: 'target', type: 'STUDENT', admin: { userId: 'target' } }),

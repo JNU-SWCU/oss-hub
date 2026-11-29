@@ -49,6 +49,7 @@ beforeAll(async () => {
         BigInt(Date.now() % 1_000_000) * 10n +
         BigInt(index),
       nickname: id(label),
+      type: 'STUDENT',
     })),
   });
   await prisma.program.createMany({

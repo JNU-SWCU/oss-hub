@@ -41,13 +41,13 @@ describe('resolveSessionEntry', () => {
     });
   });
 
-  it('역할 미확정 사용자는 /consent에서 가입을 이어간다', () => {
-    const destination = resolveSessionEntry('unassigned', null, false);
+  it('역할 미확정 사용자는 승인 상태 화면으로 간다', () => {
+    const destination = resolveSessionEntry('unassigned', null, true);
 
     expect(destination).toEqual({
-      href: '/consent',
-      label: '가입 이어하기',
-      compactLabel: '가입 이어하기',
+      href: '/signup/pending',
+      label: '승인 상태',
+      compactLabel: '승인 상태',
     });
   });
 
@@ -56,15 +56,11 @@ describe('resolveSessionEntry', () => {
     { memberKind: 'STAFF', hasStaffAccess: true, hasAdminAccess: false },
     { memberKind: null, hasStaffAccess: false, hasAdminAccess: true },
   ] as const)(
-    '프로필을 마치지 않은 canonical 회원은 역할 홈 대신 가입 이어하기를 준다',
+    '프로필을 마치지 않은 canonical 회원은 가입이나 역할 홈을 제공하지 않는다',
     (access) => {
       const destination = resolveSessionEntry('assigned', access, false);
 
-      expect(destination).toEqual({
-        href: '/consent',
-        label: '가입 이어하기',
-        compactLabel: '가입 이어하기',
-      });
+      expect(destination).toBeNull();
     },
   );
 

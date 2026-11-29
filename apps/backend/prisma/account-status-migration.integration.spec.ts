@@ -1,3 +1,4 @@
+import { SignupTokenService } from '../src/platform/signup-token.service';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { inLegacyUserSchema } from './legacy-user-migration.fixture';
@@ -16,8 +17,8 @@ import { UserHistoryRepository } from '../src/users/user-history.repository';
 import type { ConsentsService } from '../src/users/consents.service';
 import { PrismaService } from '../src/platform/prisma.service';
 import { loadRuntimeConfig } from '../src/platform/runtime-config.config';
-import { MemberOnboardingRepository } from '../src/users/member-onboarding.repository';
-import { MemberOnboardingService } from '../src/users/member-onboarding.service';
+import { StaffAccessRequestRepository } from '../src/users/staff-access-request.repository';
+import { StaffAccessRequestService } from '../src/users/staff-access-request.service';
 import { AdminAccessRepository } from '../src/users/admin-access.repository';
 import { AdminAccessService } from '../src/users/admin-access.service';
 import { canonicalUserCreateFromLabel } from '../src/users/canonical-user-fixture';
@@ -70,14 +71,14 @@ describe('accountStatus migration regression', () => {
         new CollectionPublicTokenService(loadRuntimeConfig({})),
       ),
     ),
+    new SignupTokenService(authConfig),
   );
 
-  const rolesService = new MemberOnboardingService(
-    new MemberOnboardingRepository(prisma, transitions),
+  const rolesService = new StaffAccessRequestService(
+    new StaffAccessRequestRepository(prisma, transitions),
     {
       requireCurrent: jest.fn(),
     } satisfies Pick<ConsentsService, 'requireCurrent'>,
-    new UserProfileService(),
   );
   const adminAccessService = new AdminAccessService(
     new AdminAccessRepository(

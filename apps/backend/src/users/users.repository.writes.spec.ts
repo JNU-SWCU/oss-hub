@@ -1,9 +1,6 @@
 import { Prisma } from '@prisma/client';
 import type { UserProfileRecord } from './profile-validation.config';
-import {
-  canonicalCompletion,
-  profileRecord,
-} from './member-authority-test-fixtures';
+import { profileRecord } from './member-authority-test-fixtures';
 import { usersRepositoryHarness } from './users.repository.spec-support';
 
 const fields = { name: 'Name', department: 'Department' };
@@ -28,78 +25,21 @@ async function fixture(
   return { h, expected };
 }
 
-describe('flat User profile completion writes', () => {
-  it.each(['STUDENT', 'STAFF'] as const)(
-    'completes %s without changing independent Admin',
-    async (kind) => {
-      const { h, expected } = await fixture(kind, {
-        name: null,
-        department: null,
-        studentId: null,
-        profileCreatedAt: null,
-        hasAdminAccess: true,
-      });
-      const input = canonicalCompletion(
-        { ...fields, studentId: kind === 'STUDENT' ? '123456' : null },
-        kind,
-      );
-      expect(
-        await h.repository.completeProfileIfUnchanged(
-          expected,
-          input,
-          h.recordPhoneAudit,
-        ),
-      ).toBe('completed');
-      const profileCreatedAt: unknown = expect.any(Date);
-      expect(h.current()).toMatchObject({
-        ...fields,
-        studentId: input.studentId,
-        type: kind,
-        admin: { userId: 'user' },
-        profileCreatedAt,
-      });
-    },
-  );
-  it('audits the first phone with the same transaction writer', async () => {
-    const { h, expected } = await fixture('STUDENT', {
-      name: null,
-      department: null,
-      studentId: null,
-      profileCreatedAt: null,
-    });
-    await h.repository.completeProfileIfUnchanged(
-      expected,
-      {
-        ...canonicalCompletion({ ...fields, studentId: '123456' }),
-        phone: '00012345678',
-      },
-      h.recordPhoneAudit,
-    );
-    const user: unknown = expect.objectContaining({ id: 'user' });
-    expect(h.recordPhoneAudit).toHaveBeenCalledWith(
-      { userHistoryWriter: h.transaction },
-      { user, transition: 'set' },
-    );
-  });
-  it('rejects a changed completion snapshot before any write', async () => {
-    const { h, expected } = await fixture('STUDENT', {
-      name: null,
-      department: null,
-      profileCreatedAt: null,
-    });
-    h.replaceCurrent({ name: 'Concurrent' });
-    expect(
-      await h.repository.completeProfileIfUnchanged(
+describe('profile and phone updates', () => {
+  it('rejects an edit after reset clears the locked profile type', async () => {
+    const { h, expected } = await fixture();
+    h.replaceCurrent({ type: null, accountStatus: 'DEACTIVATED' });
+    await expect(
+      h.repository.updateProfileFields(
         expected,
-        canonicalCompletion({ ...fields, studentId: '123456' }),
+        { ...fields, phone: '00012345678' },
+        h.recordStaffNumberAudit,
         h.recordPhoneAudit,
       ),
-    ).toBe('conflict');
+    ).rejects.toMatchObject({ errorCode: { status: 409 } });
     expect(h.userUpdate).not.toHaveBeenCalled();
+    expect(h.recordPhoneAudit).not.toHaveBeenCalled();
   });
-});
-
-describe('profile and phone updates', () => {
   it('updates the single stored department and retains its discriminator', async () => {
     const { h, expected } = await fixture();
     await h.repository.updateProfileFields(

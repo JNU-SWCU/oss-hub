@@ -16,7 +16,6 @@ import {
   type RecordPhoneAudit,
   type RecordStaffNumberAudit,
   type UsersRepositoryPort,
-  type CompleteUserProfileInput,
   type UpdateProfileFieldsInput,
 } from './users.repository';
 import type {
@@ -39,30 +38,6 @@ export interface UserProfile {
   readonly staffNumber: string | null;
   readonly isComplete: boolean;
   readonly participations: readonly UserParticipation[];
-}
-
-type NormalizedProfileRecord = Omit<
-  UserProfileRecord,
-  'name' | 'department'
-> & {
-  readonly name: string;
-  readonly department: string;
-};
-
-function nextProfileRecord(
-  user: UserProfileRecord,
-  input: CompleteUserProfileInput,
-): NormalizedProfileRecord {
-  return {
-    ...user,
-    profileCreatedAt: user.profileCreatedAt ?? new Date(),
-    name: input.name,
-    studentId: input.studentId,
-    department: input.department,
-    phone: input.phone ?? user.phone,
-    memberKind: input.memberKind,
-    departmentType: input.departmentType,
-  };
 }
 
 export interface UpdateMyProfileRequest {
@@ -141,51 +116,11 @@ export class UsersService {
     }
   }
 
-  completeMyProfileFromRequest(
-    githubId: bigint,
-    request: UpdateMyProfileRequest,
-  ): Promise<UserProfile> {
-    return this.completeMyProfile(
-      githubId,
-      this.profileInputFromRequest(request),
-    );
-  }
-
   patchMyProfileFromRequest(
     githubId: bigint,
     request: UpdateMyProfileRequest,
   ): Promise<UserProfile> {
     return this.patchMyProfile(githubId, this.profileInputFromRequest(request));
-  }
-
-  async completeMyProfile(
-    githubId: bigint,
-    input: PatchUserProfileInput,
-  ): Promise<UserProfile> {
-    const user = await this.requireWritableUser(githubId, input);
-    if (this.userProfileService.isCompleteUserProfile(user)) {
-      throw new DomainException(
-        USERS_ERROR_CODES[UsersErrorCode.PROFILE_ALREADY_COMPLETE],
-      );
-    }
-    const completion = this.signupProfileValidation.validate(user, input);
-    const outcome = await this.repository.completeProfileIfUnchanged(
-      user,
-      completion,
-      this.recordPhoneAudit,
-    );
-    switch (outcome) {
-      case 'completed':
-        return this.toUserProfile(nextProfileRecord(user, completion));
-      case 'student-id-taken':
-        throw new DomainException(
-          USERS_ERROR_CODES[UsersErrorCode.STUDENT_ID_TAKEN],
-        );
-      case 'conflict':
-        throw new DomainException(
-          USERS_ERROR_CODES[UsersErrorCode.PROFILE_ALREADY_COMPLETE],
-        );
-    }
   }
 
   async patchMyProfile(
@@ -195,7 +130,7 @@ export class UsersService {
     const user = await this.requireWritableUser(githubId, input);
     if (!this.userProfileService.isCompleteUserProfile(user)) {
       throw new DomainException(
-        USERS_ERROR_CODES[UsersErrorCode.PROFILE_COMPLETE_REQUIRES_POST],
+        USERS_ERROR_CODES[UsersErrorCode.PROFILE_INCOMPLETE],
       );
     }
     const fields = this.buildProfileUpdate(user, input);
@@ -252,8 +187,13 @@ export class UsersService {
     githubId: bigint,
     input: PatchUserProfileInput,
   ): Promise<UserProfileRecord> {
-    await this.consentsService.requireCurrent(githubId);
     const user = await this.requireUser(githubId);
+    if (user.memberKind === null) {
+      throw new DomainException(
+        USERS_ERROR_CODES[UsersErrorCode.PROFILE_INCOMPLETE],
+      );
+    }
+    await this.consentsService.requireCurrent(githubId);
     if (
       input.studentId !== undefined &&
       !this.userProfileService.profileFieldRequirement(

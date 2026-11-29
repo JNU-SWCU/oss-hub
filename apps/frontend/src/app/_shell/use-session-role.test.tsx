@@ -5,17 +5,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   StaffAccessRequest,
   StaffAccessRequestStatus,
-} from '@/features/roles/onboarding/types';
+} from '@/features/signup/staff-request-types';
 
 const mocks = vi.hoisted(() => ({
   fetchMyStaffAccessRequest: vi.fn(),
-  fetchMyRoleSelection: vi.fn(),
   useSession: vi.fn(),
 }));
 
-vi.mock('@/features/roles/onboarding/api', () => ({
+vi.mock('@/features/signup/staff-request-api', () => ({
   fetchMyStaffAccessRequest: mocks.fetchMyStaffAccessRequest,
-  fetchMyRoleSelection: mocks.fetchMyRoleSelection,
   selectRole: vi.fn(),
   requestStaffRole: vi.fn(),
 }));
@@ -40,7 +38,7 @@ const UNASSIGNED_SESSION = {
     name: '합성 교직원 사용자',
     email: null,
     avatarUrl: null,
-    memberKind: null,
+    memberKind: 'STAFF',
     hasStaffAccess: false,
     hasAdminAccess: false,
     isProfileComplete: true,
@@ -68,7 +66,6 @@ describe('useSessionRole — 반려 사유 불변식', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.useSession.mockReturnValue(UNASSIGNED_SESSION);
-    mocks.fetchMyRoleSelection.mockResolvedValue({ selectedRole: null });
     container = document.createElement('div');
     document.body.append(container);
     root = createRoot(container);
@@ -164,10 +161,9 @@ describe('useSessionRole — 반려 사유 불변식', () => {
 
     expect(received.at(-1)?.staffAccessRequestStatus).toBe('PENDING');
     expect(mocks.fetchMyStaffAccessRequest).toHaveBeenCalledTimes(1);
-    expect(mocks.fetchMyRoleSelection).toHaveBeenCalledTimes(1);
   });
 
-  it('역할 조회 실패 후 재시도로 두 조회를 복구한다', async () => {
+  it('역할 조회 실패 후 재시도로 조회를 복구한다', async () => {
     mocks.fetchMyStaffAccessRequest
       .mockRejectedValueOnce(new TypeError('network closed'))
       .mockResolvedValueOnce(staffAccessRequest());
@@ -184,7 +180,6 @@ describe('useSessionRole — 반려 사유 불변식', () => {
 
     expect(received.at(-1)?.staffAccessRequestStatus).toBe('PENDING');
     expect(mocks.fetchMyStaffAccessRequest).toHaveBeenCalledTimes(2);
-    expect(mocks.fetchMyRoleSelection).toHaveBeenCalledTimes(2);
   });
 
   it('같은 탭에서 인증 주체가 바뀌면 이전 사용자의 역할 요청을 한 프레임도 재사용하지 않는다', async () => {

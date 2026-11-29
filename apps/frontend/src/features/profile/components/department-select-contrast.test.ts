@@ -8,7 +8,10 @@ const css = readFileSync(
   'utf-8',
 );
 const screenSource = readFileSync(
-  path.resolve(__dirname, './profile-department-fields.tsx'),
+  path.resolve(
+    __dirname,
+    '../../../components/profile/profile-department-fields.tsx',
+  ),
   'utf-8',
 );
 const appFrameSource = readFileSync(

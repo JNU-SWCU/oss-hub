@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { featureKey } from '@/lib/query-keys';
 
@@ -11,7 +10,6 @@ import {
   getCurrentConsent,
 } from '../api';
 import {
-  applyAcceptedConsent,
   applyConsentFailure,
   applyCurrentConsent,
   applyRefreshedConsent,
@@ -21,7 +19,7 @@ import {
 } from '../consent-state';
 
 interface UseConsentFlowOptions {
-  readonly onCompleted?: (nextUrl: string) => void;
+  readonly onCompleted: () => void;
 }
 
 interface ConsentFlowController {
@@ -34,7 +32,6 @@ interface ConsentFlowController {
 export function useConsentFlow({
   onCompleted,
 }: UseConsentFlowOptions): ConsentFlowController {
-  const router = useRouter();
   const queryClient = useQueryClient();
   const [state, setState] = useState<ConsentFlowState>({ kind: 'loading' });
   const submissionInFlight = useRef(false);
@@ -43,12 +40,8 @@ export function useConsentFlow({
     (next: ConsentFlowState) => {
       setState(next);
       switch (next.kind) {
-        case 'redirecting':
-          if (onCompleted) {
-            onCompleted(next.nextUrl);
-          } else {
-            router.replace(next.nextUrl);
-          }
+        case 'complete':
+          onCompleted();
           return;
         case 'loading':
         case 'ready':
@@ -62,7 +55,7 @@ export function useConsentFlow({
         }
       }
     },
-    [onCompleted, router],
+    [onCompleted],
   );
 
   const loadConsent = useCallback(
@@ -121,10 +114,10 @@ export function useConsentFlow({
     submissionInFlight.current = true;
     setState(transition.state);
     try {
-      const response = await acceptConsent(transition.request);
+      await acceptConsent(transition.request);
       void queryClient.invalidateQueries({ queryKey: featureKey('consents') });
       void queryClient.invalidateQueries({ queryKey: featureKey('profile') });
-      applyFlowState(applyAcceptedConsent(response));
+      applyFlowState({ kind: 'complete' });
     } catch (error: unknown) {
       const failure = applyConsentFailure(
         transition.state,
@@ -163,7 +156,7 @@ export function useConsentFlow({
         case 'loading':
         case 'ready':
         case 'submitting':
-        case 'redirecting':
+        case 'complete':
         case 'error':
           return;
         default: {

@@ -11,7 +11,7 @@ describe('LandingEntryActionView', () => {
 
     expect(html).toContain(`href="${githubLoginPath}"`);
     expect(html).toContain('시작하기');
-    expect(html).toContain('aria-label="GitHub으로 시작하기"');
+    expect(html).toContain('aria-label="GitHub로 시작하기"');
     expect(html).not.toContain('세션 확인 중');
     expect(html).not.toContain('animate-spin');
     expect(html).not.toContain('aria-busy');
@@ -26,18 +26,18 @@ describe('LandingEntryActionView', () => {
     expect(html).toContain(`href="${githubLoginPath}"`);
     expect(html).not.toContain('href="/signup"');
     expect(html).toContain('시작하기');
-    expect(html).toContain('aria-label="GitHub으로 시작하기"');
+    expect(html).toContain('aria-label="GitHub로 시작하기"');
     expect(html).toMatch(/<svg[^>]*aria-hidden="true"/);
     expect(html).toContain('min-h-11');
   });
 
-  it('sends an unassigned user to continue signup at /consent', () => {
+  it('sends a staff member without approval to request status', () => {
     const html = renderToStaticMarkup(
-      <LandingEntryActionView status="unassigned" isProfileComplete={false} />,
+      <LandingEntryActionView status="unassigned" isProfileComplete />,
     );
 
-    expect(html).toContain('가입 이어하기');
-    expect(html).toContain('href="/consent"');
+    expect(html).toContain('승인 상태');
+    expect(html).toContain('href="/signup/pending"');
     expect(html).not.toContain(githubLoginPath);
   });
 
@@ -93,7 +93,7 @@ describe('LandingEntryActionView', () => {
     expect(html).toContain('href="/dashboard/users"');
   });
 
-  it('sends an assigned user with an empty profile to continue signup at /consent', () => {
+  it('does not offer signup to an existing member with an incomplete profile', () => {
     const html = renderToStaticMarkup(
       <LandingEntryActionView
         status="assigned"
@@ -106,8 +106,7 @@ describe('LandingEntryActionView', () => {
       />,
     );
 
-    expect(html).toContain('가입 이어하기');
-    expect(html).toContain('href="/consent"');
+    expect(html).toBe('');
     expect(html).not.toContain('내 대시보드');
   });
 
@@ -117,7 +116,7 @@ describe('LandingEntryActionView', () => {
     );
 
     expect(html).toContain(`href="${githubLoginPath}"`);
-    expect(html).toContain('aria-label="GitHub으로 시작하기"');
+    expect(html).toContain('aria-label="GitHub로 시작하기"');
     expect(html).not.toContain('href="/signup"');
   });
 
@@ -154,7 +153,7 @@ describe('LandingEntryActionView', () => {
     );
 
     expect(html).toContain('다시 시도');
-    expect(html).toContain('aria-label="GitHub으로 다시 시도"');
+    expect(html).toContain('aria-label="GitHub로 다시 시도"');
     expect(html).toContain(`href="${githubLoginPath}"`);
     expect(html).not.toContain('href="/signup"');
   });

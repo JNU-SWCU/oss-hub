@@ -24,5 +24,3 @@ export GITHUB_COLLECTION_APP_ID=
 export GITHUB_OPERATIONS_APP_ID=
 export GITHUB_COLLECTION_APP_PRIVATE_KEY_FILE=./secrets/collection-app.private-key.pem
 export GITHUB_OPERATIONS_APP_PRIVATE_KEY_FILE=./secrets/operations-app.private-key.pem
-
-export AUTH_INITIAL_ROLES=

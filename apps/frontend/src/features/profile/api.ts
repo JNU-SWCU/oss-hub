@@ -1,19 +1,11 @@
 import { ApiError, apiClient } from '@/lib/api-client';
 import { isRecord } from '@/lib/is-record';
 import { parseUserParticipations } from '@/lib/user-participation';
-import { isConsistentCompleteProfile } from './profile-requirements';
-import type {
-  CompleteProfileRequest,
-  UpdateProfileRequest,
-  UserProfile,
-} from './types';
+import { isConsistentCompleteProfile } from '@/lib/profile/profile-requirements';
+import type { UpdateProfileRequest, UserProfile } from '@/lib/profile/types';
 
 export type ProfileApiErrorKind =
-  | 'unauthorized'
-  | 'consent-required'
-  | 'already-complete'
-  | 'student-id-taken'
-  | 'generic';
+  'unauthorized' | 'consent-required' | 'student-id-taken' | 'generic';
 
 export class ProfileResponseError extends Error {
   constructor() {
@@ -72,17 +64,6 @@ export async function getMyProfile(signal?: AbortSignal): Promise<UserProfile> {
   );
 }
 
-export async function completeMyProfile(
-  request: CompleteProfileRequest,
-): Promise<UserProfile> {
-  return parseProfile(
-    await apiClient<unknown>('users/me/profile', {
-      method: 'POST',
-      body: JSON.stringify(request),
-    }),
-  );
-}
-
 export async function updateMyProfile(
   request: UpdateProfileRequest,
 ): Promise<UserProfile> {
@@ -103,9 +84,6 @@ export function classifyProfileApiError(error: unknown): ProfileApiErrorKind {
   }
   if (error.problem.status === 422 && error.problem.code === 'CON_003') {
     return 'consent-required';
-  }
-  if (error.problem.status === 409 && error.problem.code === 'USR_001') {
-    return 'already-complete';
   }
 
   if (error.problem.status === 409 && error.problem.code === 'USR_004') {

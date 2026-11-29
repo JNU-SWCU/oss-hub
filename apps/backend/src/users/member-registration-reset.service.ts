@@ -44,7 +44,7 @@ export class MemberRegistrationResetService {
       const target = await store.findTargetForUpdate(userId);
       if (!target)
         throw this.mutations.roleError(RolesErrorCode.USER_NOT_FOUND);
-      const memberKind = target.type === 'UNSELECTED' ? null : target.type;
+      const memberKind = target.type;
       const hasStaffAccess = this.profiles.hasStaffAccess({
         name: target.name,
         memberKind,
@@ -84,6 +84,7 @@ export class MemberRegistrationResetService {
           RolesErrorCode.SELF_REGISTRATION_RESET_FORBIDDEN,
         );
       if (
+        target.accountStatus !== 'ACTIVE' ||
         memberKind === null ||
         memberKind !== command.expectedMemberKind ||
         target.approvalStatus !== command.expectedApprovalStatus ||
@@ -104,7 +105,7 @@ export class MemberRegistrationResetService {
         hasStaffAccess: false,
         hasAdminAccess: false,
         role: null,
-        accountStatus: target.accountStatus,
+        accountStatus: 'DEACTIVATED' as const,
       };
       await this.userHistory.record(
         {
