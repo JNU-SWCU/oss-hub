@@ -222,8 +222,9 @@ git -C "$src" fetch --quiet "$CONTROLLER_DIR" "+refs/remotes/origin/main:refs/pr
 git -C "$src" checkout --quiet --force --detach "$main_sha"
 git -C "$src" clean --quiet -ffdx
 printf '%s' "$main_sha" > "$marker"
-docker images --format '{{.Repository}}:{{.Tag}}' oss-hub-prebuilt | { grep -v "^oss-hub-prebuilt:${main_sha}$" || true; } | xargs -r docker image rm >/dev/null
 timeout -k 10 200 docker build --quiet --file "$src/apps/backend/Dockerfile" --tag "oss-hub-prebuilt:${main_sha}" --label "org.opencontainers.image.revision=${main_sha}" "$src" >/dev/null
+printf '%s %s' "$main_sha" "$(docker image inspect -f '{{json .RootFS.Layers}}' "oss-hub-prebuilt:${main_sha}" | sha256sum | cut -d' ' -f1)" > /var/lib/oss-hub/runtime/prebuilt-image
+docker images --format '{{.Repository}}:{{.Tag}}' oss-hub-prebuilt | { grep -v "^oss-hub-prebuilt:${main_sha}$" || true; } | xargs -r docker image rm >/dev/null || true
 ''')
             }
           } catch (err) {
@@ -435,14 +436,24 @@ docker exec "$PREV_POSTGRES_ID" sh -c 'pg_isready -U "$POSTGRES_USER" -d "$POSTG
         dir("${env.RELEASE_SOURCE}") {
           sh '''#!/usr/bin/env bash
 set -euo pipefail
-prebuilt="oss-hub-prebuilt:${RELEASE_SHA}"
-if [ "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$prebuilt" 2>/dev/null)" = "$RELEASE_SHA" ]; then
-  context="$(mktemp -d)"
-  trap 'rm -rf "$context"' EXIT
-  printf 'FROM %s\\nARG APP_VERSION\\nENV APP_VERSION=${APP_VERSION}\\n' "$prebuilt" > "$context/Dockerfile"
-  docker build --file "$context/Dockerfile" --build-arg "APP_VERSION=${IMAGE_TAG}" --tag "oss-hub-backend:${IMAGE_TAG}" --label "org.opencontainers.image.version=${RELEASE_TAG}" --label "org.opencontainers.image.revision=${RELEASE_SHA}" "$context"
-  docker image rm "$prebuilt" >/dev/null || printf 'prebuilt 태그 정리 실패: %s\\n' "$prebuilt" >&2
+layers() {
+  docker image inspect -f '{{json .RootFS.Layers}}' "$1" | sha256sum | cut -d' ' -f1
+}
+promote_prebuilt() {
+  local prebuilt="oss-hub-prebuilt:${RELEASE_SHA}" recorded context
+  recorded="$(cat /var/lib/oss-hub/runtime/prebuilt-image 2>/dev/null)" || return 1
+  [ "$recorded" = "$RELEASE_SHA $(layers "$prebuilt" 2>/dev/null)" ] || return 1
+  [ "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$prebuilt")" = "$RELEASE_SHA" ] || return 1
+  context="$(mktemp -d)" || return 1
+  printf 'FROM %s\\nARG APP_VERSION\\nENV APP_VERSION=${APP_VERSION}\\n' "$prebuilt" > "$context/Dockerfile" || return 1
+  docker build --file "$context/Dockerfile" --build-arg "APP_VERSION=${IMAGE_TAG}" --tag "oss-hub-backend:${IMAGE_TAG}" --label "org.opencontainers.image.version=${RELEASE_TAG}" --label "org.opencontainers.image.revision=${RELEASE_SHA}" "$context" || { rm -rf "$context"; return 1; }
+  rm -rf "$context"
+  [ "$(layers "oss-hub-backend:${IMAGE_TAG}")" = "${recorded#* }" ]
+}
+if promote_prebuilt; then
+  printf 'PREBUILT_PROMOTED %s\\n' "$RELEASE_SHA"
 else
+  printf 'PREBUILT_MISS %s\\n' "$RELEASE_SHA"
   docker build --file apps/backend/Dockerfile --build-arg "APP_VERSION=${IMAGE_TAG}" --tag "oss-hub-backend:${IMAGE_TAG}" --label "org.opencontainers.image.version=${RELEASE_TAG}" --label "org.opencontainers.image.revision=${RELEASE_SHA}" .
 fi
 '''
@@ -549,6 +560,8 @@ fi
 
 bash "$CONTROLLER_DIR/deploy/jenkins/prune-deploy-backups.sh" "$BACKUP_DIR" "$BACKUP_RETENTION_N"
 bash "$CONTROLLER_DIR/deploy/jenkins/prune-deploy-backups.sh" "$BACKUP_DIR/objects" "$BACKUP_RETENTION_N" --objects
+
+docker image rm "oss-hub-prebuilt:${RELEASE_SHA}" >/dev/null 2>&1 || true
 
 echo "retention: kept image tags=${retention_keep_tags[*]}; backup keep newest n=${BACKUP_RETENTION_N}; build cache cap=${BUILD_CACHE_MAX_SPACE}"
 '''
