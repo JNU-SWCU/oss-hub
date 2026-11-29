@@ -127,7 +127,7 @@ describe('ConsentRequiredDialog', () => {
 
     const submission = fetchMock.mock.calls.find(
       ([target, init]) =>
-        target === apiPath('consents') && init?.method === 'POST',
+        target === apiPath('me/consents') && init?.method === 'POST',
     );
     const body = submission?.[1]?.body;
     if (typeof body !== 'string')
@@ -159,7 +159,7 @@ describe('ConsentRequiredDialog', () => {
     await act(async () => trigger?.click());
 
     const consentRequest = fetchMock.mock.calls.find(
-      ([target]) => target === apiPath('consents/current'),
+      ([target]) => target === apiPath('me/consents'),
     );
 
     expect(consentRequest).toBeDefined();

@@ -14,7 +14,7 @@ export async function installMailReviewRoutes(
   await page.route('**/api/v1/**', async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
-    if (path === '/api/v1/consents/current')
+    if (path === '/api/v1/me/consents')
       return route.fulfill({ json: CONSENTED_RESPONSE });
     if (path === '/api/v1/auth/session')
       return route.fulfill({ json: authenticatedSessionBody('staff') });

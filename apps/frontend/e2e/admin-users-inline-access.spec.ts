@@ -262,7 +262,7 @@ async function handlePatch(
 
 function adminUsersHandlers(store: AdminUsersStore): MemberAccessApiHandlers {
   const handlers: Record<string, (route: Route) => Promise<void>> = {
-    'GET /api/v1/consents/current': async (route) => {
+    'GET /api/v1/me/consents': async (route) => {
       await fulfillJson(route, {
         policyVersion: '2026-11-01',
         requiredItems: [

@@ -109,8 +109,8 @@ describe.each(controllerOrders)(
       await application.close();
     });
 
-    it('비로그인 GET /users/me/profile은 공개 컨트롤러로 새지 않고 401로 막힌다', async () => {
-      const response = await fetch(`${baseUrl}/api/v1/users/me/profile`, {
+    it('비로그인 GET /me/profile은 공개 컨트롤러로 새지 않고 401로 막힌다', async () => {
+      const response = await fetch(`${baseUrl}/api/v1/me/profile`, {
         headers: { connection: 'close' },
       });
 
@@ -121,8 +121,8 @@ describe.each(controllerOrders)(
       expect(publicProjectsService.findProfile).not.toHaveBeenCalled();
     });
 
-    it('인증된 GET /users/me/profile은 항상 내 프로필 컨트롤러가 처리한다', async () => {
-      const response = await fetch(`${baseUrl}/api/v1/users/me/profile`, {
+    it('인증된 GET /me/profile은 항상 내 프로필 컨트롤러가 처리한다', async () => {
+      const response = await fetch(`${baseUrl}/api/v1/me/profile`, {
         headers: { connection: 'close', cookie: sessionCookie },
       });
 
@@ -154,8 +154,9 @@ describe.each(controllerOrders)(
     });
 
     it('공개 경로의 `me`는 특별 취급 없이 평범한 userId로만 조회된다', async () => {
+      const userId = 'me';
       const response = await fetch(
-        `${baseUrl}/api/v1/users/me/public-profile`,
+        `${baseUrl}/api/v1/users/${userId}/public-profile`,
         { headers: { connection: 'close', cookie: sessionCookie } },
       );
 

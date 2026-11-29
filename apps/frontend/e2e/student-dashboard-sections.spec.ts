@@ -186,7 +186,7 @@ test('requirement feedback uses an optional reason and no separate expiry', asyn
       hasAdminAccess: false,
     },
     {
-      'GET /api/v1/consents/current': (route) =>
+      'GET /api/v1/me/consents': (route) =>
         fulfillJson(route, {
           policyVersion: '2026-11-01',
           requiredItems: [
@@ -203,9 +203,9 @@ test('requirement feedback uses an optional reason and no separate expiry', asyn
         fulfillJson(route, { items: ITEMS }),
       'GET /api/v1/dashboard/student/feedback': (route) =>
         fulfillJson(route, { items: FEEDBACK }),
-      'GET /api/v1/users/me/notifications/team-decisions': (route) =>
+      'GET /api/v1/me/notifications/team-decisions': (route) =>
         fulfillJson(route, []),
-      'GET /api/v1/users/me/notifications/team-deletions': (route) =>
+      'GET /api/v1/me/notifications/team-deletions': (route) =>
         fulfillJson(route, []),
       'GET /api/v1/team-invitations/received': (route) =>
         fulfillJson(route, []),
@@ -295,10 +295,10 @@ test('학생 대시보드는 묶음·주 행동·접기·거르기를 넓은 화
       'GET /api/v1/dashboard/student/feedback': async (route) => {
         await fulfillJson(route, { items: FEEDBACK });
       },
-      'GET /api/v1/users/me/notifications/team-decisions': async (route) => {
+      'GET /api/v1/me/notifications/team-decisions': async (route) => {
         await fulfillJson(route, []);
       },
-      'GET /api/v1/users/me/notifications/team-deletions': async (route) => {
+      'GET /api/v1/me/notifications/team-deletions': async (route) => {
         await fulfillJson(route, []);
       },
       'GET /api/v1/team-invitations/received': async (route) => {

@@ -4,7 +4,7 @@ import { installBrowserAudit } from './browser-audit';
 import { BrowserEventSink } from './browser-audit-fake-page';
 
 const LOGOUT_PATH = '/api/v1/auth/logout';
-const PROFILE_PATH = '/api/v1/users/me/profile';
+const PROFILE_PATH = '/api/v1/me/profile';
 const ORIGIN = 'http://127.0.0.1:3000';
 
 describe('browser audit 허용 목록 — 상태 + 경로가 정확히 맞을 때만 통과한다', () => {

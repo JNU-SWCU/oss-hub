@@ -5,7 +5,7 @@ import { LoginHistoryPageResponseDto } from './dto/login-history-response.dto';
 import { LoginHistoryService } from './auth.service';
 import { Protected } from './auth-route.decorator';
 
-@Controller('users/me/login-history')
+@Controller('me/login-history')
 export class LoginHistoryController {
   constructor(private readonly loginHistoryService: LoginHistoryService) {}
 

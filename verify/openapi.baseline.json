@@ -176,7 +176,7 @@
         ]
       }
     },
-    "/api/v1/users/me/login-history": {
+    "/api/v1/me/login-history": {
       "get": {
         "operationId": "LoginHistoryController_findMine",
         "parameters": [
@@ -219,7 +219,7 @@
         ]
       }
     },
-    "/api/v1/users/me/account/deactivate": {
+    "/api/v1/me/account/deactivate": {
       "patch": {
         "operationId": "AccountDeactivationController_deactivate",
         "parameters": [],
@@ -240,7 +240,7 @@
         ]
       }
     },
-    "/api/v1/users/me/profile": {
+    "/api/v1/me/profile": {
       "get": {
         "operationId": "UsersController_getMyProfile",
         "parameters": [],
@@ -290,7 +290,7 @@
         ]
       }
     },
-    "/api/v1/role-requests/me": {
+    "/api/v1/me/role-requests": {
       "get": {
         "operationId": "RoleRequestsController_getMe",
         "parameters": [],
@@ -309,9 +309,7 @@
         "tags": [
           "RoleRequests"
         ]
-      }
-    },
-    "/api/v1/role-requests": {
+      },
       "post": {
         "operationId": "RoleRequestsController_retry",
         "parameters": [],
@@ -332,7 +330,7 @@
         ]
       }
     },
-    "/api/v1/consents/current": {
+    "/api/v1/me/consents": {
       "get": {
         "operationId": "ConsentsController_getCurrent",
         "parameters": [],
@@ -351,9 +349,7 @@
         "tags": [
           "Consents"
         ]
-      }
-    },
-    "/api/v1/consents": {
+      },
       "post": {
         "operationId": "ConsentsController_create",
         "parameters": [],
@@ -4660,7 +4656,7 @@
         ]
       }
     },
-    "/api/v1/users/me/notifications/team-decisions": {
+    "/api/v1/me/notifications/team-decisions": {
       "get": {
         "operationId": "ApplicationDecisionNotificationsController_listUnread",
         "parameters": [],
@@ -4681,7 +4677,7 @@
         ]
       }
     },
-    "/api/v1/users/me/notifications/team-decisions/{notificationId}/read": {
+    "/api/v1/me/notifications/team-decisions/{notificationId}/read": {
       "patch": {
         "operationId": "ApplicationDecisionNotificationsController_markRead",
         "parameters": [
@@ -4704,7 +4700,7 @@
         ]
       }
     },
-    "/api/v1/users/me/notifications/team-deletions": {
+    "/api/v1/me/notifications/team-deletions": {
       "get": {
         "operationId": "ApplicationDecisionNotificationsController_listUnreadTeamDeletions",
         "parameters": [],
@@ -4725,7 +4721,7 @@
         ]
       }
     },
-    "/api/v1/users/me/notifications/team-deletions/{notificationId}/read": {
+    "/api/v1/me/notifications/team-deletions/{notificationId}/read": {
       "patch": {
         "operationId": "ApplicationDecisionNotificationsController_markTeamDeletionRead",
         "parameters": [
@@ -4748,7 +4744,7 @@
         ]
       }
     },
-    "/api/v1/users/me/notification-email": {
+    "/api/v1/me/notification-email": {
       "get": {
         "operationId": "NotificationSettingsController_getMyNotificationSettings",
         "parameters": [],
@@ -5253,7 +5249,7 @@
         ]
       }
     },
-    "/api/v1/repositories/me": {
+    "/api/v1/me/repositories": {
       "get": {
         "operationId": "MyRepositoriesController_getMyRepositories",
         "parameters": [],

@@ -421,12 +421,12 @@ describe('application decision notices', () => {
     ).resolves.toBeUndefined();
     expect(fetchMock).toHaveBeenNthCalledWith(
       1,
-      apiPath('users/me/notifications/team-decisions'),
+      apiPath('me/notifications/team-decisions'),
       undefined,
     );
     expect(fetchMock).toHaveBeenNthCalledWith(
       2,
-      apiPath('users/me/notifications/team-decisions/notification-1/read'),
+      apiPath('me/notifications/team-decisions/notification-1/read'),
       { method: 'PATCH' },
     );
   });

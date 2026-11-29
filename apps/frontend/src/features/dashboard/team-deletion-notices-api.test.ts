@@ -28,7 +28,7 @@ describe('team deletion notice API', () => {
     expect(await fetchUnreadTeamDeletionNotices()).toEqual([notice]);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0]?.[0]).toBe(
-      apiPath('users/me/notifications/team-deletions'),
+      apiPath('me/notifications/team-deletions'),
     );
   });
 
@@ -60,7 +60,7 @@ describe('team deletion notice API', () => {
     await markTeamDeletionNoticeRead('selected/notice');
 
     expect(fetchMock).toHaveBeenCalledWith(
-      apiPath('users/me/notifications/team-deletions/selected%2Fnotice/read'),
+      apiPath('me/notifications/team-deletions/selected%2Fnotice/read'),
       expect.objectContaining({ method: 'PATCH' }),
     );
   });

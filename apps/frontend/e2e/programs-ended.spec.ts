@@ -69,7 +69,7 @@ async function mockPrograms(page: Page, staff = false) {
             }
           : { isAuthenticated: false },
       });
-    } else if (staff && path === '/api/v1/consents/current') {
+    } else if (staff && path === '/api/v1/me/consents') {
       await route.fulfill({ json: CONSENTED_RESPONSE });
     } else if (path === '/api/v1/programs/ended-years') {
       await route.fulfill({ json: { years: [2026, 2025] } });
