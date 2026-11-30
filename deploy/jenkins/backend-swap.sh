@@ -11,7 +11,7 @@ write_upstream() {
   local name temp
   name="$(backend_name "$1")" || return $?
   temp="$(mktemp "$OSS_HUB_NGINX_CONF_DIR/.upstream.XXXXXX")" || return $?
-  if ! printf 'upstream oss_hub_backend { server %s:4000; keepalive 16; }\n' "$name" > "$temp" || ! chmod 644 "$temp" || ! mv -f -- "$temp" "$OSS_HUB_NGINX_CONF_DIR/upstream.conf"; then
+  if ! printf 'upstream oss_hub_backend { server %s:4000; }\n' "$name" > "$temp" || ! chmod 644 "$temp" || ! mv -f -- "$temp" "$OSS_HUB_NGINX_CONF_DIR/upstream.conf"; then
     rm -f -- "$temp"
     return 1
   fi
