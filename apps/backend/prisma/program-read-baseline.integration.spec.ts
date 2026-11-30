@@ -24,7 +24,7 @@ class MeasuredPrisma extends PrismaClient<Prisma.PrismaClientOptions, 'query'> {
     await this.$connect();
   }
 
-  async onModuleDestroy(): Promise<void> {
+  async onApplicationShutdown(): Promise<void> {
     await this.$disconnect();
   }
 }

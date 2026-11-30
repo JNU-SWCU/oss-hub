@@ -253,7 +253,11 @@ compose.yml              # 운영 런타임
 <summary><b>배포</b></summary>
 
 - **프런트엔드.** `main`의 태그로 `vX.Y.Z` Release를 게시하면 프런트엔드가 바뀐 경우에만 GitHub Actions가 Vercel에 배포합니다.
-- **백엔드.** Jenkins가 1분마다 최신 Release를 확인합니다. 태그가 `main`에 있는지 확인한 뒤 DB와 파일 저장소를 백업하고 Docker 이미지를 빌드한 다음 마이그레이션을 적용합니다. 스모크 테스트가 실패하면 이전 릴리스로 되돌립니다.
+- **백엔드.** GitHub의 `release`와 `push` 웹훅이 Jenkins를 실행합니다. 웹훅을 놓치면 5분 간격의 예비 검사로 처리합니다. Jenkins는 `main`의 백엔드 이미지를 미리 빌드하며, 실행 방식과 관계없이 최신 Release와 태그 SHA, `main` 포함 여부를 확인합니다. 일반 배포에서는 백업과 마이그레이션 후 기존 백엔드를 유지한 채 새 백엔드를 시작하고 상태와 마운트된 키를 확인합니다. nginx는 새 컨테이너 이름으로 요청을 전달합니다. 새 컨테이너를 통한 상태 응답과 기존 nginx 워커 종료를 확인한 뒤 기존 백엔드를 중지하고 스모크 테스트를 실행합니다. 전환 후 실패하면 같은 절차를 역순으로 수행합니다. 두 백엔드가 동시에 동작하는 동안 마이그레이션은 두 버전과 호환되어야 합니다. 고정 nginx 마운트로 처음 전환할 때는 포트를 잠시 다시 바인딩하고, 검증에 실패하면 이전 마운트를 복구합니다. 최초 메일 전환은 별도의 일시 중지 및 복구 절차를 따릅니다.
+
+**운영자 최초 설정:** 원본 서버에 `deploy/host-nginx/oss-hub.conf`를 설치하고 `nginx -t`로 확인한 뒤 호스트 nginx를 다시 불러옵니다. Jenkins에 `oss-hub-release-webhook-token` 이름의 Secret text 자격 증명을 만들고, 배포 작업을 한 번 실행해 트리거를 등록합니다. 같은 토큰을 넣은 `https://origin.jnu-oss-hub.com/hooks/jenkins?token=…` 주소로 GitHub 웹훅을 등록하고, JSON 형식과 `release`, `push` 이벤트를 선택합니다. Jenkins 계정에는 `/var/lib/oss-hub/runtime/nginx` 쓰기 권한이 필요합니다.
+
+`SIGKILL` 또는 호스트 장애 후에는 배포가 자동으로 재개되지 않습니다. 운영자는 `SPLIT_STATE`에 표시된 컨테이너를 확인하고 정리해야 합니다.
 
 </details>
 

@@ -105,8 +105,6 @@ try {
     .split(/\s+/)
     .filter(Boolean);
   if (!ids.length) fail('unsupported empty host');
-  if (ids.length !== 3 && ids.length !== 4)
-    fail('partial or duplicate project');
   const services = {};
   for (const id of ids) {
     const container = inspect('inspect', id);
@@ -114,10 +112,16 @@ try {
     const service = labels['com.docker.compose.service'];
     if (
       labels['com.docker.compose.project'] !== 'oss-hub' ||
-      !['postgres', 'backend', 'nginx', 'mail-worker'].includes(service) ||
-      services[service]
+      !['postgres', 'backend', 'nginx', 'mail-worker'].includes(service)
     )
       fail('invalid service inventory');
+    if (services[service])
+      fail(
+        `SPLIT_STATE duplicate ${service}: ${services[service].Name || services[service].Id}, ${container.Name || id}`,
+      );
+    services[service] = container;
+  }
+  for (const container of Object.values(services)) {
     const state = container.State;
     if (
       !state.Running ||
@@ -130,7 +134,6 @@ try {
         state.Health?.Status !== 'healthy')
     )
       fail('service not healthy running');
-    services[service] = container;
   }
   const backend = services.backend;
   if (!backend || !services.nginx || !services.postgres)
@@ -171,46 +174,52 @@ try {
     postgresId: services.postgres.Id,
   };
   if (mode === '--capture' || mode === '--verify') {
-    const paths = [services.backend, services.nginx].map((container) => {
-      const config =
-        container.Config.Labels['com.docker.compose.project.config_files'];
-      const directory =
-        container.Config.Labels['com.docker.compose.project.working_dir'];
-      const files = config?.split(',') ?? [];
-      if (
-        files.length < 1 ||
-        files.length > 2 ||
-        files.some((file) => !isAbsolute(file)) ||
-        !directory ||
-        !isAbsolute(directory)
-      )
-        fail('unsupported previous compose labels');
-      const canonicalFiles = files.map((file) => realpathSync(file));
-      if (files.length === 2) {
-        same(config, canonicalFiles.join(','), 'noncanonical compose files');
-        same(
-          directory,
-          realpathSync(directory),
-          'noncanonical working directory',
-        );
-      }
-      return {
-        compose: canonicalFiles[0],
-        overlay: canonicalFiles[1],
-        directory: realpathSync(directory),
-      };
-    });
+    const nginx = mount(services.nginx, '/etc/nginx/conf.d');
+    const stableNginx =
+      nginx ===
+      (process.env.OSS_HUB_NGINX_CONF_DIR || '/var/lib/oss-hub/runtime/nginx');
+    const paths = (stableNginx ? [backend] : [backend, services.nginx]).map(
+      (container) => {
+        const config =
+          container.Config.Labels['com.docker.compose.project.config_files'];
+        const directory =
+          container.Config.Labels['com.docker.compose.project.working_dir'];
+        const files = config?.split(',') ?? [];
+        if (
+          files.length < 1 ||
+          files.length > 2 ||
+          files.some((file) => !isAbsolute(file)) ||
+          !directory ||
+          !isAbsolute(directory)
+        )
+          fail('unsupported previous compose labels');
+        const canonicalFiles = files.map((file) => realpathSync(file));
+        if (files.length === 2) {
+          same(config, canonicalFiles.join(','), 'noncanonical compose files');
+          same(
+            directory,
+            realpathSync(directory),
+            'noncanonical working directory',
+          );
+        }
+        return {
+          compose: canonicalFiles[0],
+          overlay: canonicalFiles[1],
+          directory: realpathSync(directory),
+        };
+      },
+    );
     for (const path of paths) {
       same(path.compose, paths[0].compose, 'incoherent compose files');
       same(path.overlay, paths[0].overlay, 'incoherent compose files');
       same(path.directory, paths[0].directory, 'incoherent working directory');
     }
-    const nginx = mount(services.nginx, '/etc/nginx/conf.d');
-    same(
-      nginx,
-      realpathSync(join(paths[0].directory, 'deploy/nginx')),
-      'nginx mount mismatch',
-    );
+    if (!stableNginx)
+      same(
+        nginx,
+        realpathSync(join(paths[0].directory, 'deploy/nginx')),
+        'nginx mount mismatch',
+      );
     same(
       paths[0].compose,
       join(paths[0].directory, 'compose.yml'),
@@ -248,12 +257,25 @@ try {
         'key mount mismatch',
       );
     }
-    const files = readdirSync(nginx).sort();
+    const inventory = readdirSync(nginx).sort();
+    const upstream = 'upstream.conf';
+    const files = inventory.filter((name) => name !== upstream);
     if (
       !files.length ||
-      files.some((name) => !statSync(join(nginx, name)).isFile())
+      inventory.some((name) => !statSync(join(nginx, name)).isFile())
     )
       fail('unsupported nginx directory');
+    if (stableNginx && inventory.includes(upstream)) {
+      const name = backend.Name?.replace(/^\//, '');
+      if (!name || !/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(name))
+        fail('invalid active backend name');
+      same(
+        readFileSync(join(nginx, upstream), 'utf8'),
+        `upstream oss_hub_backend { server ${name}:4000; keepalive 16; }\n`,
+        'active nginx upstream mismatch',
+      );
+      result.nginxUpstream = true;
+    }
     Object.assign(result, {
       compose: paths[0].compose,
       directory: paths[0].directory,
@@ -276,12 +298,17 @@ try {
         .sort();
       same(
         JSON.stringify(files),
-        JSON.stringify(expectedFiles),
+        JSON.stringify(expectedFiles.filter((name) => name !== upstream)),
         'previous nginx inventory differs from revision',
       );
+      if (expectedFiles.includes(upstream) && !inventory.includes(upstream))
+        fail('missing nginx upstream');
       for (const [relative, actual] of [
         ['compose.yml', paths[0].compose],
-        ...files.map((name) => [`deploy/nginx/${name}`, join(nginx, name)]),
+        ...(stableNginx ? files : inventory).map((name) => [
+          `deploy/nginx/${name}`,
+          join(nginx, name),
+        ]),
       ]) {
         const expected = execFileSync(
           'git',
@@ -308,17 +335,23 @@ try {
       }
     } else {
       const previous = JSON.parse(readFileSync(source, 'utf8'));
+      if (previous.nginxUpstream && !result.nginxUpstream)
+        fail('missing active nginx upstream');
       for (const key of [
         'tag',
         'sha',
         'imageId',
         'compose',
         'directory',
-        'nginx',
         'generation',
         'composeHash',
       ])
         same(result[key], previous[key], `recovery ${key} mismatch`);
+      if (
+        !stableNginx ||
+        previous.nginx !== join(previous.directory, 'deploy/nginx')
+      )
+        same(nginx, previous.nginx, 'recovery nginx mount mismatch');
       same(
         JSON.stringify(result.imageOverlay),
         JSON.stringify(previous.imageOverlay),

@@ -263,7 +263,11 @@ compose.yml              # Production runtime
 <summary><b>Deployment</b></summary>
 
 - **Frontend.** Publishing a `vX.Y.Z` Release from a tag on `main` makes GitHub Actions deploy to Vercel, but only when the frontend changed.
-- **Backend.** Jenkins checks for the latest Release every minute. It confirms the tag is on `main`, backs up the database and file storage, builds the Docker image, and applies migrations. If the smoke test fails, it rolls back to the previous release.
+- **Backend.** GitHub `release` and `push` webhooks trigger Jenkins, with a five-minute fallback check. Jenkins prebuilds the backend image for `main`; both triggers use the same latest-release, tag SHA, and `main` ancestry checks. After backups and migrations, an ordinary deploy starts the new backend beside the old one and verifies its health and mounted keys. nginx then routes to the new container by name. Jenkins confirms that nginx serves health from that container and that the old workers have drained before stopping the old backend and running smoke tests. A post-swap failure reverses the same handoff. Migrations must be compatible with both versions during the overlap. The first stable nginx mount migration briefly rebinds the origin port and restores the previous mount if validation fails. The one-time mail cutover retains its separate pause and recovery steps.
+
+**One-time operator setup:** Install `deploy/host-nginx/oss-hub.conf` on the origin, validate it with `nginx -t`, and reload host nginx. Create a Jenkins secret-text credential named `oss-hub-release-webhook-token` and run the release job once to register the trigger. Configure a GitHub webhook at `https://origin.jnu-oss-hub.com/hooks/jenkins?token=…` with that token, JSON content, and the `release` and `push` events. Ensure the Jenkins account can write `/var/lib/oss-hub/runtime/nginx`.
+
+After `SIGKILL` or host loss, deployment does not resume automatically; `SPLIT_STATE` names conflicting containers for operator reconciliation.
 
 </details>
 

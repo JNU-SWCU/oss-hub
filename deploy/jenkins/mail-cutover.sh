@@ -8,12 +8,13 @@ mail_pause() {
   mail_sql -c "UPDATE \"MailControl\" SET mode='PAUSED' WHERE id=1"
 }
 mail_stop() {
-  local service=$1 id
+  local service=$1 id grace=60
+  if [[ "$service" == mail-worker ]]; then grace=300; fi
   local ids
-  ids="$(docker ps -aq --filter label=com.docker.compose.project=oss-hub --filter "label=com.docker.compose.service=$service")" || return
+  ids="$(service_ids "$service")" || return
   for id in $ids; do
-    docker stop -t 60 "$id" >/dev/null || return
-    [[ "$(docker inspect -f '{{.State.Running}}:{{.State.Pid}}' "$id")" == false:0 ]] || return 1
+    docker stop -t "$grace" "$id" >/dev/null || return
+    wait_stopped "$id" || return
   done
 }
 mail_activate() {

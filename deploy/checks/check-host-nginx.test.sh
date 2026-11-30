@@ -54,6 +54,22 @@ expect_fail 'rejects generic PUT at host' "$fixture_dir/generic-put" "$compose_s
 mutate "$host_source" "$fixture_dir/public-jenkins" 'location / {' 'location = /job/oss-hub-release-cd/build {'
 expect_fail 'rejects public Jenkins route' "$fixture_dir/public-jenkins" "$compose_source"
 
+mutate "$host_source" "$fixture_dir/missing-webhook" 'location = /hooks/jenkins {' 'location = /disabled-hook {'
+expect_fail 'requires exact TLS webhook' "$fixture_dir/missing-webhook" "$compose_source"
+
+mutate "$host_source" "$fixture_dir/webhook-get" 'limit_except POST { deny all; }' 'limit_except GET POST { deny all; }'
+expect_fail 'rejects webhook GET' "$fixture_dir/webhook-get" "$compose_source"
+
+mutate "$host_source" "$fixture_dir/webhook-drop-token" '/generic-webhook-trigger/invoke;' '/generic-webhook-trigger/invoke?;'
+expect_fail 'requires webhook query passthrough' "$fixture_dir/webhook-drop-token" "$compose_source"
+
+mutate "$host_source" "$fixture_dir/webhook-log-token" '$request_method $uri' '$request_method $request_uri'
+expect_fail 'rejects query strings in origin access logs' "$fixture_dir/webhook-log-token" "$compose_source"
+
+mutate "$host_source" "$fixture_dir/unauth-api" 'location /api/v1/ {' 'location /api/v1/ {
+        auth_basic off;'
+expect_fail 'rejects auth bypass on other TLS paths' "$fixture_dir/unauth-api" "$compose_source"
+
 mutate "$compose_source" "$fixture_dir/peer-key" '$vercel_client_key zone=api:10m' '$binary_remote_addr zone=api:10m'
 expect_fail 'rejects proxy-peer Compose rate key' "$host_source" "$fixture_dir/peer-key"
 

@@ -66,6 +66,7 @@ services:
   mail-worker:
     image: oss-hub-backend:${IMAGE_TAG:?IMAGE_TAG is required}
     restart: unless-stopped
+    stop_grace_period: 5m
     command:
       [
         '/bin/sh',
@@ -106,7 +107,7 @@ services:
     ports:
       - '127.0.0.1:8081:80'
     volumes:
-      - ./deploy/nginx:/etc/nginx/conf.d:ro
+      - ${OSS_HUB_NGINX_CONF_DIR:-./deploy/nginx}:/etc/nginx/conf.d:ro
 
 volumes:
   pgdata:
