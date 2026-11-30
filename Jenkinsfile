@@ -11,7 +11,7 @@ pipeline {
     buildDiscarder(logRotator(numToKeepStr: '300'))
   }
   triggers {
-    GenericTrigger(tokenCredentialId: 'oss-hub-release-webhook-token', causeString: 'GitHub webhook', silentResponse: true, printContributedVariables: false, printPostContent: false)
+    GenericTrigger(genericVariables: [[key: 'WEBHOOK_REF', value: '$.ref']], regexpFilterText: '$WEBHOOK_REF', regexpFilterExpression: '^(refs/heads/main)?$', tokenCredentialId: 'oss-hub-release-webhook-token', causeString: 'GitHub webhook', silentResponse: true, printContributedVariables: false, printPostContent: false)
     cron('H/5 * * * *')
   }
   environment {
