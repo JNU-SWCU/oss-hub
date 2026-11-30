@@ -757,7 +757,9 @@ test('pinned previous configuration survives generic failed activation recovery'
   assert.equal(s.containers.backend.Config.Image, oldId);
   assert.equal(s.containers.backend.Image, oldId);
   assert.equal(
-    s.containers.backend.Config.Labels['com.docker.compose.project.config_files'],
+    s.containers.backend.Config.Labels[
+      'com.docker.compose.project.config_files'
+    ],
     `${pinned.compose},${pinned.overlay}`,
   );
   assert.equal(
@@ -1047,38 +1049,59 @@ test('activation smokes the origin the running backend serves', (t) => {
   );
 });
 
-const isBackendUp = ({ args = [] }) => args.includes('up') && args.at(-1) === 'backend';
-const isNginxUp = ({ args = [] }) => args.includes('up') && args.at(-1) === 'nginx';
+const isBackendUp = ({ args = [] }) =>
+  args.includes('up') && args.at(-1) === 'backend';
+const isNginxUp = ({ args = [] }) =>
+  args.includes('up') && args.at(-1) === 'nginx';
 
 test('latest release check sees an already-pushed tag published within the same minute', (t) => {
   const f = fixture(t);
   const jenkinsfile = readFileSync(join(helpers, '../../Jenkinsfile'), 'utf8');
-  const start = jenkinsfile.indexOf('cache_dir=/var/lib/oss-hub/runtime/release-poll');
+  const start = jenkinsfile.indexOf(
+    'cache_dir=/var/lib/oss-hub/runtime/release-poll',
+  );
   assert.ok(start > 0);
   const end = jenkinsfile.indexOf("\n'''", start);
   assert.ok(end > start);
-  const script = `set -euo pipefail\n${jenkinsfile.slice(start, end)
-    .replace('cache_dir=/var/lib/oss-hub/runtime/release-poll', 'cache_dir="$FIXTURE/release-poll"')
+  const script = `set -euo pipefail\n${jenkinsfile
+    .slice(start, end)
+    .replace(
+      'cache_dir=/var/lib/oss-hub/runtime/release-poll',
+      'cache_dir="$FIXTURE/release-poll"',
+    )
     .replaceAll('\\\\', '\\')}`;
-  writeFileSync(join(f.root, 'bin/curl'), `#!/usr/bin/env node
+  writeFileSync(
+    join(f.root, 'bin/curl'),
+    `#!/usr/bin/env node
 const fs = require('node:fs');
 const output = process.argv[process.argv.indexOf('--output') + 1];
 fs.writeFileSync(output, JSON.stringify({ tag_name: process.env.GITHUB_LATEST, draft: false, prerelease: false }));
-`, { mode: 0o755 });
+`,
+    { mode: 0o755 },
+  );
   const first = f.invoke('bash', ['-c', script], { GITHUB_LATEST: 'v1.0.0' });
   assert.equal(first.status, 0, first.stderr);
   assert.equal(first.stdout, 'v1.0.0 live');
-  const published = f.invoke('bash', ['-c', script], { GITHUB_LATEST: 'v1.1.0' });
+  const published = f.invoke('bash', ['-c', script], {
+    GITHUB_LATEST: 'v1.1.0',
+  });
   assert.equal(published.status, 0, published.stderr);
   assert.equal(published.stdout, 'v1.1.0 live');
 });
 
 function useStableNginx(f) {
-  cpSync(join(f.previous, 'deploy/nginx'), f.env.OSS_HUB_NGINX_CONF_DIR, { recursive: true });
-  writeFileSync(join(f.env.OSS_HUB_NGINX_CONF_DIR, 'upstream.conf'), 'upstream oss_hub_backend { server backend:4000; keepalive 16; }\n');
+  cpSync(join(f.previous, 'deploy/nginx'), f.env.OSS_HUB_NGINX_CONF_DIR, {
+    recursive: true,
+  });
+  writeFileSync(
+    join(f.env.OSS_HUB_NGINX_CONF_DIR, 'upstream.conf'),
+    'upstream oss_hub_backend { server backend:4000; keepalive 16; }\n',
+  );
   f.change((s) => {
     s.containers.nginx.Mounts[0].Source = f.env.OSS_HUB_NGINX_CONF_DIR;
-    s.containers.nginx.Config.Labels['com.docker.compose.project.config_files'] = join(f.root, 'pruned', 'compose.yml');
+    s.containers.nginx.Config.Labels[
+      'com.docker.compose.project.config_files'
+    ] = join(f.root, 'pruned', 'compose.yml');
   });
 }
 
@@ -1103,7 +1126,10 @@ test('legacy nginx mount migrates once with only the previous verified backend a
     readFileSync(join(f.previous, 'deploy/nginx/default.conf'), 'utf8'),
     'previous configuration\n',
   );
-  assert.equal(s.containers['backend-new'].mountedKeys.collection, 'synthetic new collection');
+  assert.equal(
+    s.containers['backend-new'].mountedKeys.collection,
+    'synthetic new collection',
+  );
   const calls = f.ledger();
   assert.equal(calls.filter(isNginxUp).length, 1);
   assert.ok(calls.findIndex(isNginxUp) < calls.findIndex(isBackendUp));
@@ -1119,42 +1145,69 @@ test('legacy nginx mount migrates once with only the previous verified backend a
 test('failed nginx migration restores its previous invocation without starting the candidate', (t) => {
   const f = fixture(t);
   f.capture();
-  f.change((s) => { s.failure = 'migration-nginx'; });
+  f.change((s) => {
+    s.failure = 'migration-nginx';
+  });
   const r = f.activate();
   assert.equal(r.status, 48, r.stderr);
   assert.match(r.stderr, /RECOVERY=ok/);
-  assert.match(r.stdout, /NGINX_MOUNT_MIGRATION restored_previous gap_seconds=\d+/);
+  assert.match(
+    r.stdout,
+    /NGINX_MOUNT_MIGRATION restored_previous gap_seconds=\d+/,
+  );
   assert.equal(f.ledger().filter(isNginxUp).length, 2);
   const calls = f.ledger();
-  const cleanup = calls.findIndex((c) => c.args?.join(' ') === 'rm -f nginx-replacement');
+  const cleanup = calls.findIndex(
+    (c) => c.args?.join(' ') === 'rm -f nginx-replacement',
+  );
   assert.ok(cleanup > calls.findIndex(isNginxUp));
   assert.ok(cleanup < calls.findLastIndex(isNginxUp));
   assert.ok(!calls.some((c) => c.args?.join(' ') === 'rm -f nginx'));
   assert.equal(f.ledger().filter(isBackendUp).length, 0);
-  assert.equal(f.state().containers.nginx.Mounts[0].Source, join(f.previous, 'deploy/nginx'));
+  assert.equal(
+    f.state().containers.nginx.Mounts[0].Source,
+    join(f.previous, 'deploy/nginx'),
+  );
 });
 
 test('interrupted nginx recreation retires a still-running original and restores the listener', (t) => {
   const f = fixture(t);
   f.capture();
-  f.change((s) => { s.failure = 'migration-original'; });
+  f.change((s) => {
+    s.failure = 'migration-original';
+  });
   const r = f.activate();
   assert.equal(r.status, 46, r.stderr);
   assert.match(r.stderr, /RECOVERY=ok/);
   assert.match(r.stdout, /NGINX_MOUNT_MIGRATION restored_previous/);
   const calls = f.ledger();
-  const ups = calls.flatMap((c, i) => isNginxUp(c) ? [i] : []);
+  const ups = calls.flatMap((c, i) => (isNginxUp(c) ? [i] : []));
   const position = (args) => calls.findIndex((c) => c.args?.join(' ') === args);
   const cleanup = position('rm -f nginx-replacement');
   const stop = position('stop -t 30 nginx');
-  const stopped = position('inspect -f {{.State.Running}}:{{.State.Pid}} nginx');
+  const stopped = position(
+    'inspect -f {{.State.Running}}:{{.State.Pid}} nginx',
+  );
   const removed = position('rm nginx');
   const syntax = position('exec nginx nginx -t');
-  const health = calls.findIndex((c) => c.command === 'curl' && c.args.includes('-D'));
+  const health = calls.findIndex(
+    (c) => c.command === 'curl' && c.args.includes('-D'),
+  );
   assert.equal(ups.length, 2);
-  assert.ok(ups[0] < cleanup && cleanup < stop && stop < stopped && stopped < removed && removed < ups[1] && ups[1] < syntax && syntax < health);
+  assert.ok(
+    ups[0] < cleanup &&
+      cleanup < stop &&
+      stop < stopped &&
+      stopped < removed &&
+      removed < ups[1] &&
+      ups[1] < syntax &&
+      syntax < health,
+  );
   assert.equal(calls[ups[1]].args[4], join(f.previous, 'compose.yml'));
-  assert.equal(f.state().containers.nginx.Mounts[0].Source, join(f.previous, 'deploy/nginx'));
+  assert.equal(
+    f.state().containers.nginx.Mounts[0].Source,
+    join(f.previous, 'deploy/nginx'),
+  );
   assert.equal(f.state().containers.nginx.State.Running, true);
 });
 
@@ -1162,7 +1215,9 @@ test('failed candidate inventory invokes exactly one recovery', (t) => {
   const f = fixture(t);
   useStableNginx(f);
   f.capture();
-  f.change((s) => { s.failure = 'inventory'; });
+  f.change((s) => {
+    s.failure = 'inventory';
+  });
   const r = f.activate();
   assert.equal(r.status, 47, r.stderr);
   assert.equal(r.stderr.match(/ACTIVATION_FAILED/g)?.length, 1);
@@ -1174,7 +1229,10 @@ test('failed candidate inventory invokes exactly one recovery', (t) => {
 test('split state names both backend containers', (t) => {
   const f = fixture(t);
   f.change((s) => {
-    s.containers.other = { ...structuredClone(s.containers.backend), Name: '/other' };
+    s.containers.other = {
+      ...structuredClone(s.containers.backend),
+      Name: '/other',
+    };
   });
   const r = f.probe();
   assert.equal(r.status, 1);
@@ -1193,22 +1251,51 @@ test('stable rollout verifies the new backend before draining the old one and ne
   const scale = calls.findIndex(isBackendUp);
   assert.ok(calls[scale].args.includes('--no-recreate'));
   assert.ok(calls[scale].args.includes('backend=2'));
-  const health = calls.flatMap((c, i) => c.args?.join(' ') === 'inspect backend-new' ? [i] : []);
-  const keys = calls.findIndex((c) => c.args?.[1] === 'backend-new' && c.args.at(-1).includes('operations'));
-  const reload = calls.findIndex((c) => c.args?.join(' ') === 'exec nginx nginx -s reload');
-  const stop = calls.findIndex((c) => c.args?.join(' ') === 'stop -t 30 backend');
+  const health = calls.flatMap((c, i) =>
+    c.args?.join(' ') === 'inspect backend-new' ? [i] : [],
+  );
+  const keys = calls.findIndex(
+    (c) =>
+      c.args?.[1] === 'backend-new' && c.args.at(-1).includes('operations'),
+  );
+  const reload = calls.findIndex(
+    (c) => c.args?.join(' ') === 'exec nginx nginx -s reload',
+  );
+  const stop = calls.findIndex(
+    (c) => c.args?.join(' ') === 'stop -t 30 backend',
+  );
   const remove = calls.findIndex((c) => c.args?.join(' ') === 'rm backend');
-  const probe = calls.findIndex((c) => c.command === 'curl' && c.args.includes('-D'));
-  const smoke = calls.findIndex((c) => c.command === 'curl' && !c.args.includes('-D'));
-  assert.ok(scale < health[0] && health[0] < health[1] && health[1] < keys && keys < reload && reload < probe && probe < stop && stop < remove && remove < smoke);
+  const probe = calls.findIndex(
+    (c) => c.command === 'curl' && c.args.includes('-D'),
+  );
+  const smoke = calls.findIndex(
+    (c) => c.command === 'curl' && !c.args.includes('-D'),
+  );
+  assert.ok(
+    scale < health[0] &&
+      health[0] < health[1] &&
+      health[1] < keys &&
+      keys < reload &&
+      reload < probe &&
+      probe < stop &&
+      stop < remove &&
+      remove < smoke,
+  );
   assert.equal(f.state().containers.backend, undefined);
 });
 
-for (const [mode, failure] of [['JOBS', undefined], ['JOBS', 'worker'], ['LEGACY', undefined]])
+for (const [mode, failure] of [
+  ['JOBS', undefined],
+  ['JOBS', 'worker'],
+  ['LEGACY', undefined],
+])
   test(`mail mode ${mode} ${failure ?? 'success'} preserves its cutover contract`, (t) => {
     const f = fixture(t);
     useStableNginx(f);
-    const migration = join(f.source, 'apps/backend/prisma/migrations/20261123000000_mail_job_cutover/migration.sql');
+    const migration = join(
+      f.source,
+      'apps/backend/prisma/migrations/20261123000000_mail_job_cutover/migration.sql',
+    );
     mkdirSync(dirname(migration), { recursive: true });
     writeFileSync(migration, '');
     f.change((s) => {
@@ -1225,21 +1312,42 @@ for (const [mode, failure] of [['JOBS', undefined], ['JOBS', 'worker'], ['LEGACY
     const r = f.activate();
     assert.equal(r.status, failure ? 46 : 0, r.stderr);
     assert.equal(f.state().mailMode, 'JOBS');
-    assert.equal(f.state().containers['mail-worker'].Image, failure ? oldId : newId);
+    assert.equal(
+      f.state().containers['mail-worker'].Image,
+      failure ? oldId : newId,
+    );
     const calls = f.ledger();
     const scale = calls.findIndex(isBackendUp);
-    const stop = calls.findIndex((c) => c.args?.[0] === 'stop' && c.args.at(-1) === 'backend');
-    const worker = calls.findIndex((c) => c.args?.includes('up') && c.args.at(-1) === 'mail-worker');
-    const pause = calls.findIndex((c) => c.args?.at(-1).includes("mode='PAUSED'"));
+    const stop = calls.findIndex(
+      (c) => c.args?.[0] === 'stop' && c.args.at(-1) === 'backend',
+    );
+    const worker = calls.findIndex(
+      (c) => c.args?.includes('up') && c.args.at(-1) === 'mail-worker',
+    );
+    const pause = calls.findIndex((c) =>
+      c.args?.at(-1).includes("mode='PAUSED'"),
+    );
     if (mode === 'JOBS') {
       assert.equal(pause, -1);
       assert.ok(scale < stop && stop < worker);
-      const workerStops = calls.flatMap((c, i) => c.args?.join(' ') === 'stop -t 300 mail-worker' ? [i] : []);
-      const workerUps = calls.flatMap((c, i) => c.args?.includes('up') && c.args.at(-1) === 'mail-worker' ? [i] : []);
+      const workerStops = calls.flatMap((c, i) =>
+        c.args?.join(' ') === 'stop -t 300 mail-worker' ? [i] : [],
+      );
+      const workerUps = calls.flatMap((c, i) =>
+        c.args?.includes('up') && c.args.at(-1) === 'mail-worker' ? [i] : [],
+      );
       assert.equal(workerStops.length, workerUps.length);
       workerUps.forEach((up, i) => {
         assert.ok(workerStops[i] < up);
-        assert.ok(calls.slice(workerStops[i] + 1, up).some((c) => c.args?.join(' ') === 'inspect -f {{.State.Running}}:{{.State.Pid}} mail-worker'));
+        assert.ok(
+          calls
+            .slice(workerStops[i] + 1, up)
+            .some(
+              (c) =>
+                c.args?.join(' ') ===
+                'inspect -f {{.State.Running}}:{{.State.Pid}} mail-worker',
+            ),
+        );
       });
       if (failure) assert.match(r.stderr, /RECOVERY=ok/);
     } else {
@@ -1252,41 +1360,79 @@ test('post-stop recovery restores a pruned previous compose snapshot without rec
   const f = fixture(t);
   useStableNginx(f);
   f.capture();
-  f.change((s) => { s.failure = 'pruned-previous'; });
+  f.change((s) => {
+    s.failure = 'pruned-previous';
+  });
   const r = f.activate();
   assert.equal(r.status, 46, r.stderr);
   assert.match(r.stderr, /RECOVERY=ok/);
   assert.equal(f.state().containers.backend.Image, oldId);
-  assert.equal(readFileSync(join(f.previous, 'compose.yml'), 'utf8'), 'services: synthetic\n');
-  assert.equal(readFileSync(join(f.env.OSS_HUB_NGINX_CONF_DIR, 'default.conf'), 'utf8'), 'previous configuration\n');
+  assert.equal(
+    readFileSync(join(f.previous, 'compose.yml'), 'utf8'),
+    'services: synthetic\n',
+  );
+  assert.equal(
+    readFileSync(join(f.env.OSS_HUB_NGINX_CONF_DIR, 'default.conf'), 'utf8'),
+    'previous configuration\n',
+  );
   assert.equal(f.ledger().filter(isNginxUp).length, 0);
   const calls = f.ledger();
   const backendUps = calls.filter(isBackendUp);
   assert.equal(backendUps.length, 2);
   assert.ok(backendUps[1].args.includes('--no-recreate'));
-  const rollbackKeys = calls.findIndex((c, i) => i > calls.indexOf(backendUps[1]) && c.args?.[1] === 'backend' && c.args.at(-1).includes('operations'));
-  const rollbackReload = calls.findIndex((c, i) => i > rollbackKeys && c.args?.join(' ') === 'exec nginx nginx -s reload');
-  const candidateStop = calls.findIndex((c) => c.args?.join(' ') === 'stop -t 30 backend-new');
-  assert.ok(calls.indexOf(backendUps[1]) < rollbackKeys && rollbackKeys < rollbackReload && rollbackReload < candidateStop);
+  const rollbackKeys = calls.findIndex(
+    (c, i) =>
+      i > calls.indexOf(backendUps[1]) &&
+      c.args?.[1] === 'backend' &&
+      c.args.at(-1).includes('operations'),
+  );
+  const rollbackReload = calls.findIndex(
+    (c, i) =>
+      i > rollbackKeys && c.args?.join(' ') === 'exec nginx nginx -s reload',
+  );
+  const candidateStop = calls.findIndex(
+    (c) => c.args?.join(' ') === 'stop -t 30 backend-new',
+  );
+  assert.ok(
+    calls.indexOf(backendUps[1]) < rollbackKeys &&
+      rollbackKeys < rollbackReload &&
+      rollbackReload < candidateStop,
+  );
 });
 
 test('interrupted stop leaves A running but recovery retires it before starting a fresh predecessor', (t) => {
   const f = fixture(t);
   useStableNginx(f);
   f.capture();
-  f.change((s) => { s.failure = 'stop-interrupted'; });
+  f.change((s) => {
+    s.failure = 'stop-interrupted';
+  });
   const r = f.activate();
   assert.equal(r.status, 130, r.stderr);
   assert.match(r.stderr, /RECOVERY=ok/);
   assert.equal(f.state().stopInterrupted, true);
   const calls = f.ledger();
-  const stops = calls.flatMap((c, i) => c.args?.join(' ') === 'stop -t 30 backend' ? [i] : []);
+  const stops = calls.flatMap((c, i) =>
+    c.args?.join(' ') === 'stop -t 30 backend' ? [i] : [],
+  );
   assert.equal(stops.length, 2);
-  const stoppedCheck = calls.findIndex((c, i) => i > stops[1] && c.args?.join(' ') === 'inspect -f {{.State.Running}}:{{.State.Pid}} backend');
+  const stoppedCheck = calls.findIndex(
+    (c, i) =>
+      i > stops[1] &&
+      c.args?.join(' ') ===
+        'inspect -f {{.State.Running}}:{{.State.Pid}} backend',
+  );
   const removed = calls.findIndex((c) => c.args?.join(' ') === 'rm backend');
   const fresh = calls.findLastIndex(isBackendUp);
-  const retireB = calls.findIndex((c) => c.args?.join(' ') === 'stop -t 30 backend-new');
-  assert.ok(stops[1] < stoppedCheck && stoppedCheck < removed && removed < fresh && fresh < retireB);
+  const retireB = calls.findIndex(
+    (c) => c.args?.join(' ') === 'stop -t 30 backend-new',
+  );
+  assert.ok(
+    stops[1] < stoppedCheck &&
+      stoppedCheck < removed &&
+      removed < fresh &&
+      fresh < retireB,
+  );
   assert.ok(calls[fresh].args.includes('--no-recreate'));
   assert.equal(f.state().containers.backend.Image, oldId);
 });
@@ -1343,9 +1489,15 @@ for (const failure of [
     );
     const backendUps = calls.filter(isBackendUp);
     if (failure === 'smoke') {
-      const verifyImage = calls.findIndex((c, i) => i > swap && c.args?.join(' ') === 'image inspect oss-hub-backend:v1.0.0');
+      const verifyImage = calls.findIndex(
+        (c, i) =>
+          i > swap &&
+          c.args?.join(' ') === 'image inspect oss-hub-backend:v1.0.0',
+      );
       assert.equal(backendUps.length, 2);
-      assert.ok(verifyImage > swap && calls.indexOf(backendUps[1]) > verifyImage);
+      assert.ok(
+        verifyImage > swap && calls.indexOf(backendUps[1]) > verifyImage,
+      );
     } else {
       assert.equal(backendUps.length, failure === 'key-swap' ? 0 : 1);
       assert.ok(!calls.some((c) => c.args?.join(' ') === 'stop -t 30 backend'));
@@ -1467,7 +1619,14 @@ for (const suffix of [
     assert.doesNotMatch(storage.stderr, /secret-sentinel/);
   });
 
-function invokeBounded(f, binary, args, extra = {}, deadlineMs = 20000, signal) {
+function invokeBounded(
+  f,
+  binary,
+  args,
+  extra = {},
+  deadlineMs = 20000,
+  signal,
+) {
   return new Promise((resolve, reject) => {
     const child = spawn(binary, args, {
       env: { ...f.env, ...extra },
@@ -1480,12 +1639,14 @@ function invokeBounded(f, binary, args, extra = {}, deadlineMs = 20000, signal) 
       timedOut = true;
       process.kill(-child.pid, 'SIGKILL');
     }, deadlineMs);
-    const interrupt = signal && setInterval(() => {
-      if (f.state().containers['backend-new']) {
-        clearInterval(interrupt);
-        child.kill(signal);
-      }
-    }, 100);
+    const interrupt =
+      signal &&
+      setInterval(() => {
+        if (f.state().containers['backend-new']) {
+          clearInterval(interrupt);
+          child.kill(signal);
+        }
+      }, 100);
     child.stdout.on('data', (data) => {
       stdout += data;
     });
@@ -1507,13 +1668,25 @@ function invokeBounded(f, binary, args, extra = {}, deadlineMs = 20000, signal) 
   });
 }
 
-for (const [signal, status] of [['SIGTERM', 143], ['SIGINT', 130]])
+for (const [signal, status] of [
+  ['SIGTERM', 143],
+  ['SIGINT', 130],
+])
   test(`${signal} after scaling recovers exactly once without stopping the predecessor`, async (t) => {
     const f = fixture(t);
     useStableNginx(f);
     f.capture();
-    f.change((s) => { s.failure = 'interrupted'; });
-    const r = await invokeBounded(f, 'bash', [join(helpers, 'activate-release.sh')], {}, 15000, signal);
+    f.change((s) => {
+      s.failure = 'interrupted';
+    });
+    const r = await invokeBounded(
+      f,
+      'bash',
+      [join(helpers, 'activate-release.sh')],
+      {},
+      15000,
+      signal,
+    );
     assert.equal(r.status, status, r.stderr);
     assert.equal(r.stderr.match(/ACTIVATION_FAILED/g)?.length, 1);
     assert.equal(r.stderr.match(/RECOVERY=ok/g)?.length, 1);
