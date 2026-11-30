@@ -55,6 +55,7 @@ export async function bootstrap(): Promise<void> {
     };
     app.use(MAINTENANCE_STATE_PATH, handler);
   }
+  app.enableShutdownHooks();
   await app.listen(listenPort);
 }
 

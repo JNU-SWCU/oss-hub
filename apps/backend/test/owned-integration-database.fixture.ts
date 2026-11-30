@@ -47,7 +47,7 @@ export async function createOwnedIntegrationDatabase() {
       loadPrismaQueryLintConfig().createLintedClient(base),
       {
         onModuleInit: () => base.$connect(),
-        onModuleDestroy: () => base.$disconnect(),
+        onApplicationShutdown: () => base.$disconnect(),
       },
     );
     return {

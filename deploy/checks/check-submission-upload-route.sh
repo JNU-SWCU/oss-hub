@@ -214,7 +214,7 @@ def top_level_proxy_backend(node: Node) -> bool:
         if (
             child.name == 'proxy_pass'
             and child.children is None
-            and child.args == ('http://backend:4000',)
+            and child.args == ('http://oss_hub_backend',)
         ):
             return True
     return False

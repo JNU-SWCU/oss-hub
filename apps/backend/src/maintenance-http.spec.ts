@@ -102,10 +102,12 @@ describe('running maintenance state HTTP boundary', () => {
 
   it('reports the listening process and actual empty scheduler after DB readiness', async () => {
     jest.spyOn(MaintenanceConfig, 'enabled').mockReturnValue(true);
+    const shutdownHooks = jest.spyOn(app, 'enableShutdownHooks');
     await bootstrap();
 
     const result = await readState();
 
+    expect(shutdownHooks).toHaveBeenCalledTimes(1);
     expect(result.status).toBe(200);
     const state: unknown = JSON.parse(result.body);
     expect(state).toEqual({

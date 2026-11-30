@@ -10,7 +10,10 @@ pipeline {
     skipDefaultCheckout(true)
     buildDiscarder(logRotator(numToKeepStr: '300'))
   }
-  triggers { cron('* * * * *') }
+  triggers {
+    GenericTrigger(tokenCredentialId: 'oss-hub-release-webhook-token', causeString: 'GitHub webhook', silentResponse: true, printContributedVariables: false, printPostContent: false)
+    cron('H/5 * * * *')
+  }
   environment {
     COMPOSE_PROJECT_NAME = 'oss-hub'
     UC_STATE_ROOT = '/var/lib/oss-hub/user-consolidation'
@@ -93,15 +96,7 @@ fetch_latest() {
   mv "$response" "$release_file" || return 1
   freshness=live
 }
-if tag_refs="$(timeout 30 git ls-remote --tags --refs https://github.com/JNU-SWCU/oss-hub.git 'v*')"; then
-  tags="$(printf '%s' "$tag_refs" | sha256sum)"
-  newest="$(printf '%s\\n' "$tag_refs" | sed -n 's#.*refs/tags/##p' | { grep -E '^v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$' || true; } | sort -V | tail -n 1)"
-  if [ ! -s "$release_file" ] || [ "$(cat "$cache_dir/tags" 2>/dev/null)" != "$tags" ] || [ -n "$(find "$release_file" -mmin +10)" ] || { [ "$(jq -r .tag_name "$release_file")" != "$newest" ] && [ -n "$(find "$release_file" -mmin +1)" ]; }; then
-    if fetch_latest; then
-      printf '%s' "$tags" > "$cache_dir/tags"
-    fi
-  fi
-fi
+fetch_latest || true
 test -s "$release_file"
 if [ -z "$(find "$release_file" -mmin -60)" ]; then
   printf 'releases/latest를 60분 동안 갱신하지 못했습니다.\\n' >&2

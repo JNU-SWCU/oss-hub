@@ -63,7 +63,7 @@ export class QueryRecordingPrisma extends PrismaClient<
     await this.$connect();
   }
 
-  async onModuleDestroy(): Promise<void> {
+  async onApplicationShutdown(): Promise<void> {
     await this.$disconnect();
   }
 

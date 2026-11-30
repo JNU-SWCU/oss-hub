@@ -30,10 +30,65 @@ const state = JSON.parse(fs.readFileSync(statePath));
 fs.appendFileSync(path.join(root,'ledger.jsonl'), JSON.stringify({command:'docker', args:a})+'\n');
 const save = () => fs.writeFileSync(statePath, JSON.stringify(state));
 const output = value => process.stdout.write(typeof value === 'string' ? value : JSON.stringify(value));
-if (a[0] === 'ps') { output(Object.keys(state.containers).join('\n')); }
+const target = (id = 'nginx') => {
+  const file = path.join(state.containers[id].Mounts[0].Source, 'upstream.conf');
+  return fs.existsSync(file) ? fs.readFileSync(file, 'utf8').match(/server ([^:]+):4000/)?.[1] : undefined;
+};
+if (a[0] === 'ps') {
+  const service = a.find(v => v.startsWith('label=com.docker.compose.service='))?.split('=').at(-1);
+  if (service === 'backend' && state.injectInventory) { state.injectInventory = false; save(); process.exit(47); }
+  output(Object.entries(state.containers).filter(([, c]) =>
+    (!service || service === c.Config.Labels['com.docker.compose.service']) && (a.includes('--all') || a.includes('-aq') || c.State.Running)
+  ).map(([id]) => id).join('\n'));
+}
 else if (a[0] === 'inspect') {
   if (state.failure === 'inspect') process.exit(41);
-  output([state.containers[a[1]]]);
+  const c = state.containers[a.at(-1)];
+  if (!c) process.exit(41);
+  if (a[2] === '{{.Created}}') output(c.Created ?? '2026-01-01T00:00:00.000000000Z');
+  else if (a[1] === '-f') output(c.State.Running + ':' + (c.State.Running ? 1 : 0));
+  else output([c]);
+  if (c.State.Health.Status === 'starting' && state.failure !== 'interrupted') { c.State.Health.Status = 'healthy'; save(); }
+} else if (a[0] === 'exec') {
+  const c = state.containers[a[1]];
+  if (!c?.State.Running) process.exit(41);
+  if (c.Config.Labels['com.docker.compose.service'] === 'nginx') {
+    if (a[2] === 'sh') output(String(state.workerPid || 1));
+    else if (a.at(-1) === '-t') {
+      if (['nginx','diagnostic'].includes(state.failure) && target() === 'backend-new') process.exit(48);
+      if (state.failure === 'migration-nginx' && a[1] === 'nginx-replacement') process.exit(48);
+    } else if (a.at(-1) === 'reload') {
+      state.workerPid = (state.workerPid || 1) + 1;
+      state.upstream = target();
+      state.active = state.containers[state.upstream]?.Image === state.images['oss-hub-backend:v1.1.0'].Id ? 'candidate' : 'previous';
+      save();
+    }
+  } else if (a.at(-1) === 'FRONTEND_URL') output('https://public.example.test/');
+  else if (a[2] === 'node') {
+    const role = a.at(-1).includes('collection') ? 'collection' : 'operations';
+    const bytes = c.mountedKeys?.[role] ?? state.mountedKeys[role];
+    if (a[1] === 'backend-new' && state.failure === 'key-digest') output('mismatch');
+    else output(crypto.createHash('sha256').update(bytes).digest('hex'));
+  } else process.exit(49);
+} else if (a[0] === 'stop') {
+  const id = a.at(-1);
+  if (id === 'backend' && state.failure === 'stop-interrupted' && !state.stopInterrupted) {
+    state.stopInterrupted = state.containers[id].State.Running;
+    save();
+    process.exit(130);
+  }
+  state.containers[id].State.Running = false;
+  if (id === 'backend' && state.containers['backend-new']) {
+    state.active = 'candidate';
+    if (state.failure === 'recovery-overlay-drift') fs.appendFileSync(state.previousOverlay, '\n');
+    if (state.failure === 'recovery-image-drift') state.images['oss-hub-backend:v1.0.0'].Id = state.images['oss-hub-backend:v1.1.0'].Id;
+    if (state.failure === 'pruned-previous') fs.rmSync(state.previousDirectory, { recursive: true });
+  }
+  save();
+} else if (a[0] === 'rm') {
+  delete state.containers[a.at(-1)];
+  save();
+  if (a.at(-1) === 'backend' && ['recovery-overlay-drift','recovery-image-drift','recovery','recovery-key-drift','recovery-mounted-key-drift','pruned-previous'].includes(state.failure)) process.exit(46);
 } else if (a[0] === 'image' && a[1] === 'inspect') {
   if (state.failure === 'image-inspect') process.exit(41);
   if (state.failure === 'image-empty-output') process.exit(0);
@@ -52,43 +107,89 @@ else if (a[0] === 'inspect') {
   if (a[index] !== '--env-file') process.exit(43);
   const compose = files[0], op = a[index+2], tag = process.env.IMAGE_TAG, candidate = tag === 'v1.1.0';
   if (op === 'up') {
-    if (!a.includes('--force-recreate') || !a.includes('--no-deps')) process.exit(44);
+    if (!a.includes('--no-deps')) process.exit(44);
+    const service = a.at(-1);
+    if (service === 'nginx') {
+      if (!a.includes('--force-recreate')) process.exit(44);
+      if (candidate && ['migration-original', 'migration-nginx'].includes(state.failure)) {
+        state.originalNginx = structuredClone(state.containers.nginx);
+        const replacement = structuredClone(state.originalNginx);
+        replacement.Id = 'nginx-replacement';
+        replacement.Created = '2026-01-01T00:00:01.000000000Z';
+        replacement.Mounts[0].Source = process.env.OSS_HUB_NGINX_CONF_DIR;
+        if (state.failure === 'migration-nginx') delete state.containers.nginx;
+        else replacement.State.Running = false;
+        state.containers[replacement.Id] = replacement;
+        save();
+        process.exit(state.failure === 'migration-original' ? 46 : 0);
+      }
+      if (!state.containers.nginx) {
+        if (state.containers['nginx-replacement']) process.exit(44);
+        state.containers.nginx = { ...state.originalNginx, Created: '2026-01-01T00:00:02.000000000Z' };
+      }
+      state.containers.nginx.Mounts[0].Source = process.env.OSS_HUB_NGINX_CONF_DIR;
+      state.containers.nginx.Config.Labels['com.docker.compose.project.config_files'] = files.join(',');
+      state.containers.nginx.Config.Labels['com.docker.compose.project.working_dir'] = path.dirname(compose);
+      state.upstream = target();
+      save();
+      process.exit(0);
+    }
     if (!candidate && state.failure === 'recovery') process.exit(45);
     if (!candidate && state.failure === 'recovery-key-drift') fs.writeFileSync(path.join(root,'secrets/old/collection.pem'), 'synthetic changed during recovery');
     const reference = files.length === 2 ? JSON.parse(fs.readFileSync(files[1])).services.backend.image : 'oss-hub-backend:'+tag;
     const image = state.images[reference] ?? Object.values(state.images).find(image => image.Id === reference);
     if (!image) process.exit(42);
-    const be = state.containers.backend, ng = state.containers.nginx;
+    if (service === 'mail-worker') {
+      state.containers['mail-worker'] = { ...structuredClone(state.containers.postgres), Id: 'mail-worker', Image: image.Id };
+      state.containers['mail-worker'].Config.Labels['com.docker.compose.service'] = service;
+      save();
+      if (candidate && state.failure === 'worker') process.exit(46);
+      process.exit(0);
+    }
+    const scaling = a.includes('--no-recreate') && a.includes('--scale') && a.includes('backend=2');
+    if (service !== 'backend' || (!scaling && !a.includes('--force-recreate'))) process.exit(44);
+    const id = scaling && candidate ? 'backend-new' : 'backend';
+    const be = structuredClone(state.containers.backend ?? state.containers['backend-new']);
+    be.Id = id;
+    be.Name = '/' + id;
+    be.NetworkSettings = { Networks: { default: { IPAddress: id === 'backend-new' ? '172.20.0.3' : '172.20.0.2' } } };
     be.Image = image.Id; be.Config.Image = reference;
     Object.assign(be.Config.Labels, image.Config.Labels);
-    for (const c of (candidate && state.failure === 'partial-up' ? [be] : [be,ng])) {
-      c.Config.Labels['com.docker.compose.project.config_files'] = files.join(',');
-      c.Config.Labels['com.docker.compose.project.working_dir'] = path.dirname(compose);
-    }
+    be.Config.Labels['com.docker.compose.project.config_files'] = files.join(',');
+    be.Config.Labels['com.docker.compose.project.working_dir'] = path.dirname(compose);
+    be.State.Running = true;
+    be.State.Health.Status = scaling ? state.failure === 'unhealthy-new' ? 'unhealthy' : 'starting' : 'healthy';
+    be.mountedKeys = {};
     for (const role of ['collection','operations']) {
       const source = process.env['GITHUB_'+role.toUpperCase()+'_APP_PRIVATE_KEY_SOURCE'];
       const m = be.Mounts.find(m => m.Destination.includes(role));
-      m.Source = source;
-      state.mountedKeys[role] = fs.readFileSync(source,'utf8');
+      m.Source = fs.realpathSync(source);
+      be.mountedKeys[role] = fs.readFileSync(source,'utf8');
     }
-    if (!candidate && state.failure === 'recovery-mounted-key-drift') state.mountedKeys.collection = 'synthetic incorrect mounted bytes';
-    if (!(candidate && state.failure === 'partial-up')) ng.Mounts[0].Source = path.join(path.dirname(compose),'deploy/nginx');
-    state.active = candidate ? 'candidate' : 'previous';
+    if (!candidate && state.failure === 'recovery-mounted-key-drift') be.mountedKeys.collection = 'synthetic incorrect mounted bytes';
+    if (!scaling) { delete state.containers['backend-new']; state.active = candidate ? 'candidate' : 'previous'; }
+    state.containers[id] = be;
+    if (candidate && state.failure === 'inventory') state.injectInventory = true;
     save();
-    if (candidate && state.failure === 'recovery-overlay-drift') { fs.appendFileSync(state.previousOverlay, '\n'); process.exit(46); }
-    if (candidate && state.failure === 'recovery-image-drift') { state.images['oss-hub-backend:v1.0.0'].Id = image.Id; save(); process.exit(46); }
     if (candidate && state.failure === 'old-key-drift') { fs.writeFileSync(path.join(root,'secrets/old/collection.pem'), 'synthetic replaced old key'); process.exit(46); }
     if (candidate && state.failure === 'diagnostic-hang') { console.error('CANDIDATE_UP_FAILED'); process.exit(46); }
-    if (candidate && ['partial-up','recovery','recovery-key-drift','recovery-mounted-key-drift'].includes(state.failure)) process.exit(46);
+    if (candidate && state.failure === 'partial-up') process.exit(46);
   } else if (op === 'ps') {
     if (state.failure === 'diagnostic-hang') { console.error('SYNTHETIC_DIAGNOSTIC_HUNG'); setInterval(()=>{},10000); }
     if (state.failure === 'diagnostic') process.exit(47);
   } else if (op === 'exec') {
-    if (a.at(-1) === 'FRONTEND_URL') output('https://public.example.test/');
-    else if (a.includes('node')) {
-      if (state.active === 'candidate' && state.failure === 'key-digest') output('mismatch');
-      else { const role = a.at(-1).includes('collection') ? 'collection' : 'operations'; output(crypto.createHash('sha256').update(state.mountedKeys[role]).digest('hex')); }
-    } else if (a.at(-1) === '-t' && candidate && ['nginx','diagnostic'].includes(state.failure)) process.exit(48);
+    if (a.includes('postgres')) {
+      if (a.at(-1) === 'SELECT mode FROM "MailControl" WHERE id=1') output(state.mailMode);
+      else if (a.at(-1).includes('PAUSED')) { state.mailMode = 'PAUSED'; save(); }
+      else if (a.at(-1).includes('LEGACY')) { state.mailMode = 'LEGACY'; save(); }
+      else if (a.at(-1).startsWith('SELECT count(*)')) output('0');
+      else if (a.includes('-v') && a.at(-1).startsWith('host=')) { state.mailMode = 'JOBS'; save(); }
+      else process.exit(49);
+    } else if (a.at(-1) === '-t' && ['nginx','diagnostic'].includes(state.failure) && fs.readFileSync(path.join(state.containers.nginx.Mounts[0].Source, 'default.conf'), 'utf8').startsWith('candidate')) process.exit(48);
+  } else if (op === 'run' && a.includes('mail-worker')) {
+    output('a'.repeat(64));
+  } else if (op === 'rm' && a.at(-1) === 'mail-worker') {
+    delete state.containers['mail-worker']; save();
   } else process.exit(49);
 } else process.exit(50);
 `;
@@ -99,6 +200,11 @@ const url=a.at(-1), method=a[a.indexOf('--request')+1];
 const file=a.find(v=>v.startsWith('file=@'));
 const bytes=file ? fs.statSync(file.slice(6).split(';')[0]).size : null;
 fs.appendFileSync(path.join(root,'ledger.jsonl'),JSON.stringify({command:'curl',url,method,bytes,args:a.filter(v=>!v.startsWith('file=@'))})+'\n');
+if (a.includes('-D')) {
+  const address = s.containers[s.upstream]?.NetworkSettings.Networks.default.IPAddress;
+  if (address) process.stdout.write('X-Oss-Hub-Upstream: '+address+':4000\r\n');
+  process.exit(0);
+}
 if (process.env.CURL_TRANSPORT_FAILURE === '1') process.exit(7);
 if (process.env.CURL_BAD_STATUS === '1' || (s.active === 'candidate' && s.failure === 'smoke')) {process.stdout.write('503');process.exit(0);}
 process.stdout.write(url.endsWith('/health') ? '200' : url.endsWith('/') ? (url.startsWith('https') ? '200' : '404') : method === 'POST' || url.endsWith('/1') ? '401' : '404');
@@ -106,6 +212,8 @@ process.stdout.write(url.endsWith('/health') ? '200' : url.endsWith('/') ? (url.
 const fakeMv = String.raw`#!/usr/bin/env node
 const fs=require('node:fs'),path=require('node:path');
 const a=process.argv.slice(2),root=process.env.FIXTURE,s=JSON.parse(fs.readFileSync(path.join(root,'state.json')));
+if (a.length === 2) { fs.renameSync(a[0], a[1]); process.exit(0); }
+if (a[0] === '-f' && a[1] === '--') { fs.renameSync(a[2], a[3]); process.exit(0); }
 if (a[0] !== '-Tf') process.exit(51);
 fs.renameSync(a[1],a[2]);
 fs.appendFileSync(path.join(root,'ledger.jsonl'), JSON.stringify({command:'key-swap',target:fs.readlinkSync(a[2])})+'\n');
@@ -185,6 +293,8 @@ function fixture(t) {
       service,
       {
         Id: service,
+        Name: '/' + service,
+        NetworkSettings: { Networks: { default: { IPAddress: '172.20.0.2' } } },
         Image: oldId,
         Config: {
           Image: 'oss-hub-backend:v1.0.0',
@@ -240,6 +350,7 @@ function fixture(t) {
       containers,
       images,
       active: 'previous',
+      previousDirectory: previous,
       mountedKeys: {
         collection: 'synthetic old collection',
         operations: 'synthetic old operations',
@@ -263,6 +374,7 @@ function fixture(t) {
     STAGED_KEY_GENERATION: join(secrets, 'new'),
     SECRETS_DIR: secrets,
     OSS_HUB_ENV_FILE: join(root, 'env'),
+    OSS_HUB_NGINX_CONF_DIR: join(root, 'runtime', 'nginx'),
     RELEASE_TAG: 'v1.1.0',
     RELEASE_SHA: candidateSha,
     RELEASE_SOURCE: source,
@@ -644,13 +756,10 @@ test('pinned previous configuration survives generic failed activation recovery'
   const s = f.state();
   assert.equal(s.containers.backend.Config.Image, oldId);
   assert.equal(s.containers.backend.Image, oldId);
-  for (const service of ['backend', 'nginx'])
-    assert.equal(
-      s.containers[service].Config.Labels[
-        'com.docker.compose.project.config_files'
-      ],
-      `${pinned.compose},${pinned.overlay}`,
-    );
+  assert.equal(
+    s.containers.backend.Config.Labels['com.docker.compose.project.config_files'],
+    `${pinned.compose},${pinned.overlay}`,
+  );
   assert.equal(
     realpathSync(join(f.secrets, 'current')),
     join(f.secrets, 'old'),
@@ -659,7 +768,7 @@ test('pinned previous configuration survives generic failed activation recovery'
   assert.equal(s.mountedKeys.operations, 'synthetic old operations');
   assert.equal(
     s.containers.nginx.Mounts[0].Source,
-    join(pinned.directory, 'deploy/nginx'),
+    f.env.OSS_HUB_NGINX_CONF_DIR,
   );
 });
 
@@ -674,7 +783,7 @@ test('pinned recovery rejects overlay byte drift before previous compose up', (t
   assert.equal(r.status, 46, r.stderr);
   assert.match(r.stderr, /RECOVERY_FAILED/);
   assert.doesNotMatch(r.stderr, /RECOVERY=ok/);
-  assert.equal(f.ledger().filter((c) => c.args?.includes('up')).length, 1);
+  assert.equal(f.ledger().filter(isBackendUp).length, 1);
 });
 
 for (const degraded of [false, true])
@@ -938,16 +1047,53 @@ test('activation smokes the origin the running backend serves', (t) => {
   );
 });
 
-test('legacy configuration survives activation into persistent snapshot', (t) => {
+const isBackendUp = ({ args = [] }) => args.includes('up') && args.at(-1) === 'backend';
+const isNginxUp = ({ args = [] }) => args.includes('up') && args.at(-1) === 'nginx';
+
+test('latest release check sees an already-pushed tag published within the same minute', (t) => {
+  const f = fixture(t);
+  const jenkinsfile = readFileSync(join(helpers, '../../Jenkinsfile'), 'utf8');
+  const start = jenkinsfile.indexOf('cache_dir=/var/lib/oss-hub/runtime/release-poll');
+  assert.ok(start > 0);
+  const end = jenkinsfile.indexOf("\n'''", start);
+  assert.ok(end > start);
+  const script = `set -euo pipefail\n${jenkinsfile.slice(start, end)
+    .replace('cache_dir=/var/lib/oss-hub/runtime/release-poll', 'cache_dir="$FIXTURE/release-poll"')
+    .replaceAll('\\\\', '\\')}`;
+  writeFileSync(join(f.root, 'bin/curl'), `#!/usr/bin/env node
+const fs = require('node:fs');
+const output = process.argv[process.argv.indexOf('--output') + 1];
+fs.writeFileSync(output, JSON.stringify({ tag_name: process.env.GITHUB_LATEST, draft: false, prerelease: false }));
+`, { mode: 0o755 });
+  const first = f.invoke('bash', ['-c', script], { GITHUB_LATEST: 'v1.0.0' });
+  assert.equal(first.status, 0, first.stderr);
+  assert.equal(first.stdout, 'v1.0.0 live');
+  const published = f.invoke('bash', ['-c', script], { GITHUB_LATEST: 'v1.1.0' });
+  assert.equal(published.status, 0, published.stderr);
+  assert.equal(published.stdout, 'v1.1.0 live');
+});
+
+function useStableNginx(f) {
+  cpSync(join(f.previous, 'deploy/nginx'), f.env.OSS_HUB_NGINX_CONF_DIR, { recursive: true });
+  writeFileSync(join(f.env.OSS_HUB_NGINX_CONF_DIR, 'upstream.conf'), 'upstream oss_hub_backend { server backend:4000; keepalive 16; }\n');
+  f.change((s) => {
+    s.containers.nginx.Mounts[0].Source = f.env.OSS_HUB_NGINX_CONF_DIR;
+    s.containers.nginx.Config.Labels['com.docker.compose.project.config_files'] = join(f.root, 'pruned', 'compose.yml');
+  });
+}
+
+test('legacy nginx mount migrates once with only the previous verified backend available', (t) => {
   const f = fixture(t);
   f.capture();
   const r = f.activate();
   assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /NGINX_MOUNT_MIGRATION/);
+  assert.match(r.stdout, /ACTIVATION=ok/);
   const s = f.state();
-  assert.equal(s.containers.backend.Image, newId);
+  assert.equal(s.containers['backend-new'].Image, newId);
   assert.equal(
     s.containers.nginx.Mounts[0].Source,
-    join(f.candidate, 'deploy/nginx'),
+    f.env.OSS_HUB_NGINX_CONF_DIR,
   );
   assert.equal(
     realpathSync(join(f.secrets, 'current')),
@@ -957,7 +1103,10 @@ test('legacy configuration survives activation into persistent snapshot', (t) =>
     readFileSync(join(f.previous, 'deploy/nginx/default.conf'), 'utf8'),
     'previous configuration\n',
   );
-  assert.equal(s.mountedKeys.collection, 'synthetic new collection');
+  assert.equal(s.containers['backend-new'].mountedKeys.collection, 'synthetic new collection');
+  const calls = f.ledger();
+  assert.equal(calls.filter(isNginxUp).length, 1);
+  assert.ok(calls.findIndex(isNginxUp) < calls.findIndex(isBackendUp));
   assert.deepEqual(
     f
       .ledger()
@@ -966,9 +1115,186 @@ test('legacy configuration survives activation into persistent snapshot', (t) =>
     [4194304, 4718592],
   );
 });
+
+test('failed nginx migration restores its previous invocation without starting the candidate', (t) => {
+  const f = fixture(t);
+  f.capture();
+  f.change((s) => { s.failure = 'migration-nginx'; });
+  const r = f.activate();
+  assert.equal(r.status, 48, r.stderr);
+  assert.match(r.stderr, /RECOVERY=ok/);
+  assert.match(r.stdout, /NGINX_MOUNT_MIGRATION restored_previous gap_seconds=\d+/);
+  assert.equal(f.ledger().filter(isNginxUp).length, 2);
+  const calls = f.ledger();
+  const cleanup = calls.findIndex((c) => c.args?.join(' ') === 'rm -f nginx-replacement');
+  assert.ok(cleanup > calls.findIndex(isNginxUp));
+  assert.ok(cleanup < calls.findLastIndex(isNginxUp));
+  assert.ok(!calls.some((c) => c.args?.join(' ') === 'rm -f nginx'));
+  assert.equal(f.ledger().filter(isBackendUp).length, 0);
+  assert.equal(f.state().containers.nginx.Mounts[0].Source, join(f.previous, 'deploy/nginx'));
+});
+
+test('interrupted nginx recreation retires a still-running original and restores the listener', (t) => {
+  const f = fixture(t);
+  f.capture();
+  f.change((s) => { s.failure = 'migration-original'; });
+  const r = f.activate();
+  assert.equal(r.status, 46, r.stderr);
+  assert.match(r.stderr, /RECOVERY=ok/);
+  assert.match(r.stdout, /NGINX_MOUNT_MIGRATION restored_previous/);
+  const calls = f.ledger();
+  const ups = calls.flatMap((c, i) => isNginxUp(c) ? [i] : []);
+  const position = (args) => calls.findIndex((c) => c.args?.join(' ') === args);
+  const cleanup = position('rm -f nginx-replacement');
+  const stop = position('stop -t 30 nginx');
+  const stopped = position('inspect -f {{.State.Running}}:{{.State.Pid}} nginx');
+  const removed = position('rm nginx');
+  const syntax = position('exec nginx nginx -t');
+  const health = calls.findIndex((c) => c.command === 'curl' && c.args.includes('-D'));
+  assert.equal(ups.length, 2);
+  assert.ok(ups[0] < cleanup && cleanup < stop && stop < stopped && stopped < removed && removed < ups[1] && ups[1] < syntax && syntax < health);
+  assert.equal(calls[ups[1]].args[4], join(f.previous, 'compose.yml'));
+  assert.equal(f.state().containers.nginx.Mounts[0].Source, join(f.previous, 'deploy/nginx'));
+  assert.equal(f.state().containers.nginx.State.Running, true);
+});
+
+test('failed candidate inventory invokes exactly one recovery', (t) => {
+  const f = fixture(t);
+  useStableNginx(f);
+  f.capture();
+  f.change((s) => { s.failure = 'inventory'; });
+  const r = f.activate();
+  assert.equal(r.status, 47, r.stderr);
+  assert.equal(r.stderr.match(/ACTIVATION_FAILED/g)?.length, 1);
+  assert.equal(r.stderr.match(/RECOVERY=ok/g)?.length, 1);
+  assert.equal(f.state().containers.backend.Image, oldId);
+  assert.equal(f.state().containers['backend-new'], undefined);
+});
+
+test('split state names both backend containers', (t) => {
+  const f = fixture(t);
+  f.change((s) => {
+    s.containers.other = { ...structuredClone(s.containers.backend), Name: '/other' };
+  });
+  const r = f.probe();
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /SPLIT_STATE.*\/backend.*\/other/);
+});
+
+test('stable rollout verifies the new backend before draining the old one and never recreates nginx', (t) => {
+  const f = fixture(t);
+  useStableNginx(f);
+  f.capture();
+  const r = f.activate();
+  assert.equal(r.status, 0, r.stderr);
+  assert.doesNotMatch(r.stdout, /NGINX_MOUNT_MIGRATION/);
+  const calls = f.ledger();
+  assert.equal(calls.filter(isNginxUp).length, 0);
+  const scale = calls.findIndex(isBackendUp);
+  assert.ok(calls[scale].args.includes('--no-recreate'));
+  assert.ok(calls[scale].args.includes('backend=2'));
+  const health = calls.flatMap((c, i) => c.args?.join(' ') === 'inspect backend-new' ? [i] : []);
+  const keys = calls.findIndex((c) => c.args?.[1] === 'backend-new' && c.args.at(-1).includes('operations'));
+  const reload = calls.findIndex((c) => c.args?.join(' ') === 'exec nginx nginx -s reload');
+  const stop = calls.findIndex((c) => c.args?.join(' ') === 'stop -t 30 backend');
+  const remove = calls.findIndex((c) => c.args?.join(' ') === 'rm backend');
+  const probe = calls.findIndex((c) => c.command === 'curl' && c.args.includes('-D'));
+  const smoke = calls.findIndex((c) => c.command === 'curl' && !c.args.includes('-D'));
+  assert.ok(scale < health[0] && health[0] < health[1] && health[1] < keys && keys < reload && reload < probe && probe < stop && stop < remove && remove < smoke);
+  assert.equal(f.state().containers.backend, undefined);
+});
+
+for (const [mode, failure] of [['JOBS', undefined], ['JOBS', 'worker'], ['LEGACY', undefined]])
+  test(`mail mode ${mode} ${failure ?? 'success'} preserves its cutover contract`, (t) => {
+    const f = fixture(t);
+    useStableNginx(f);
+    const migration = join(f.source, 'apps/backend/prisma/migrations/20261123000000_mail_job_cutover/migration.sql');
+    mkdirSync(dirname(migration), { recursive: true });
+    writeFileSync(migration, '');
+    f.change((s) => {
+      s.mailMode = mode;
+      s.failure = failure;
+      if (mode === 'JOBS') {
+        const worker = structuredClone(s.containers.backend);
+        worker.Id = 'mail-worker';
+        worker.Config.Labels['com.docker.compose.service'] = 'mail-worker';
+        s.containers['mail-worker'] = worker;
+      }
+    });
+    f.capture();
+    const r = f.activate();
+    assert.equal(r.status, failure ? 46 : 0, r.stderr);
+    assert.equal(f.state().mailMode, 'JOBS');
+    assert.equal(f.state().containers['mail-worker'].Image, failure ? oldId : newId);
+    const calls = f.ledger();
+    const scale = calls.findIndex(isBackendUp);
+    const stop = calls.findIndex((c) => c.args?.[0] === 'stop' && c.args.at(-1) === 'backend');
+    const worker = calls.findIndex((c) => c.args?.includes('up') && c.args.at(-1) === 'mail-worker');
+    const pause = calls.findIndex((c) => c.args?.at(-1).includes("mode='PAUSED'"));
+    if (mode === 'JOBS') {
+      assert.equal(pause, -1);
+      assert.ok(scale < stop && stop < worker);
+      const workerStops = calls.flatMap((c, i) => c.args?.join(' ') === 'stop -t 300 mail-worker' ? [i] : []);
+      const workerUps = calls.flatMap((c, i) => c.args?.includes('up') && c.args.at(-1) === 'mail-worker' ? [i] : []);
+      assert.equal(workerStops.length, workerUps.length);
+      workerUps.forEach((up, i) => {
+        assert.ok(workerStops[i] < up);
+        assert.ok(calls.slice(workerStops[i] + 1, up).some((c) => c.args?.join(' ') === 'inspect -f {{.State.Running}}:{{.State.Pid}} mail-worker'));
+      });
+      if (failure) assert.match(r.stderr, /RECOVERY=ok/);
+    } else {
+      assert.ok(0 <= pause && pause < stop && stop < scale && scale < worker);
+    }
+    assert.equal(calls.filter(isNginxUp).length, 0);
+  });
+
+test('post-stop recovery restores a pruned previous compose snapshot without recreating nginx', (t) => {
+  const f = fixture(t);
+  useStableNginx(f);
+  f.capture();
+  f.change((s) => { s.failure = 'pruned-previous'; });
+  const r = f.activate();
+  assert.equal(r.status, 46, r.stderr);
+  assert.match(r.stderr, /RECOVERY=ok/);
+  assert.equal(f.state().containers.backend.Image, oldId);
+  assert.equal(readFileSync(join(f.previous, 'compose.yml'), 'utf8'), 'services: synthetic\n');
+  assert.equal(readFileSync(join(f.env.OSS_HUB_NGINX_CONF_DIR, 'default.conf'), 'utf8'), 'previous configuration\n');
+  assert.equal(f.ledger().filter(isNginxUp).length, 0);
+  const calls = f.ledger();
+  const backendUps = calls.filter(isBackendUp);
+  assert.equal(backendUps.length, 2);
+  assert.ok(backendUps[1].args.includes('--no-recreate'));
+  const rollbackKeys = calls.findIndex((c, i) => i > calls.indexOf(backendUps[1]) && c.args?.[1] === 'backend' && c.args.at(-1).includes('operations'));
+  const rollbackReload = calls.findIndex((c, i) => i > rollbackKeys && c.args?.join(' ') === 'exec nginx nginx -s reload');
+  const candidateStop = calls.findIndex((c) => c.args?.join(' ') === 'stop -t 30 backend-new');
+  assert.ok(calls.indexOf(backendUps[1]) < rollbackKeys && rollbackKeys < rollbackReload && rollbackReload < candidateStop);
+});
+
+test('interrupted stop leaves A running but recovery retires it before starting a fresh predecessor', (t) => {
+  const f = fixture(t);
+  useStableNginx(f);
+  f.capture();
+  f.change((s) => { s.failure = 'stop-interrupted'; });
+  const r = f.activate();
+  assert.equal(r.status, 130, r.stderr);
+  assert.match(r.stderr, /RECOVERY=ok/);
+  assert.equal(f.state().stopInterrupted, true);
+  const calls = f.ledger();
+  const stops = calls.flatMap((c, i) => c.args?.join(' ') === 'stop -t 30 backend' ? [i] : []);
+  assert.equal(stops.length, 2);
+  const stoppedCheck = calls.findIndex((c, i) => i > stops[1] && c.args?.join(' ') === 'inspect -f {{.State.Running}}:{{.State.Pid}} backend');
+  const removed = calls.findIndex((c) => c.args?.join(' ') === 'rm backend');
+  const fresh = calls.findLastIndex(isBackendUp);
+  const retireB = calls.findIndex((c) => c.args?.join(' ') === 'stop -t 30 backend-new');
+  assert.ok(stops[1] < stoppedCheck && stoppedCheck < removed && removed < fresh && fresh < retireB);
+  assert.ok(calls[fresh].args.includes('--no-recreate'));
+  assert.equal(f.state().containers.backend.Image, oldId);
+});
+
 for (const failure of [
   'key-swap',
   'partial-up',
+  'unhealthy-new',
   'key-digest',
   'nginx',
   'smoke',
@@ -988,6 +1314,7 @@ for (const failure of [
       {
         'key-swap': 52,
         'partial-up': 46,
+        'unhealthy-new': 1,
         'key-digest': 1,
         nginx: 48,
         smoke: 1,
@@ -998,7 +1325,7 @@ for (const failure of [
     assert.equal(s.containers.backend.Image, oldId);
     assert.equal(
       s.containers.nginx.Mounts[0].Source,
-      join(f.previous, 'deploy/nginx'),
+      f.env.OSS_HUB_NGINX_CONF_DIR,
     );
     assert.equal(
       readFileSync(join(f.previous, 'deploy/nginx/default.conf'), 'utf8'),
@@ -1014,16 +1341,20 @@ for (const failure of [
     const swap = calls.findIndex(
       (c) => c.command === 'key-swap' && c.target === join(f.secrets, 'old'),
     );
-    assert.deepEqual(calls[swap + 1], {
-      command: 'docker',
-      args: ['image', 'inspect', 'oss-hub-backend:v1.0.0'],
-    });
-    assert.ok(calls[swap + 2].args.includes('up'));
-    assert.equal(calls[swap + 3].args[0], 'ps');
+    const backendUps = calls.filter(isBackendUp);
+    if (failure === 'smoke') {
+      const verifyImage = calls.findIndex((c, i) => i > swap && c.args?.join(' ') === 'image inspect oss-hub-backend:v1.0.0');
+      assert.equal(backendUps.length, 2);
+      assert.ok(verifyImage > swap && calls.indexOf(backendUps[1]) > verifyImage);
+    } else {
+      assert.equal(backendUps.length, failure === 'key-swap' ? 0 : 1);
+      assert.ok(!calls.some((c) => c.args?.join(' ') === 'stop -t 30 backend'));
+      assert.ok(!s.containers['backend-new']);
+    }
     const serving = calls.findIndex(
       (c, index) => index > swap && c.command === 'curl',
     );
-    assert.ok(serving > swap + 3);
+    assert.ok(serving > swap);
     assert.ok(
       f.ledger().some((c) => c.command === 'curl' && c.bytes === 4718592),
     );
@@ -1044,7 +1375,7 @@ test('recovery rejects a moved previous image before compose up and retains arti
   assert.match(r.stderr, /FAIL_CLOSED.*moved previous image tag/);
   assert.match(r.stderr, /RECOVERY_FAILED/);
   assert.doesNotMatch(r.stderr, /RECOVERY=ok/);
-  assert.equal(f.ledger().filter((c) => c.args?.includes('up')).length, 1);
+  assert.equal(f.ledger().filter(isBackendUp).length, 1);
   assert.equal(
     realpathSync(join(f.secrets, 'current')),
     join(f.secrets, 'old'),
@@ -1136,7 +1467,7 @@ for (const suffix of [
     assert.doesNotMatch(storage.stderr, /secret-sentinel/);
   });
 
-function invokeBounded(f, binary, args, extra = {}, deadlineMs = 20000) {
+function invokeBounded(f, binary, args, extra = {}, deadlineMs = 20000, signal) {
   return new Promise((resolve, reject) => {
     const child = spawn(binary, args, {
       env: { ...f.env, ...extra },
@@ -1149,6 +1480,12 @@ function invokeBounded(f, binary, args, extra = {}, deadlineMs = 20000) {
       timedOut = true;
       process.kill(-child.pid, 'SIGKILL');
     }, deadlineMs);
+    const interrupt = signal && setInterval(() => {
+      if (f.state().containers['backend-new']) {
+        clearInterval(interrupt);
+        child.kill(signal);
+      }
+    }, 100);
     child.stdout.on('data', (data) => {
       stdout += data;
     });
@@ -1157,16 +1494,32 @@ function invokeBounded(f, binary, args, extra = {}, deadlineMs = 20000) {
     });
     child.on('error', (error) => {
       clearTimeout(guard);
+      clearInterval(interrupt);
       reject(error);
     });
     child.on('close', (status, signal) => {
       clearTimeout(guard);
+      clearInterval(interrupt);
       const result = { status, signal, stdout, stderr, timedOut };
       writeFileSync(join(f.root, 'last-result.json'), JSON.stringify(result));
       resolve(result);
     });
   });
 }
+
+for (const [signal, status] of [['SIGTERM', 143], ['SIGINT', 130]])
+  test(`${signal} after scaling recovers exactly once without stopping the predecessor`, async (t) => {
+    const f = fixture(t);
+    useStableNginx(f);
+    f.capture();
+    f.change((s) => { s.failure = 'interrupted'; });
+    const r = await invokeBounded(f, 'bash', [join(helpers, 'activate-release.sh')], {}, 15000, signal);
+    assert.equal(r.status, status, r.stderr);
+    assert.equal(r.stderr.match(/ACTIVATION_FAILED/g)?.length, 1);
+    assert.equal(r.stderr.match(/RECOVERY=ok/g)?.length, 1);
+    assert.equal(f.state().containers.backend.Image, oldId);
+    assert.equal(f.state().containers['backend-new'], undefined);
+  });
 
 test('unresponsive diagnostic cannot delay single recovery', async (t) => {
   const f = fixture(t);
@@ -1185,7 +1538,7 @@ test('unresponsive diagnostic cannot delay single recovery', async (t) => {
   );
   assert.equal(r.status, 46);
   assert.match(r.stderr, /RECOVERY=ok/);
-  assert.equal(f.ledger().filter((c) => c.args?.includes('up')).length, 2);
+  assert.equal(f.ledger().filter(isBackendUp).length, 1);
   assert.equal(
     f
       .ledger()
@@ -1209,7 +1562,7 @@ test('original previous key drift never certifies recovery', (t) => {
   assert.equal(r.status, 46);
   assert.match(r.stderr, /RECOVERY_FAILED/);
   assert.doesNotMatch(r.stderr, /RECOVERY=ok/);
-  assert.equal(f.ledger().filter((c) => c.args?.includes('up')).length, 1);
+  assert.equal(f.ledger().filter(isBackendUp).length, 1);
   assert.equal(
     realpathSync(join(f.secrets, 'current')),
     join(f.secrets, 'new'),
@@ -1249,7 +1602,7 @@ for (const failure of ['recovery-key-drift', 'recovery-mounted-key-drift'])
     assert.equal(r.status, 46);
     assert.match(r.stderr, /RECOVERY_FAILED/);
     assert.doesNotMatch(r.stderr, /RECOVERY=ok/);
-    assert.equal(f.ledger().filter((c) => c.args?.includes('up')).length, 2);
+    assert.equal(f.ledger().filter(isBackendUp).length, 2);
     const identity = JSON.parse(
       readFileSync(f.env.PREVIOUS_KEY_IDENTITY, 'utf8'),
     );
