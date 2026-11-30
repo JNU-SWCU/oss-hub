@@ -1095,7 +1095,7 @@ function useStableNginx(f) {
   });
   writeFileSync(
     join(f.env.OSS_HUB_NGINX_CONF_DIR, 'upstream.conf'),
-    'upstream oss_hub_backend { server backend:4000; keepalive 16; }\n',
+    'upstream oss_hub_backend { server backend:4000; }\n',
   );
   f.change((s) => {
     s.containers.nginx.Mounts[0].Source = f.env.OSS_HUB_NGINX_CONF_DIR;

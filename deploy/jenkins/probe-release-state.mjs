@@ -271,7 +271,7 @@ try {
         fail('invalid active backend name');
       same(
         readFileSync(join(nginx, upstream), 'utf8'),
-        `upstream oss_hub_backend { server ${name}:4000; keepalive 16; }\n`,
+        `upstream oss_hub_backend { server ${name}:4000; }\n`,
         'active nginx upstream mismatch',
       );
       result.nginxUpstream = true;
