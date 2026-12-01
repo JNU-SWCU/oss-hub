@@ -7,6 +7,12 @@ state_tool="$helpers/user-consolidation-watchdog-state.mjs"
 root="${UC_STATE_ROOT:-/var/lib/oss-hub/user-consolidation}"
 fail() { printf 'FAIL_CLOSED %s\n' "$1" >&2; exit 1; }
 
+if [[ ${OSS_HUB_CONTAINER_CONTROLLER:-0} == 1 ]]; then
+  case "${1:-}" in
+    --verify-prebuilt|--start|--execute|--recover) fail USER_CONSOLIDATION_REQUIRES_HOST_EDGE ;;
+  esac
+fi
+
 root="$(node "$helpers/user-consolidation-watchdog-access.mjs" "$root" "${UC_ISOLATED_HOST:-0}")" || exit 1
 
 guard() {

@@ -43,7 +43,7 @@ import { realpathSync } from 'node:fs';
 import { sep } from 'node:path';
 try {
 const workspace = realpathSync(process.env.CONTROLLER_DIR);
-const ids = execFileSync('docker', ['ps', '--all', '--quiet', '--filter', 'label=com.docker.compose.project=oss-hub'], {encoding:'utf8'}).trim().split(/\\s+/).filter(Boolean);
+const ids = execFileSync('docker', ['ps', '--all', '--quiet', '--filter', 'label=com.docker.compose.project=oss-hub'], {encoding:'utf8'}).trim().split(String.fromCharCode(10)).filter(Boolean);
 for (const id of ids) {
   const containers = JSON.parse(execFileSync('docker', ['inspect', id], {encoding:'utf8'}));
   if (containers.length !== 1) throw new Error('ambiguous mount inventory');
@@ -271,10 +271,12 @@ node "$CONTROLLER_DIR/deploy/jenkins/validate-production-env.mjs" "$OSS_HUB_ENV_
 node "$CONTROLLER_DIR/deploy/jenkins/probe-release-state.mjs" "$RELEASE_TAG" "$RELEASE_SHA" --storage "$OSS_HUB_ENV_FILE" >/dev/null
 node "$CONTROLLER_DIR/deploy/jenkins/validate-github-app-credentials.mjs" "$OSS_HUB_ENV_FILE" "$COLLECTION_PEM_SRC" "$OPERATIONS_PEM_SRC" >&2
 umask 027
+test -g "$SECRETS_DIR"
+test "$(stat -c %g "$SECRETS_DIR")" = 1000
 generation="$(mktemp -d "$SECRETS_DIR/gen.XXXXXX")"
 test "$(stat -c %g "$generation")" = 1000
-install -m 640 "$COLLECTION_PEM_SRC" "$generation/collection.pem"
-install -m 640 "$OPERATIONS_PEM_SRC" "$generation/operations.pem"
+install -g 1000 -m 640 "$COLLECTION_PEM_SRC" "$generation/collection.pem"
+install -g 1000 -m 640 "$OPERATIONS_PEM_SRC" "$generation/operations.pem"
 chmod 750 "$generation"
 for role in collection operations; do
   openssl pkey -in "$generation/$role.pem" -noout 2>/dev/null

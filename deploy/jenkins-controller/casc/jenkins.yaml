@@ -1,0 +1,99 @@
+jenkins:
+  numExecutors: 1
+  labelString: oss-hub-production
+  mode: EXCLUSIVE
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: admin
+          password: '${admin_password}'
+  authorizationStrategy:
+    globalMatrix:
+      entries:
+        - user:
+            name: admin
+            permissions:
+              - Overall/Administer
+credentials:
+  system:
+    domainCredentials:
+      - credentials:
+          - file:
+              scope: GLOBAL
+              id: oss-hub-production-env
+              fileName: production.env
+              secretBytes: '${production_env_b64}'
+          - file:
+              scope: GLOBAL
+              id: oss-hub-collection-app-private-key
+              fileName: collection.pem
+              secretBytes: '${collection_pem_b64}'
+          - file:
+              scope: GLOBAL
+              id: oss-hub-operations-app-private-key
+              fileName: operations.pem
+              secretBytes: '${operations_pem_b64}'
+          - usernamePassword:
+              scope: GLOBAL
+              id: oss-hub-r2-s3-credentials
+              usernameSecret: true
+              username: '${r2_username}'
+              password: '${r2_password}'
+          - string:
+              scope: GLOBAL
+              id: oss-hub-release-webhook-token
+              secret: '${release_webhook_token}'
+      - domain:
+          name: smtp
+          specifications:
+            - hostnameSpecification:
+                includes: '${smtp_host}'
+        credentials:
+          - usernamePassword:
+              scope: GLOBAL
+              id: oss-hub-smtp
+              usernameSecret: true
+              username: '${smtp_username}'
+              password: '${smtp_password}'
+unclassified:
+  location:
+    url: https://jnu-oss-platform.tail9eb061.ts.net:8443/
+    adminAddress: '${smtp_from}'
+  mailer:
+    smtpHost: '${smtp_host}'
+    smtpPort: '${smtp_port}'
+    useTls: '${smtp_tls}'
+    authentication:
+      username: '${smtp_username}'
+      password: '${smtp_password}'
+  extendedEmailPublisher:
+    defaultRecipients: '${smtp_recipients}'
+    mailAccount:
+      smtpHost: '${smtp_host}'
+      smtpPort: '${smtp_port}'
+      useTls: '${smtp_tls}'
+      credentialsId: oss-hub-smtp
+jobs:
+  - script: >
+      [
+        'oss-hub-release-cd': 'Jenkinsfile',
+        'oss-hub-cleanup': 'Jenkinsfile.cleanup',
+        'oss-hub-edge-watch': 'Jenkinsfile.edge-watch',
+        'oss-hub-edge-rollback': 'Jenkinsfile.edge-rollback'
+      ].each { name, pipeline ->
+        pipelineJob(name) {
+          definition {
+            cpsScm {
+              scm {
+                git {
+                  remote { url('https://github.com/JNU-SWCU/oss-hub.git') }
+                  branch('*/main')
+                }
+              }
+              scriptPath(pipeline)
+              lightweight(true)
+            }
+          }
+        }
+      }

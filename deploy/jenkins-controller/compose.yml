@@ -1,0 +1,87 @@
+name: oss-hub-jenkins
+services:
+  jenkins:
+    build: .
+    user: root
+    restart: unless-stopped
+    ports:
+      - '127.0.0.1:${CONTROLLER_UI_PORT:-8080}:8080'
+      - '${CONTROLLER_BRIDGE_IP:?Set the Docker host-gateway IPv4 address}:${CONTROLLER_BRIDGE_PORT:-18080}:8080'
+    environment:
+      CASC_JENKINS_CONFIG: /var/jenkins_conf
+      JAVA_OPTS: -Djenkins.install.runSetupWizard=false
+      OSS_HUB_CONTAINER_CONTROLLER: '1'
+      OSS_HUB_EDGE_CONNECT: edge-host:443
+      EDGE_WATCH_CONNECT: edge-host:443
+      TZ: ${TZ:-Asia/Seoul}
+    extra_hosts:
+      - edge-host:host-gateway
+    volumes:
+      - ${CONTROLLER_STATE_DIR:-/var/lib/oss-hub-jenkins}/home:/var/jenkins_home
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${OSS_HUB_HOST_ROOT:-/var/lib/oss-hub}:${OSS_HUB_HOST_ROOT:-/var/lib/oss-hub}
+      - /etc/oss-hub:/etc/oss-hub:ro
+      - /etc/machine-id:/etc/machine-id:ro
+      - ./casc:/var/jenkins_conf:ro
+    secrets:
+      [
+        admin_password,
+        production_env_b64,
+        collection_pem_b64,
+        operations_pem_b64,
+        r2_username,
+        r2_password,
+        release_webhook_token,
+        smtp_host,
+        smtp_port,
+        smtp_tls,
+        smtp_username,
+        smtp_password,
+        smtp_from,
+        smtp_recipients,
+      ]
+    healthcheck:
+      test:
+        [
+          CMD,
+          curl,
+          --fail,
+          --silent,
+          --max-time,
+          '5',
+          http://127.0.0.1:8080/login,
+        ]
+      interval: 5s
+      timeout: 6s
+      retries: 24
+      start_period: 30s
+
+secrets:
+  admin_password:
+    file: ${CONTROLLER_STATE_DIR:-/var/lib/oss-hub-jenkins}/secrets/admin_password
+  production_env_b64:
+    file: ${CONTROLLER_STATE_DIR:-/var/lib/oss-hub-jenkins}/secrets/production_env_b64
+  collection_pem_b64:
+    file: ${CONTROLLER_STATE_DIR:-/var/lib/oss-hub-jenkins}/secrets/collection_pem_b64
+  operations_pem_b64:
+    file: ${CONTROLLER_STATE_DIR:-/var/lib/oss-hub-jenkins}/secrets/operations_pem_b64
+  r2_username:
+    file: ${CONTROLLER_STATE_DIR:-/var/lib/oss-hub-jenkins}/secrets/r2_username
+  r2_password:
+    file: ${CONTROLLER_STATE_DIR:-/var/lib/oss-hub-jenkins}/secrets/r2_password
+  release_webhook_token:
+    file: ${CONTROLLER_STATE_DIR:-/var/lib/oss-hub-jenkins}/secrets/release_webhook_token
+  smtp_host:
+    file: ${CONTROLLER_STATE_DIR:-/var/lib/oss-hub-jenkins}/secrets/smtp_host
+  smtp_port:
+    file: ${CONTROLLER_STATE_DIR:-/var/lib/oss-hub-jenkins}/secrets/smtp_port
+  smtp_tls:
+    file: ${CONTROLLER_STATE_DIR:-/var/lib/oss-hub-jenkins}/secrets/smtp_tls
+  smtp_username:
+    file: ${CONTROLLER_STATE_DIR:-/var/lib/oss-hub-jenkins}/secrets/smtp_username
+  smtp_password:
+    file: ${CONTROLLER_STATE_DIR:-/var/lib/oss-hub-jenkins}/secrets/smtp_password
+  smtp_from:
+    file: ${CONTROLLER_STATE_DIR:-/var/lib/oss-hub-jenkins}/secrets/smtp_from
+  smtp_recipients:
+    file: ${CONTROLLER_STATE_DIR:-/var/lib/oss-hub-jenkins}/secrets/smtp_recipients
