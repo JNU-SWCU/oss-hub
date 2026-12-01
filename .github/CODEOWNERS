@@ -10,6 +10,8 @@
 
 /Jenkinsfile     @GoBeromsu
 /Jenkinsfile.cleanup @GoBeromsu
+/Jenkinsfile.edge-watch @GoBeromsu
+/Jenkinsfile.edge-rollback @GoBeromsu
 /compose*.yml       @GoBeromsu
 /.env.example       @GoBeromsu
 /deploy/            @GoBeromsu

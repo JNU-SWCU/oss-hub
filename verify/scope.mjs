@@ -19,15 +19,15 @@ const BOTH_PATTERNS = [
   /^\.github\/workflows\//,
 ];
 
-const NGINX_PATTERNS = [/^deploy\/(?:nginx|host-nginx|checks)\//];
+const NGINX_PATTERNS = [/^deploy\/(?:nginx|edge|checks)\//, /^compose\.yml$/];
 const JENKINS_PATTERNS = [
-  /^Jenkinsfile(?:\.cleanup)?$/,
+  /^Jenkinsfile(?:\.cleanup|\.edge-watch|\.edge-rollback)?$/,
   /^deploy\/checks\/health-probe\./,
   /^compose\.yml$/,
   /^apps\/[^/]+\/Dockerfile$/,
   /^\.dockerignore$/,
   /^\.env\.example$/,
-  /^deploy\/(?:jenkins|nginx|host-nginx)\//,
+  /^deploy\/(?:jenkins|jenkins-bridge|nginx|edge)\//,
 ];
 const SHELL_PATTERNS = [
   /^dev\.sh$/,

@@ -26,6 +26,7 @@ case "\$1" in
       *) cut -d' ' -f1 "\$state/containers" ;;
     esac ;;
   inspect) grep "^\$4 " "\$state/containers" | cut -d' ' -f2 ;;
+  network) [ "\$2" = inspect ] && printf 'fixture-app-network\n' ;;
   images)
     [ -e "\$state/on-images" ] && bash "\$state/on-images"
     case "\${!#}" in oss-hub-prebuilt:*) [ -e "\$state/fail-prebuilt" ] && exit 1 ;; esac
@@ -108,14 +109,22 @@ release_consumes_and_second_run_keeps_previous() {
 }
 
 two_releases_keep_current_previous_and_protected() {
-  image v0.8.0 ddd; image v0.9.0 ccc; image v1.0.0 aaa; image v1.1.0 bbb
+  image v0.7.0 ddd; image v0.8.0 ddd; image v0.9.0 ccc; image v1.0.0 aaa; image v1.1.0 bbb
   printf 'c1 sha256:bbb backend\n' > "$work/containers"
-  mkdir -p "$work/runtime/protect.d"
-  printf '{"images":["oss-hub-backend:v0.8.0"]}\n' > "$work/runtime/protect.d/edge-handoff-1.json"
+  mkdir -p "$work/snapshot/nginx"
+  printf 'fixture nginx\n' > "$work/snapshot/nginx/nginx.conf"
+  printf '{"tag":"v0.8.0","imageId":"sha256:ddd","sha":"previous-sha","generation":"previous-generation"}\n' > "$work/previous.json"
+  printf 'fixture keys\n' > "$work/keys.json"
+  record=$(PATH="$work/bin:$PATH" OSS_HUB_RUNTIME_DIR="$work/runtime" \
+    PREVIOUS_STATE="$work/previous.json" PREVIOUS_KEY_IDENTITY="$work/keys.json" RELEASE_SHA=candidate-sha \
+    SECRETS_DIR="$work/secrets" CANDIDATE_COMPOSE="$work/candidate/compose.yml" \
+    bash "$script_dir/../edge/edge-handoff.sh" --protect "$work/snapshot" '')
+  jq -e --arg compose "$work/candidate/compose.yml" '.images == ["oss-hub-backend:v0.8.0", "sha256:ddd"] and .appNetworkId == "fixture-app-network" and .candidateCompose == $compose' "$record" >/dev/null
   pending 101 v1.0.0 s10 aaa v0.9.0 ccc
   pending 102 v1.1.0 s11 bbb v1.0.0 aaa
   cleanup >/dev/null
   has_image v0.8.0
+  has_image v0.7.0
   has_image v0.9.0
   has_image v1.0.0
   has_image v1.1.0

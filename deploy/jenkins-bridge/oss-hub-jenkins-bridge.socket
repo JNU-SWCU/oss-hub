@@ -1,0 +1,11 @@
+[Unit]
+Description=OSS Hub edge socket for the Jenkins webhook
+Requires=docker.service oss-hub-jenkins-bridge-fw.service
+After=docker.service oss-hub-jenkins-bridge-fw.service
+
+[Socket]
+ListenStream=172.17.0.1:18080
+FreeBind=no
+
+[Install]
+WantedBy=sockets.target

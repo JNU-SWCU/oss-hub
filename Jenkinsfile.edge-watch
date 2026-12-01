@@ -1,0 +1,34 @@
+pipeline {
+  agent {
+    node {
+      label 'oss-hub-production'
+      customWorkspace '/var/lib/oss-hub/edge-watch-controller'
+    }
+  }
+  options {
+    disableConcurrentBuilds()
+    skipDefaultCheckout(true)
+    buildDiscarder(logRotator(numToKeepStr: '60'))
+    timeout(time: 5, unit: 'MINUTES')
+  }
+  triggers {
+    cron('H 6 * * *')
+  }
+  stages {
+    stage('edge 인증서와 갱신 상태 확인') {
+      steps {
+        checkout scm
+        sh 'bash deploy/edge/edge-watch.sh'
+      }
+    }
+  }
+  post {
+    failure {
+      emailext(
+        to: '$DEFAULT_RECIPIENTS',
+        subject: "[oss-hub] edge 인증서 경보 #${env.BUILD_NUMBER}",
+        body: "edge 인증서 만료 임박, certbot 갱신 실패 또는 nginx 주기 reload 지연이 감지되었습니다. 콘솔의 EDGE_WATCH_ALERT 줄을 확인하십시오.\nJob: ${env.JOB_NAME} #${env.BUILD_NUMBER}\n콘솔 로그: ${env.BUILD_URL}console",
+      )
+    }
+  }
+}

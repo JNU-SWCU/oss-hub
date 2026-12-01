@@ -4,6 +4,9 @@ set +x
 : "${PUBLIC_ORIGIN:?}"
 controller_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 curl_limits=(--connect-timeout 5 --max-time 15 --retry-max-time 30)
+if [[ ${CHECK_EDGE_CERTIFICATE:-0} == 1 ]]; then
+  bash "$controller_dir/deploy/edge/edge-handoff.sh" --certificate
+fi
 require_status() {
   local expected=$1 method=$2 url=$3 actual
   shift 3

@@ -18,6 +18,21 @@ export GITHUB_COLLECTION_APP_PRIVATE_KEY_SOURCE="$SECRETS_DIR/current/collection
 export GITHUB_OPERATIONS_APP_PRIVATE_KEY_SOURCE="$SECRETS_DIR/current/operations.pem"
 compose=(docker compose -p oss-hub -f "$CANDIDATE_COMPOSE" --env-file "$OSS_HUB_ENV_FILE")
 export IMAGE_TAG="$RELEASE_TAG"
+edge_dir="$controller_dir/deploy/edge"
+runtime=${OSS_HUB_RUNTIME_DIR:-/var/lib/oss-hub/runtime}
+if [[ "$previous_nginx" != "$OSS_HUB_NGINX_CONF_DIR" ]]; then
+  echo 'FAIL_CLOSED EDGE_DEFINITION_CHANGE_UNAPPROVED nginx is not mounted at the stable runtime path' >&2
+  exit 1
+fi
+if [[ ${1:-} == --preflight ]]; then
+  bash "$edge_dir/edge-handoff.sh" --preflight "$previous_sha"
+  exit
+fi
+mkdir -p "$runtime/locks"
+exec 9>>"$runtime/locks/edge.lock"
+edge_mode=$(bash "$edge_dir/edge-handoff.sh" --preflight "$previous_sha")
+edge_record=''
+edge_handoff_started=false
 source "$controller_dir/deploy/jenkins/mail-cutover.sh"
 source "$controller_dir/deploy/jenkins/backend-swap.sh"
 jobs_release=false
@@ -29,6 +44,10 @@ if "$jobs_release"; then
     LEGACY|PAUSED) mail_cutover=true;;
     *) echo 'FAIL_CLOSED unknown mail control mode' >&2; exit 1;;
   esac
+fi
+if [[ "$edge_mode" == handoff ]] && "$mail_cutover"; then
+  echo 'FAIL_CLOSED edge handoff cannot coincide with mail cutover' >&2
+  exit 1
 fi
 
 verify_keys() {
@@ -58,7 +77,7 @@ check_serving() {
   verify_keys "$1" "${2:-}" || return $?
   local public_origin
   public_origin="$(docker exec "$1" printenv FRONTEND_URL)" || return $?
-  PUBLIC_ORIGIN="${public_origin%/}" bash "$controller_dir/deploy/jenkins/smoke-release.sh" || return $?
+  CHECK_EDGE_CERTIFICATE=1 PUBLIC_ORIGIN="${public_origin%/}" bash "$controller_dir/deploy/jenkins/smoke-release.sh" || return $?
 }
 service_ids() {
   local service=$1
@@ -97,21 +116,29 @@ scale_backend() {
 }
 
 point_nginx() {
-  local backend=$1 expected remaining
+  with_edge_lock update_nginx "$@"
+}
+with_edge_lock() {
+  local status=0 actual
+  flock -w 600 9 || { echo 'FAIL_CLOSED EDGE_ACTIVATION_LOCK_TIMEOUT' >&2; return 1; }
+  if [[ -e "$runtime/deploy-hold" ]] || ! actual=$(service_ids nginx --all) || [[ "$actual" != "$nginx_id" ]]; then
+    echo 'FAIL_CLOSED edge changed while activation was unlocked' >&2
+    status=1
+  else
+    "$@" || status=$?
+  fi
+  flock -u 9 || return $?
+  return "$status"
+}
+update_nginx() {
+  local backend=$1
   mkdir -p "$OSS_HUB_NGINX_CONF_DIR" || return $?
   write_upstream "$backend" || return $?
   install_nginx "${CANDIDATE_COMPOSE%/*}/deploy/nginx" || return $?
-  if [[ "$previous_nginx" != "$OSS_HUB_NGINX_CONF_DIR" ]] && ! "$nginx_migrated"; then
-    nginx_migration_started=true
-    migration_start=$SECONDS
-    timeout 20 "${compose[@]}" up -d --no-build --force-recreate --no-deps nginx || return $?
+  if [[ "$edge_mode" == handoff ]] && ! "$nginx_migrated"; then
+    bash "$edge_dir/edge-handoff.sh" --run "$edge_record" || return $?
     nginx_id="$(service_ids nginx)" || return $?
-    expected="$(upstream_address "$backend")" || return $?
-    docker exec "$nginx_id" nginx -t || return $?
-    remaining=$((20 - SECONDS + migration_start))
-    wait_nginx_health "$expected" "$remaining" || return $?
     nginx_migrated=true
-    printf 'NGINX_MOUNT_MIGRATION gap_seconds=%s\n' "$((SECONDS - migration_start))"
   else
     reload_and_drain "$nginx_id" "$backend" || return $?
   fi
@@ -145,9 +172,7 @@ restore_previous_files() {
 rollback_before_stop() {
   local ids id
   if "$upstream_changed"; then
-    install_nginx "$snapshot/pinned-nginx" || return $?
-    write_upstream "$old_backend" || return $?
-    reload_and_drain "$nginx_id" "$old_backend" || return $?
+    with_edge_lock restore_config "$snapshot/pinned-nginx" "$old_backend" || return $?
   fi
   ids="$(service_ids backend --all)" || return $?
   for id in $ids; do
@@ -155,50 +180,34 @@ rollback_before_stop() {
     docker rm -f "$id" || return $?
   done
 }
+restore_config() {
+  install_nginx "$1" || return $?
+  write_upstream "$2" || return $?
+  reload_and_drain "$nginx_id" "$2"
+}
 restore_nginx() {
-  local backend=$1 expected= ids id created
-  if "$nginx_migration_started" && ! "$nginx_migrated"; then
-    ids="$(service_ids nginx --all)" || return $?
-    for id in $ids; do
-      if [[ "$id" == "$original_nginx_id" ]]; then continue; fi
-      created="$(docker inspect -f '{{.Created}}' "$id")" || return $?
-      if [[ ! "$created" > "$original_nginx_created" ]]; then
-        printf 'FAIL_CLOSED unexpected nginx inventory: %s\n' "$id" >&2
-        return 1
-      fi
-    done
-    for id in $ids; do
-      if [[ "$id" != "$original_nginx_id" ]]; then docker rm -f "$id" || return $?; fi
-    done
-    if [[ $'\n'"$ids"$'\n' == *$'\n'"$original_nginx_id"$'\n'* ]]; then
-      docker stop -t 30 "$original_nginx_id" || return $?
-      wait_stopped "$original_nginx_id" || return $?
-      docker rm "$original_nginx_id" || return $?
-    fi
-    OSS_HUB_NGINX_CONF_DIR="$previous_nginx" timeout 20 "${previous_invocation[@]}" up -d --no-build --force-recreate --no-deps nginx || return $?
-    nginx_id="$(service_ids nginx)" || return $?
-    docker exec "$nginx_id" nginx -t || return $?
-    wait_nginx_health '' 20 || return $?
-    printf 'NGINX_MOUNT_MIGRATION restored_previous gap_seconds=%s\n' "$((SECONDS - migration_start))"
-  elif "$nginx_prepared"; then
-    if [[ -f "$snapshot/nginx/upstream.conf" ]]; then
-      write_upstream "$backend" || return $?
-      expected="$(upstream_address "$backend")" || return $?
-    else
-      rm -f -- "$OSS_HUB_NGINX_CONF_DIR/upstream.conf" || return $?
-    fi
-    install_nginx "$snapshot/nginx" || return $?
-    docker exec "$nginx_id" nginx -t || return $?
-    docker exec "$nginx_id" nginx -s reload || return $?
-    wait_nginx_health "$expected" 20 || return $?
+  local backend=$1
+  if "$nginx_prepared"; then
+    with_edge_lock restore_config "$snapshot/nginx" "$backend" || return $?
   fi
 }
 recover() {
-  local original=$1 recovered_backend= current id
+  local original=$1 recovered_backend='' current id
   trap - ERR
   trap '' TERM INT
   printf 'ACTIVATION_FAILED status=%s\n' "$original" >&2
+  flock -u 9
+  if "$edge_handoff_started"; then
+    if OSS_HUB_JENKINS_HOST_LOCK=1 bash "$edge_dir/edge-rollback.sh" "$edge_record"; then
+      rm -rf -- "$snapshot"
+      printf 'RECOVERY=ok; deployment remains failed\n' >&2
+    else
+      printf 'RECOVERY_FAILED edge recovery record=%s\n' "$edge_record" >&2
+    fi
+    exit "$original"
+  fi
   if (
+    with_edge_lock : || exit $?
     if "$mail_cutover" && "$old_stop_started"; then
       mail_pause || exit $?
       mail_stop mail-worker || exit $?
@@ -241,10 +250,8 @@ recover() {
       fi
       wait_healthy "$recovered_backend" || exit $?
       verify_keys "$recovered_backend" "$PREVIOUS_KEY_IDENTITY" || exit $?
-      if "$nginx_prepared" && { ! "$nginx_migration_started" || "$nginx_migrated"; }; then
-        install_nginx "$snapshot/pinned-nginx" || exit $?
-        write_upstream "$recovered_backend" || exit $?
-        reload_and_drain "$nginx_id" "$recovered_backend" || exit $?
+      if "$nginx_prepared"; then
+        with_edge_lock restore_config "$snapshot/pinned-nginx" "$recovered_backend" || exit $?
       fi
       for id in $current; do
         if [[ "$id" != "$recovered_backend" ]]; then retire_backend "$id" || exit $?; fi
@@ -289,21 +296,20 @@ if [[ -n "$previous_overlay" ]]; then previous_invocation+=(-f "$previous_overla
 previous_invocation+=(--env-file "$OSS_HUB_ENV_FILE")
 nginx_id="$(service_ids nginx --all)"
 [[ -n "$nginx_id" && "$nginx_id" != *$'\n'* ]]
-original_nginx_id=$nginx_id
-original_nginx_created="$(docker inspect -f '{{.Created}}' "$original_nginx_id")"
-[[ -n "$original_nginx_created" ]]
 old_stop_started=false
 worker_update_started=false
 nginx_prepared=false
-nginx_migration_started=false
 nginx_migrated=false
 upstream_changed=false
 trap 'recover "$?"' ERR
 trap 'recover 143' TERM
 trap 'recover 130' INT
-if [[ ! -f "$snapshot/nginx/upstream.conf" || "$previous_nginx" != "$OSS_HUB_NGINX_CONF_DIR" ]]; then
+if [[ "$edge_mode" == handoff ]]; then
+  edge_record=$(with_edge_lock bash "$edge_dir/edge-handoff.sh" --protect "$snapshot" "$old_worker")
+  edge_handoff_started=true
+elif [[ ! -f "$snapshot/nginx/upstream.conf" ]]; then
   nginx_prepared=true
-  point_nginx "$old_backend"
+  point_nginx "$old_backend" || recover "$?"
 fi
 cp -R -- "$OSS_HUB_NGINX_CONF_DIR" "$snapshot/pinned-nginx"
 if "$mail_cutover"; then
@@ -316,7 +322,7 @@ if "$mail_cutover"; then
   new_backend="$(service_ids backend)"
   verify_keys "$new_backend"
   nginx_prepared=true
-  point_nginx "$new_backend"
+  point_nginx "$new_backend" || recover "$?"
 else
   switch_keys "$STAGED_KEY_GENERATION"
   new_backend="$(scale_backend "$old_backend")"
@@ -324,7 +330,7 @@ else
   verify_keys "$new_backend"
   nginx_prepared=true
   upstream_changed=true
-  point_nginx "$new_backend"
+  point_nginx "$new_backend" || recover "$?"
   old_stop_started=true
   retire_backend "$old_backend"
 fi

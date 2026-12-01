@@ -67,7 +67,7 @@ for (const [name, paths, expected] of [
       'compose.yml',
       'deploy/nginx/nginx.conf',
       'Jenkinsfile',
-      'deploy/host-nginx/oss-hub.conf',
+      'deploy/edge/reload.sh',
       'docs/onboarding.md',
       '.github/pull_request_template.md',
       'skills/run-release-qa/SKILL.md',

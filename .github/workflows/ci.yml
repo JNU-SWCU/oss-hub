@@ -100,13 +100,9 @@ jobs:
       - name: nginx ingress 계약 검사
         if: ${{ steps.scope.outputs.nginx == 'true' }}
         run: |
-          docker run --rm \
-            --add-host backend:127.0.0.1 \
-            --volume "$PWD/deploy/nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro" \
-            --volume "$PWD/deploy/nginx/upstream.conf:/etc/nginx/conf.d/upstream.conf:ro" \
-            nginx:1.27-alpine@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10 nginx -t
-          bash deploy/checks/check-host-nginx.test.sh
-          bash deploy/checks/check-host-nginx.sh
+          bash deploy/checks/origin-nginx-docker.test.sh
+          bash deploy/checks/check-origin-nginx.test.sh
+          bash deploy/checks/check-origin-nginx.sh
           bash deploy/checks/check-submission-upload-route.test.sh
           bash deploy/checks/check-submission-upload-route.sh
 
@@ -118,6 +114,8 @@ jobs:
           node --test deploy/jenkins/release-trigger.test.mjs
           bash deploy/jenkins/cleanup-retention.test.sh
           node --test deploy/checks/health-probe.test.mjs
+          bash deploy/edge/edge-handoff.test.sh
+          bash deploy/edge/edge-watch.test.sh
           node --test deploy/jenkins/user-consolidation*.test.mjs
           node --test deploy/jenkins/program-migration/*.test.mjs
           docker run --rm --volume "$PWD:/mnt:ro" --workdir /mnt koalaman/shellcheck:stable@sha256:bb596a0d169b85ddd81d8b6d3a2ff6d5baf5fca10b97f575ebc647c3dff62b3d -x -P SCRIPTDIR deploy/jenkins/program-migration/*.sh

@@ -84,6 +84,18 @@ write_fixture fake-proxy-string <<'EOF'
 server { location /api/v1/ { add_header X-Note "proxy_pass http://oss_hub_backend"; } }
 EOF
 cp "$source_config" "$fixture_dir/repo-config"
+python3 - "$fixture_dir/repo-config" "$fixture_dir/tls-too-small" "$fixture_dir/tls-bad-dispatch" <<'PY'
+from pathlib import Path
+import sys
+
+text = Path(sys.argv[1]).read_text()
+for out, needle, replacement in (
+    (sys.argv[2], 'client_max_body_size 6m;', 'client_max_body_size 1m;'),
+    (sys.argv[3], 'try_files "" @origin_api;', 'try_files "" @not_backend;'),
+):
+    before, after = text.rsplit(needle, 1)
+    Path(out).write_text(before + replacement + after)
+PY
 missing_path="$fixture_dir/does-not-exist.conf"
 expect_pass '합성 backend proxy 계약' "$fixture_dir/valid"
 expect_pass 'repo compose nginx 제출 경로 backend proxy 계약' "$fixture_dir/repo-config"
@@ -100,5 +112,7 @@ expect_fail '업로드 본문 한도 미설정(기본 1m 이면 1MB 초과 제�
 expect_fail '업로드 본문 한도가 backend 50MiB 보다 작음' "$fixture_dir/upload-body-too-small"
 expect_fail '업로드 본문 한도 단위 축소(8k)' "$fixture_dir/upload-body-kilobytes"
 expect_fail '설정 파일 부재' "$missing_path"
+expect_fail 'TLS upload body limit is checked independently' "$fixture_dir/tls-too-small"
+expect_fail 'TLS upload route must reach the named backend proxy' "$fixture_dir/tls-bad-dispatch"
 printf '%s passed, %s failed\n' "$passed" "$failed"
 ((failed == 0))

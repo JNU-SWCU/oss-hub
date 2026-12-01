@@ -98,16 +98,96 @@ services:
 
   nginx:
     image: nginx:1.27-alpine@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10
+    init: true
     restart: unless-stopped
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        (
+          delay=43200
+          while sleep "$$delay"; do
+            if /usr/local/bin/edge-reload; then delay=43200; else delay=600; fi
+          done
+        ) &
+        exec nginx -g 'daemon off;'
     depends_on:
       postgres:
         condition: service_healthy
       backend:
         condition: service_healthy
     ports:
-      - '127.0.0.1:8081:80'
+      - '80:80'
+      - '443:443'
+      - '127.0.0.1:8081:8081'
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    networks:
+      default: {}
+      edge:
+        ipv4_address: 172.30.254.2
+        gw_priority: 1
     volumes:
-      - ${OSS_HUB_NGINX_CONF_DIR:-./deploy/nginx}:/etc/nginx/conf.d:ro
+      - type: bind
+        source: ${OSS_HUB_NGINX_CONF_DIR:-/var/lib/oss-hub/runtime/nginx}
+        target: /etc/nginx/conf.d
+        read_only: true
+        bind:
+          create_host_path: false
+      - /var/lib/oss-hub/edge/letsencrypt:/etc/letsencrypt:ro
+      - /var/lib/oss-hub/edge/www:/var/www/certbot:ro
+      - /var/lib/oss-hub/edge/oss-hub-origin.htpasswd:/etc/nginx/oss-hub-origin.htpasswd:ro
+      - /var/lib/oss-hub/runtime/locks:/run/oss-hub-locks
+      - /var/lib/oss-hub/edge/bin/edge-reload:/usr/local/bin/edge-reload:ro
+
+  certbot:
+    image: certbot/certbot:v4.0.0@sha256:0e40d51116b9e1058466aa2fd8f342b1d676dfbc17e47877a9e02c3e2460580a
+    restart: unless-stopped
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        trap 'if [ -n "$$child" ]; then kill "$$child" || :; wait "$$child" || :; fi; exit 0' TERM INT
+        child=''
+        while true; do
+          certbot renew --webroot -w /var/www/certbot --non-interactive &
+          child=$$!
+          if wait "$$child"; then
+            rm -f /etc/letsencrypt/renew.failed
+          else
+            touch /etc/letsencrypt/renew.failed
+          fi
+          sleep 43200 &
+          child=$$!
+          wait "$$child"
+        done
+    volumes:
+      - /var/lib/oss-hub/edge/letsencrypt:/etc/letsencrypt
+      - /var/lib/oss-hub/edge/www:/var/www/certbot
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'openssl',
+          'x509',
+          '-checkend',
+          '0',
+          '-noout',
+          '-in',
+          '/etc/letsencrypt/live/origin.jnu-oss-hub.com/fullchain.pem',
+        ]
+      interval: 5m
+      timeout: 5s
+      retries: 2
+
+networks:
+  edge:
+    name: oss-hub-edge
+    driver_opts:
+      com.docker.network.bridge.name: br-oss-hub-edge
+    ipam:
+      config:
+        - subnet: 172.30.254.0/29
 
 volumes:
   pgdata:

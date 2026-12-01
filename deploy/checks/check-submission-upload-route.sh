@@ -294,17 +294,8 @@ def require_unique_locations(locations: list[Node]) -> None:
         seen.add(node.args)
 
 
-def main() -> None:
-    source = Path(sys.argv[1]).read_text()
-    try:
-        tokens = tokenize(source)
-        tree, consumed = parse(tokens)
-    except ValueError as error:
-        fail(f'malformed nginx syntax: {error}')
-    if consumed != len(tokens):
-        fail('unconsumed nginx syntax')
-
-    locations = location_nodes(tree)
+def check_upload_routes(server: Node) -> None:
+    locations = location_nodes(server.children or [])
     require_unique_locations(locations)
 
     api_args = ('/api/v1/',)
@@ -316,7 +307,11 @@ def main() -> None:
         fail('duplicate location /api/v1/ block')
 
     api_node = api[0]
-    if not top_level_proxy_backend(api_node):
+    if not top_level_proxy_backend(api_node) and not (
+        any(child.name == 'try_files' and child.args == ('', '@origin_api') for child in api_node.children or [])
+        and any(match_location(node, ('@origin_api',)) and top_level_proxy_backend(node)
+                and not blocking_returns(node, top_level_only=False) for node in locations)
+    ):
         fail('location /api/v1/ must keep backend proxy_pass')
 
     blocked = blocking_returns(api_node, top_level_only=False)
@@ -360,6 +355,27 @@ def main() -> None:
         if blocking_returns(selected, top_level_only=False):
             fail(f'{path} selects {describe(selected)} which over-blocks an unrelated route')
 
+
+def main() -> None:
+    source = Path(sys.argv[1]).read_text()
+    try:
+        tokens = tokenize(source)
+        tree, consumed = parse(tokens)
+    except ValueError as error:
+        fail(f'malformed nginx syntax: {error}')
+    if consumed != len(tokens):
+        fail('unconsumed nginx syntax')
+
+    servers = [node for node in tree if node.name == 'server' and any(
+        child.name == 'listen' and child.args in (('8081',), ('443', 'ssl'))
+        or match_location(child, ('/api/v1/',))
+        for child in node.children or []
+    )]
+    if not servers:
+        fail('missing effective location /api/v1/ block')
+    for server in servers:
+        check_upload_routes(server)
+
     edge_errors: list[str] = []
 
     def edge(message: str) -> None:
@@ -399,15 +415,6 @@ def main() -> None:
             parsed[name] = rest.strip()
         return parsed
 
-    servers = [
-        node
-        for node in walk(tree)
-        if node.name == 'server'
-        and node.children is not None
-        and api_node in walk(node.children)
-    ]
-    if not servers:
-        edge('missing server block')
     for server in servers:
         children = server.children or []
         if not any(
