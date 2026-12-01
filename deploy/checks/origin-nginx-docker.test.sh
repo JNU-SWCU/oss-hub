@@ -3,7 +3,15 @@ set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 image=$(docker compose --env-file /dev/null -f "$root/compose.yml" config --no-interpolate --format json | jq -er .services.nginx.image)
-fixture=$(mktemp -d "${TMPDIR:-/tmp}/origin-nginx.XXXXXX")
+scratch=${TMPDIR:-/tmp}
+listener=127.0.0.1
+if [[ ${OSS_HUB_CONTAINER_CONTROLLER:-0} == 1 ]]; then
+  scratch=${OSS_HUB_RUNTIME_DIR:-/var/lib/oss-hub/runtime}/tmp
+  listener=$(getent ahostsv4 edge-host | awk 'NR == 1 { print $1 }')
+  [[ -n "$listener" ]]
+  mkdir -p -- "$scratch"
+fi
+fixture=$(mktemp -d "$scratch/origin-nginx.XXXXXX")
 container=''
 cleanup() {
   if [[ -n "$container" ]]; then docker rm -f "$container" >/dev/null; fi
@@ -13,6 +21,7 @@ trap cleanup EXIT
 domain=origin.jnu-oss-hub.com
 mkdir -p "$fixture/conf" "$fixture/certs/live/$domain" "$fixture/www/.well-known/acme-challenge" "$fixture/locks"
 cp -- "$root/deploy/nginx/"*.conf "$fixture/conf/"
+cp -- "$root/deploy/edge/reload.sh" "$fixture/edge-reload"
 printf 'fixture-challenge\n' > "$fixture/www/.well-known/acme-challenge/check"
 printf 'fixture:%s\n' "$(openssl passwd -apr1 fixture-password)" > "$fixture/htpasswd"
 openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=$domain" -addext "subjectAltName=DNS:$domain" \
@@ -31,23 +40,26 @@ server {
 }
 NGINX
 opts=(--add-host backend:127.0.0.1 --add-host jenkins-bridge:127.0.0.1
-  -v "$fixture/conf:/etc/nginx/conf.d:ro" -v "$fixture/certs:/etc/letsencrypt:ro"
-  -v "$fixture/htpasswd:/etc/nginx/oss-hub-origin.htpasswd:ro" -v "$fixture/www:/var/www/certbot:ro"
-  -v "$root/deploy/edge/reload.sh:/edge-reload:ro" -v "$fixture/locks:/run/oss-hub-locks")
+  --mount "type=bind,src=$fixture/conf,dst=/etc/nginx/conf.d,readonly"
+  --mount "type=bind,src=$fixture/certs,dst=/etc/letsencrypt,readonly"
+  --mount "type=bind,src=$fixture/htpasswd,dst=/etc/nginx/oss-hub-origin.htpasswd,readonly"
+  --mount "type=bind,src=$fixture/www,dst=/var/www/certbot,readonly"
+  --mount "type=bind,src=$fixture/edge-reload,dst=/edge-reload,readonly"
+  --mount "type=bind,src=$fixture/locks,dst=/run/oss-hub-locks")
 docker run --rm "${opts[@]}" "$image" nginx -t
 docker run --rm --entrypoint sh "$image" -ec 'command -v flock; exec 9>/run/check.lock; flock -xn 9'
-docker run --rm --entrypoint sh -v "$root/deploy/edge/reload.sh:/edge-reload:ro" "$image" -ec '
+docker run --rm --entrypoint sh --mount "type=bind,src=$fixture/edge-reload,dst=/edge-reload,readonly" "$image" -ec '
   exec 8>/run/edge.lock; flock -xn 8
   if EDGE_LOCK_DIR=/run EDGE_LOCK_WAIT=1 sh /edge-reload > /run/reload.log 2>&1; then exit 1; fi
   grep -F "FAIL_CLOSED EDGE_PERIODIC_RELOAD_FAILED edge lock wait expired" /run/reload.log
   test ! -e /run/last-ok
 '
-container=$(docker run -d --rm "${opts[@]}" -p 127.0.0.1::443 -p 127.0.0.1::80 "$image")
+container=$(docker run -d --rm "${opts[@]}" -p "$listener::443" -p "$listener::80" "$image")
 tls_port=$(docker port "$container" 443/tcp); tls_port=${tls_port##*:}
 http_port=$(docker port "$container" 80/tcp); http_port=${http_port##*:}
 https="https://$domain:$tls_port"
 http="http://$domain:$http_port"
-curl_base=(curl --noproxy '*' --silent --show-error --max-time 3 --resolve "$domain:$tls_port:127.0.0.1" --resolve "$domain:$http_port:127.0.0.1"
+curl_base=(curl --noproxy '*' --silent --show-error --max-time 3 --resolve "$domain:$tls_port:$listener" --resolve "$domain:$http_port:$listener"
   --cacert "$fixture/certs/live/$domain/fullchain.pem")
 
 for _ in {1..20}; do

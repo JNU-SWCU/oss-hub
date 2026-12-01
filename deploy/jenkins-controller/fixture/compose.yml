@@ -2,7 +2,9 @@ services:
   mailpit:
     image: axllent/mailpit:v1.27.4
     environment:
-      MP_SMTP_AUTH_ACCEPT_ANY: 'true'
+      MP_SMTP_AUTH_FILE: /mailpit-smtp-auth
       MP_SMTP_AUTH_ALLOW_INSECURE: 'true'
+    volumes:
+      - ${OSS_HUB_HOST_ROOT:?}/mailpit-smtp-auth:/mailpit-smtp-auth:ro
     ports:
       - '127.0.0.1:28025:8025'

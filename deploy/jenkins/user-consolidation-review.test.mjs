@@ -5,6 +5,7 @@ import {
   mkdirSync,
   mkdtempSync,
   realpathSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -104,6 +105,39 @@ test('compose edge declines new fenced runs without changing existing watchdog s
   assert.match(result.stderr, /USER_CONSOLIDATION_REQUIRES_HOST_EDGE/);
   assert.deepEqual(f.receipt(), before);
   assert.deepEqual(f.read().writes, []);
+});
+
+test('container controller denies every host-only migration action before loading its receipt or lock', (t) => {
+  const f = lifecycle(t);
+  const lock = join(f.root, 'migration.lock');
+  writeFileSync(lock, 'unchanged lock\n');
+  const receipt = f.receipt();
+  const live = f.read();
+  for (const mode of [
+    '--verify-prebuilt',
+    '--start',
+    '--rehearsal',
+    '--execute',
+    '--recover',
+    '--hold',
+  ]) {
+    const result = spawnSync(
+      'bash',
+      [join(helpers, 'user-consolidation-migrate.sh'), mode, f.run],
+      {
+        env: { ...f.env, OSS_HUB_CONTAINER_CONTROLLER: '1' },
+        encoding: 'utf8',
+      },
+    );
+    assert.equal(result.status, 1, result.stderr);
+    assert.equal(
+      result.stderr.trim(),
+      'FAIL_CLOSED USER_CONSOLIDATION_REQUIRES_HOST_EDGE',
+    );
+    assert.equal(readFileSync(lock, 'utf8'), 'unchanged lock\n');
+    assert.deepEqual(f.receipt(), receipt);
+    assert.deepEqual(f.read(), live);
+  }
 });
 
 for (const entry of ['--guard', '--detect', '--start']) {

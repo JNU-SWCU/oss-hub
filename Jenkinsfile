@@ -444,6 +444,7 @@ export GITHUB_OPERATIONS_APP_PRIVATE_KEY_SOURCE="$STAGED_KEY_GENERATION/operatio
 export OSS_HUB_NGINX_CONF_DIR="${OSS_HUB_NGINX_CONF_DIR:-/var/lib/oss-hub/runtime/nginx}"
 compose=(docker compose -p oss-hub -f "$CANDIDATE_COMPOSE" --env-file "$OSS_HUB_ENV_FILE")
 "${compose[@]}" pull --quiet postgres nginx certbot
+# The preflight mounts candidate configs from the shared runtime tree, not the controller workspace.
 bash "$CONTROLLER_DIR/deploy/jenkins/activate-release.sh" --preflight
 bash "$CONTROLLER_DIR/deploy/jenkins/prisma-migrate-deploy.sh" -- "${compose[@]}" run --rm --no-deps -T backend
 '''

@@ -10,7 +10,8 @@ export R2_STORAGE_ACCESS_KEY_ID=fixture R2_STORAGE_SECRET_ACCESS_KEY=fixture
 export SUBMISSION_FILE_S3_ACCESS_KEY_ID=$R2_STORAGE_ACCESS_KEY_ID SUBMISSION_FILE_S3_SECRET_ACCESS_KEY=$R2_STORAGE_SECRET_ACCESS_KEY
 export GITHUB_COLLECTION_APP_PRIVATE_KEY_SOURCE=$SECRETS_DIR/current/collection.pem
 export GITHUB_OPERATIONS_APP_PRIVATE_KEY_SOURCE=$SECRETS_DIR/current/operations.pem
-export OSS_HUB_EDGE_CONNECT=nginx:443
+gateway=$(getent ahostsv4 edge-host | awk 'NR == 1 {print $1}')
+export OSS_HUB_EDGE_CONNECT=edge-host:28443
 origin=origin.jnu-oss-hub.com
 cert=$OSS_HUB_EDGE_DIR/letsencrypt/live/$origin
 export SSL_CERT_FILE=$cert/fullchain.pem
@@ -23,7 +24,6 @@ cleanup() {
     "${compose[@]}" ps -a >&2 || :
     "${compose[@]}" logs --tail 10 backend nginx >&2 || :
   fi
-  docker network disconnect -f oss-hub_default "$HOSTNAME" >/dev/null 2>&1 || :
   if [[ -e $work/v0.0.201/compose.yml ]]; then "${compose[@]}" down --volumes --remove-orphans >/dev/null || :; fi
   for i in 201 202 203; do docker image rm "oss-hub-backend:v0.0.$i" >/dev/null 2>&1 || :; done
 }
@@ -69,10 +69,10 @@ for i in 201 202 203; do
   tag=v0.0.$i
   snapshot=$work/$tag
   mkdir -p "$snapshot/deploy/nginx"
-  # Keep the actual service definitions, with paths rebased and public host
-  # publications omitted. Tests reach the real TLS listener on the app network.
+  # Rebase the real service definitions and publish TLS only on the disposable gateway.
   sed -e "s|/var/lib/oss-hub/|$work/|g" \
-    -e "/^    ports:/,+3d" "$repo/compose.yml" > "$snapshot/compose.yml"
+    -e "/'80:80'/d" -e "/'127.0.0.1:8081:8081'/d" \
+    -e "s/'443:443'/'$gateway:28443:443'/" "$repo/compose.yml" > "$snapshot/compose.yml"
   cp "$repo/deploy/nginx/"*.conf "$snapshot/deploy/nginx/"
   cp -R "$snapshot/compose.yml" "$snapshot/deploy" "$RELEASE_SOURCE/"
   printf '%s\n' "$tag" > "$RELEASE_SOURCE/version"
@@ -96,8 +96,10 @@ printf 'upstream oss_hub_backend { server oss-hub-backend-1:4000; }\n' > "$OSS_H
 "${compose[@]}" up -d certbot
 "${compose[@]}" up -d --wait postgres backend nginx
 nginx_id=$("${compose[@]}" ps -q nginx)
-docker network connect oss-hub_default "$HOSTNAME"
-node "$repo/deploy/jenkins-controller/fixture/frontend.cjs" "$SSL_CERT_FILE" "$work/fail-once" &
+docker inspect "$HOSTNAME" | jq -e '.[0].NetworkSettings.Networks | has("oss-hub_default") or has("oss-hub_edge") | not' >/dev/null
+bash "$repo/deploy/edge/edge-handoff.sh" --health 1
+printf '8 GATEWAY_TLS=ok (certificate identity and authenticated health from outside the app networks)\n'
+node "$repo/deploy/jenkins-controller/fixture/frontend.cjs" "$SSL_CERT_FILE" "$work/fail-once" "$OSS_HUB_EDGE_CONNECT" &
 frontend=$!
 for ((attempt=0; attempt<10; attempt++)); do
   if curl -fs http://127.0.0.1:18443/ >/dev/null; then break; fi
@@ -112,10 +114,25 @@ if CONTROLLER_DIR="$OSS_HUB_NGINX_CONF_DIR" bash -e "$work/mount-check.sh"; then
   echo 'Mount checker accepted an overlapping workspace' >&2; exit 1
 fi
 printf '7 MOUNT_BOUNDARY=ok (real bind sources accepted, overlap rejected)\n'
-if legacy_error=$(bash "$repo/deploy/jenkins/user-consolidation-migrate.sh" --verify-prebuilt 2>&1); then
-  echo 'Container admitted the legacy user-consolidation migration' >&2; exit 1
-fi
-[[ "$legacy_error" == 'FAIL_CLOSED USER_CONSOLIDATION_REQUIRES_HOST_EDGE' ]]
+state() {
+  (cd "$work" && find runtime -type f -print0 | sort -z | xargs -0r sha256sum)
+  readlink "$SECRETS_DIR/current"
+  "${compose[@]}" ps -q nginx backend postgres certbot | sort
+}
+before=$(state)
+deny() {
+  local expected=$1 output; shift
+  if output=$(bash "$@" 2>&1); then echo 'Container admitted a host-only action' >&2; exit 1; fi
+  [[ "$output" == "$expected" ]] || { printf 'Wrong rejection for %s %s\n' "${1##*/}" "${2:-}" >&2; return 1; }
+  [[ $(state) == "$before" ]] || { printf 'State changed after denied %s %s\n' "${1##*/}" "${2:-}" >&2; return 1; }
+}
+for mode in --protect --run --transfer; do
+  deny 'FAIL_CLOSED EDGE_HANDOFF_REQUIRES_HOST_EDGE' "$repo/deploy/edge/edge-handoff.sh" "$mode" "$work"
+done
+deny 'FAIL_CLOSED EDGE_ROLLBACK_FAILED EDGE_ROLLBACK_REQUIRES_HOST_EDGE' "$repo/deploy/edge/edge-rollback.sh" "$work"
+for mode in --verify-prebuilt --start --rehearsal --execute --recover --hold; do
+  deny 'FAIL_CLOSED USER_CONSOLIDATION_REQUIRES_HOST_EDGE' "$repo/deploy/jenkins/user-consolidation-migrate.sh" "$mode" "$work"
+done
 
 probe=$repo/deploy/jenkins/probe-release-state.mjs
 activate=$repo/deploy/jenkins/activate-release.sh
@@ -131,6 +148,33 @@ run_activation() {
   return "$result"
 }
 capture v0.0.201
+bad=$work/v0.0.203
+printf 'fixture_unknown_directive;\n' > "$bad/deploy/nginx/fixture-invalid.conf"
+# Run the actual Jenkinsfile shell body, with a tripwire in place of Prisma.
+# The real stack just started from these pinned images, so reuse cached pulls.
+awk '/sh \x27\x27\x27#!\/usr\/bin\/env bash/ {body=""; capture=1; next}
+  capture && /^\x27\x27\x27$/ {if (body ~ /prisma-migrate-deploy.sh/) print body; capture=0; next}
+  capture {sub(/ pull --quiet postgres nginx certbot$/, " pull --policy missing --quiet postgres nginx certbot"); body=body $0 "\n"}' \
+  "$repo/Jenkinsfile" > "$work/preflight-stage.sh"
+test -s "$work/preflight-stage.sh"
+migration=$repo/deploy/jenkins/prisma-migrate-deploy.sh
+mv "$migration" "$work/original-migration"
+printf 'touch -- "${MIGRATION_TRIPWIRE:?}"\n' > "$migration"
+result=0
+RELEASE_TAG=v0.0.203 RELEASE_SHA="$(<"$bad/sha")" CANDIDATE_COMPOSE="$bad/compose.yml" \
+  STAGED_KEY_GENERATION="$(<"$bad/generation")" PREVIOUS_STATE="$old/state.json" \
+  PREVIOUS_KEY_IDENTITY="$old/keys.json" CONTROLLER_DIR="$repo" MIGRATION_TRIPWIRE="$work/migration-called" \
+  bash "$work/preflight-stage.sh" > "$work/invalid-preflight.log" 2>&1 || result=$?
+mv "$work/original-migration" "$migration"
+rm -- "$bad/deploy/nginx/fixture-invalid.conf"
+if ((result == 0)) || ! grep -Fq 'unknown directive "fixture_unknown_directive"' "$work/invalid-preflight.log" \
+  || ! grep -Fxq 'FAIL_CLOSED EDGE_NGINX_PRECHECK_FAILED' "$work/invalid-preflight.log"; then
+  cat "$work/invalid-preflight.log" >&2
+  echo 'Invalid candidate did not fail in the nginx parser' >&2; exit 1
+fi
+[[ ! -e "$work/migration-called" && $(state) == "$before" ]] || { echo 'Failed preflight reached migration or changed live state' >&2; exit 1; }
+[[ -z $(find "$OSS_HUB_RUNTIME_DIR/tmp" -mindepth 1 -print -quit) ]]
+printf '8 INVALID_CANDIDATE=blocked (nginx parser rejected config before migration; live config, lock and containers unchanged)\n'
 run_activation v0.0.202 v0.0.201
 grep -qx 'ACTIVATION=ok' "$work/v0.0.202/activation.log"
 capture v0.0.202

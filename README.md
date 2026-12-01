@@ -267,6 +267,8 @@ compose.yml              # Production runtime
 
 **One-time operator setup:** Follow the [Jenkins controller runbook](deploy/jenkins-controller/README.md) to provision secret files, start the separate controller Compose project, and register and verify the release webhook. Jenkins Configuration as Code installs the three jobs; no manual job or plugin creation is needed. The Jenkins UI is tailnet-only, and nginx forwards only `/hooks/jenkins` to the restricted bridge listener.
 
+During cutover, independently enable `oss-hub-jenkins-bridge-fw.service` so it runs before Docker restores listeners. After verifying the final backup, run `sudo systemctl disable --now jenkins oss-hub-production-agent` before starting the Compose controller. Re-enable those units only on rollback, after stopping the Compose controller.
+
 The application Compose project owns public :80/:443 and certbot webroot renewal. Keep certificates, the origin htpasswd file, and `bin/edge-reload` under the root-only `/var/lib/oss-hub/edge/`, and the external health-check curl config at `edge/origin-health.curl` (root, 0600). The stable nginx config lives at `/var/lib/oss-hub/runtime/nginx`. `oss-hub-edge-watch` runs daily and emails operators about expiring certificates, failed renewals, or stale reloads. Running user-consolidation in `required` mode needs the previous host topology and fails closed with `USER_CONSOLIDATION_REQUIRES_HOST_EDGE`.
 
 After `SIGKILL` or host loss, deployment does not resume automatically; `SPLIT_STATE` names conflicting containers for operator reconciliation.

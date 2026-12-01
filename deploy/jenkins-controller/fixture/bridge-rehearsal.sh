@@ -15,6 +15,7 @@ external=oss-hub-fixture-external
 edge_ip=172.30.254.2
 bridge=br-oss-hub-edge
 nginx=nginx:1.27-alpine@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10
+image=$(docker inspect -f '{{.Image}}' "$controller")
 for name in "$edge" "$app" "$stranger"; do
   ! docker network inspect "$name" >/dev/null 2>&1 || exit 1
 done
@@ -31,8 +32,8 @@ dnat=(-p tcp -m conntrack --ctorigdst "$CONTROLLER_BRIDGE_IP" --ctorigdstport "$
 dnat_deny=("${dnat[@]}" -j DROP)
 dnat_allow=(-i "$bridge" -s "$edge_ip/32" "${dnat[@]}" -j RETURN)
 cleanup() {
-  local status=$?
-  if (( status )); then docker logs --tail 12 "$edge" >&2 || :; docker logs --tail 12 "$restore" >&2 || :; fi
+  docker logs "$edge" > "$root/edge.log" 2>&1 || :
+  docker logs "$restore" > "$root/controller-restored.log" 2>&1 || :
   if [[ -n ${proxy:-} ]]; then kill "$proxy" 2>/dev/null || :; wait "$proxy" 2>/dev/null || :; fi
   docker rm -f "$restore" "$edge" >/dev/null 2>&1 || :
   docker network rm "$edge" "$app" "$stranger" >/dev/null 2>&1 || :
@@ -91,31 +92,33 @@ bridge_positive() {
     sleep 2
   done
   [[ "$result" == SUCCESS ]] || return 1
-  request "$job/$next/consoleText" | grep -F "DEPLOY_EVENT=PREBUILD delivery=$phase " >/dev/null
+  request "$job/$next/consoleText" > "$root/webhook-$phase.log"
+  grep -Fq "DEPLOY_EVENT=PREBUILD delivery=$phase " "$root/webhook-$phase.log"
   queue=$(request "$job/$next/api/json" | jq -er '.queueId | select(. > 0)')
   printf '   %s edge webhook: queue=%s build=%s\n' "$phase" "$queue" "$next"
 }
 bridge_negative() {
-  local network status
-  for network in "$app" "$stranger"; do
+  local network port status
+  # Connect only: accepting TCP counts as reachable even if the HTTP status is an error.
+  local tcp='timeout 2 bash -c '\''exec 3<>"/dev/tcp/$1/$2"'\'' bash "$@" 2>/dev/null'
+  for port in "$CONTROLLER_BRIDGE_PORT" "$CONTROLLER_UI_PORT"; do
+    for network in "$app" "$stranger" bridge; do
+      status=0
+      docker run --rm --network "$network" --entrypoint bash "$image" -c "$tcp" bash "$CONTROLLER_BRIDGE_IP" "$port" || status=$?
+      [[ $status == 1 || $status == 124 ]] || { echo "Port $port denial failed on $network (status $status)" >&2; return 1; }
+    done
     status=0
-    docker run --rm --network "$network" --entrypoint sh "$nginx" -ec '
-      if wget -T 3 -qO /dev/null "http://$1:$2/login"; then exit 0; else exit 42; fi' sh "$CONTROLLER_BRIDGE_IP" "$CONTROLLER_BRIDGE_PORT" || status=$?
-    [[ $status == 42 ]] || { echo "Bridge probe did not block $network (status $status)" >&2; return 1; }
+    ip netns exec "$external" bash -c "$tcp" bash "$CONTROLLER_BRIDGE_IP" "$port" || status=$?
+    [[ $status == 1 || $status == 124 ]] || { echo "Port $port denial failed on external NIC (status $status)" >&2; return 1; }
   done
-  if ip netns exec "$external" curl --connect-timeout 2 --max-time 3 -s -o /dev/null \
-    "http://$CONTROLLER_BRIDGE_IP:$CONTROLLER_BRIDGE_PORT/login"; then
-    echo 'Bridge leaked to external NIC' >&2; return 1
-  fi
   [[ $(docker network inspect -f '{{.Id}}' "$app") == "$app_id" ]]
 }
 bridge_positive container
 bridge_negative
-printf '11 BRIDGE_ISOLATION=ok (allowed edge, blocked app sibling, unrelated network and external NIC)\n'
+printf '11 BRIDGE_ISOLATION=ok (allowed edge; both ports blocked from app, unrelated network, default bridge and external NIC)\n'
 
 # Restore the prior listener topology with a different Jenkins process. The
 # snapshot carries the registered job and dummy credentials, not app state.
-image=$(docker inspect -f '{{.Image}}' "$controller")
 docker stop "$controller" >/dev/null
 cp -a "$root/controller-state/home" "$root/restored-home"
 docker run -d --name "$restore" --network host --mount "type=bind,source=$root/restored-home,target=/var/jenkins_home" \

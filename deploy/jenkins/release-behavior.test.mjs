@@ -179,7 +179,14 @@ else if (a[0] === 'inspect') {
   } else if (op === 'rm' && a.at(-1) === 'mail-worker') {
     delete state.containers['mail-worker']; save();
   } else process.exit(49);
-} else if (a[0] === 'run' && a.at(-1) === '-t') process.exit(state.failure === 'candidate-nginx-syntax' ? 48 : 0);
+} else if (a[0] === 'run' && a.at(-1) === '-t') {
+  const bind = a.find(v => v.endsWith(',dst=/etc/nginx/conf.d,readonly'));
+  if (!bind || a[a.indexOf(bind) - 1] !== '--mount') process.exit(49);
+  const source = bind.slice('type=bind,src='.length, -',dst=/etc/nginx/conf.d,readonly'.length);
+  if (path.dirname(source) !== path.join(process.env.OSS_HUB_RUNTIME_DIR, 'tmp')) process.exit(49);
+  const config = fs.readFileSync(path.join(source, 'default.conf'), 'utf8');
+  process.exit(config.includes('fixture_unknown_directive;') ? 48 : 0);
+}
 else process.exit(50);
 `;
 const fakeCurl = String.raw`#!/usr/bin/env node
@@ -1178,9 +1185,10 @@ for (const invalid of [false, true]) {
     const f = fixture(t);
     f.capture();
     if (invalid)
-      f.change((state) => {
-        state.failure = 'candidate-nginx-syntax';
-      });
+      writeFileSync(
+        join(f.candidate, 'deploy/nginx/default.conf'),
+        'fixture_unknown_directive;\n',
+      );
     const config = join(f.env.OSS_HUB_NGINX_CONF_DIR, 'default.conf');
     const before = {
       bytes: readFileSync(config),
@@ -1193,13 +1201,15 @@ for (const invalid of [false, true]) {
     ]);
     assert.equal(r.status, invalid ? 48 : 0, r.stderr);
     const run = f.ledger().find(({ args }) => args?.[0] === 'run');
-    const bind = run.args.find((arg) => arg.endsWith(':/etc/nginx/conf.d:ro'));
-    assert.ok(bind);
-    assert.notEqual(
-      bind,
-      `${f.env.OSS_HUB_NGINX_CONF_DIR}:/etc/nginx/conf.d:ro`,
+    const prefix = `type=bind,src=${f.env.OSS_HUB_RUNTIME_DIR}/tmp/`;
+    const suffix = ',dst=/etc/nginx/conf.d,readonly';
+    const bind = run.args.find(
+      (arg) => arg.startsWith(prefix) && arg.endsWith(suffix),
     );
-    assert.ok(!existsSync(bind.slice(0, -':/etc/nginx/conf.d:ro'.length)));
+    assert.ok(bind);
+    assert.ok(!existsSync(bind.slice('type=bind,src='.length, -suffix.length)));
+    assert.ok(!f.ledger().some(isNginxUp));
+    assert.ok(!f.ledger().some(isBackendUp));
     assert.deepEqual(
       {
         bytes: readFileSync(config),
@@ -1210,6 +1220,33 @@ for (const invalid of [false, true]) {
     );
   });
 }
+
+test('controller denies legacy edge mutation before touching receipt, lock or live state', (t) => {
+  const f = fixture(t);
+  const edge = join(helpers, '../edge');
+  const runtime = f.env.OSS_HUB_RUNTIME_DIR;
+  const receipt = join(runtime, 'edge-handoff-active');
+  const lock = join(runtime, 'locks/edge.lock');
+  writeFileSync(receipt, 'active recovery record\n');
+  const live = f.state();
+  const ledger = f.ledger();
+  for (const args of [
+    ['edge-handoff.sh', '--protect', f.candidate],
+    ['edge-handoff.sh', '--run', receipt],
+    ['edge-handoff.sh', '--transfer', receipt],
+    ['edge-rollback.sh', receipt],
+  ]) {
+    const r = f.invoke('bash', [join(edge, args[0]), ...args.slice(1)], {
+      OSS_HUB_CONTAINER_CONTROLLER: '1',
+    });
+    assert.equal(r.status, 1, r.stderr);
+    assert.match(r.stderr, /REQUIRES_HOST_EDGE/);
+    assert.equal(readFileSync(receipt, 'utf8'), 'active recovery record\n');
+    assert.ok(!existsSync(lock));
+    assert.deepEqual(f.state(), live);
+    assert.deepEqual(f.ledger(), ledger);
+  }
+});
 
 test('failed candidate inventory invokes exactly one recovery', (t) => {
   const f = fixture(t);

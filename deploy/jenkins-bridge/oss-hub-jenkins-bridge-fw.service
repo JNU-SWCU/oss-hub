@@ -1,15 +1,17 @@
 [Unit]
 Description=Restrict the OSS Hub Jenkins webhook bridge to the nginx edge
-Requires=docker.service
-After=docker.service
-Before=oss-hub-jenkins-bridge.socket
+Before=docker.service oss-hub-jenkins-bridge.socket
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
 # Insert deny first so no other interface can access the listener during startup.
 ExecStart=/bin/sh -ec '/usr/sbin/iptables -w -C INPUT -p tcp --dport 18080 -j DROP || /usr/sbin/iptables -w -I INPUT -p tcp --dport 18080 -j DROP; /usr/sbin/iptables -w -C INPUT -i br-oss-hub-edge -s 172.30.254.2/32 -p tcp --dport 18080 -j ACCEPT || /usr/sbin/iptables -w -I INPUT -i br-oss-hub-edge -s 172.30.254.2/32 -p tcp --dport 18080 -j ACCEPT'
+# Create the user chain and attach it before Docker restores published ports.
+ExecStart=/bin/sh -ec '/usr/sbin/iptables -w -S DOCKER-USER >/dev/null 2>&1 || /usr/sbin/iptables -w -N DOCKER-USER'
 ExecStart=/bin/sh -ec '/usr/sbin/iptables -w -C DOCKER-USER -p tcp -m conntrack --ctorigdst 172.17.0.1 --ctorigdstport 18080 --ctdir ORIGINAL -j DROP || /usr/sbin/iptables -w -I DOCKER-USER -p tcp -m conntrack --ctorigdst 172.17.0.1 --ctorigdstport 18080 --ctdir ORIGINAL -j DROP; /usr/sbin/iptables -w -C DOCKER-USER -i br-oss-hub-edge -s 172.30.254.2/32 -p tcp -m conntrack --ctorigdst 172.17.0.1 --ctorigdstport 18080 --ctdir ORIGINAL -j RETURN || /usr/sbin/iptables -w -I DOCKER-USER -i br-oss-hub-edge -s 172.30.254.2/32 -p tcp -m conntrack --ctorigdst 172.17.0.1 --ctorigdstport 18080 --ctdir ORIGINAL -j RETURN'
+ExecStart=/bin/sh -ec '/usr/sbin/iptables -w -C FORWARD -j DOCKER-USER || /usr/sbin/iptables -w -I FORWARD -j DOCKER-USER'
 
 [Install]
 WantedBy=multi-user.target
+RequiredBy=docker.service

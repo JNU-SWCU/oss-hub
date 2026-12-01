@@ -257,6 +257,8 @@ compose.yml              # 운영 런타임
 
 **운영자 최초 설정:** [Jenkins 컨트롤러 운영 안내](deploy/jenkins-controller/README.md)에 따라 시크릿 파일을 준비하고 별도의 컨트롤러 Compose 프로젝트를 시작한 뒤 릴리스 웹훅을 등록하고 확인합니다. Jenkins Configuration as Code가 작업 3개를 구성하므로 작업과 플러그인을 따로 설치하지 않습니다. Jenkins UI는 tailnet에서만 열고, nginx는 `/hooks/jenkins`만 접근이 제한된 브리지로 전달합니다.
 
+전환 시 `oss-hub-jenkins-bridge-fw.service`를 독립적으로 활성화하여 Docker가 리스너를 복원하기 전에 방화벽이 적용되도록 하세요. 최종 백업을 검증한 뒤 Compose 컨트롤러를 시작하기 전에 `sudo systemctl disable --now jenkins oss-hub-production-agent`를 실행하세요. 롤백할 때만 Compose 컨트롤러를 중지한 뒤 두 유닛을 다시 활성화하세요.
+
 앱 Compose가 공개 :80/:443과 certbot의 webroot 갱신을 맡습니다. 인증서, 원본 서버 htpasswd, `bin/edge-reload`는 root 전용 `/var/lib/oss-hub/edge/`에, 외부 health 확인용 curl 설정은 `edge/origin-health.curl`(root, 0600)에 둡니다. nginx 설정 경로는 `/var/lib/oss-hub/runtime/nginx`입니다. `oss-hub-edge-watch`는 인증서 만료 임박, 갱신 실패, reload 지연을 매일 확인해 운영자에게 메일로 알립니다. 사용자 통합 migration의 `required` 경로는 이전 호스트 구성이 필요하므로 `USER_CONSOLIDATION_REQUIRES_HOST_EDGE` 오류로 중단합니다.
 
 `SIGKILL` 또는 호스트 장애 후에는 배포가 자동으로 재개되지 않습니다. 운영자는 `SPLIT_STATE`에 표시된 컨테이너를 확인하고 정리해야 합니다.

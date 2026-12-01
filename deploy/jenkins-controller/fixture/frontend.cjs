@@ -1,7 +1,8 @@
 const fs = require('node:fs');
 const http = require('node:http');
 const https = require('node:https');
-const [certificate, failOnce] = process.argv.slice(2);
+const [certificate, failOnce, connect] = process.argv.slice(2);
+const [hostname, port] = connect.split(':');
 const domain = 'origin.jnu-oss-hub.com';
 http
   .createServer((request, response) => {
@@ -14,7 +15,8 @@ http
     }
     const upstream = https.request(
       {
-        hostname: 'nginx',
+        hostname,
+        port,
         servername: domain,
         ca: fs.readFileSync(certificate),
         path: request.url,

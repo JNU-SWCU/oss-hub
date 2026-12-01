@@ -17,8 +17,6 @@ CONTROLLER_BRIDGE_IP=$(docker network inspect bridge -f '{{(index .IPAM.Config 0
 export CONTROLLER_BRIDGE_IP
 compose=(docker compose --env-file /dev/null -p oss-hub-jenkins-ci -f deploy/jenkins-controller/compose.yml -f deploy/jenkins-controller/fixture/compose.yml)
 cleanup() {
-  local status=$?
-  if (( status )); then "${compose[@]}" logs --tail 55 jenkins >&2 || :; fi
   "${compose[@]}" down --volumes --remove-orphans >/dev/null || :
   if [[ ${created_etc:-0} == 1 ]]; then rmdir /etc/oss-hub || :; fi
   rm -rf -- "$root"
@@ -40,6 +38,8 @@ for role in collection operations; do base64 -w0 "$root/raw/$role" > "$secret_di
 for name in admin_password r2_username r2_password release_webhook_token smtp_username smtp_password; do
   printf 'fixture_%s_%s' "$name" "$(openssl rand -hex 16)" > "$secret_dir/$name"
 done
+printf '%s:%s\n' "$(<"$secret_dir/smtp_username")" "$(<"$secret_dir/smtp_password")" > "$root/mailpit-smtp-auth"
+chmod 644 "$root/mailpit-smtp-auth"
 printf mailpit > "$secret_dir/smtp_host"
 printf 1025 > "$secret_dir/smtp_port"
 printf false > "$secret_dir/smtp_tls"
@@ -77,6 +77,11 @@ assert_job_sources() {
 "${compose[@]}" up -d
 wait_ready
 id=$("${compose[@]}" ps -q jenkins)
+gateway=$(inside getent ahostsv4 edge-host | awk 'NR == 1 { print $1 }')
+[[ "$gateway" == "$CONTROLLER_BRIDGE_IP" ]] || {
+  printf 'The disposable Docker daemon must map host-gateway to its Linux bridge IP (%s), not %s\n' "$CONTROLLER_BRIDGE_IP" "$gateway" >&2
+  exit 1
+}
 inside bash -euc 'for file in /run/secrets/*; do [[ $(stat -c "%u:%a" "$file") == 0:600 ]]; done'
 docker inspect "$id" | jq -e --arg gateway "$CONTROLLER_BRIDGE_IP" --arg ui "$CONTROLLER_UI_PORT" --arg bridge "$CONTROLLER_BRIDGE_PORT" '
   .[0].NetworkSettings.Ports["8080/tcp"] | length == 2 and any(.HostIp == "127.0.0.1" and .HostPort == $ui) and any(.HostIp == $gateway and .HostPort == $bridge)' >/dev/null
@@ -138,7 +143,7 @@ expect_webhook_build() {
     sleep 2
   done
   request "$webhook_job/$number/consoleText" > "$root/webhook-$number.log" || return
-  [[ $result == SUCCESS ]] || { cat "$root/webhook-$number.log" >&2; return 1; }
+  [[ $result == SUCCESS ]] || { printf 'Webhook build %s result: %s\n' "$number" "${result:-timeout}" >&2; return 1; }
   grep -Fq "DEPLOY_EVENT=$event delivery=$delivery " "$root/webhook-$number.log" || return
   if [[ "$event" == VERIFY ]]; then ! grep -q FIXTURE_CLEANUP_CONSIDERED "$root/webhook-$number.log" || return 1; fi
   queue=$(request "$webhook_job/$number/api/json" | jq -er '.queueId | select(. > 0)')
@@ -173,28 +178,29 @@ webhook_round() {
   request "$webhook_job/api/json" | jq -e --argjson build "$next" '.lastBuild.number == $build and .nextBuildNumber == ($build+1)' >/dev/null
 }
 webhook_round before-restart
-printf 'rotated_fixture_%s' "$(openssl rand -hex 16)" > "$secret_dir/r2_password"
+post "$api/configuration-as-code/export" > "$root/casc-before.yaml"
+"${compose[@]}" logs --no-color jenkins > "$root/controller-before.log"
+cp -a "$secret_dir" "$root/secrets-before"
+cp -a "$root/raw" "$root/raw-before"
+rotate() {
+  local name=$1 next
+  next=$(mktemp "$secret_dir/.rotate.XXXXXXXX")
+  cat > "$next"
+  mv -Tf -- "$next" "$secret_dir/$name"
+}
+printf 'rotated_fixture_%s' "$(openssl rand -hex 16)" | rotate r2_password
 printf 'ROTATED_FIXTURE=new-bytes\n\n' >> "$root/raw/env"
-base64 -w0 "$root/raw/env" > "$secret_dir/production_env_b64"
-"${compose[@]}" restart jenkins
+base64 -w0 "$root/raw/env" | rotate production_env_b64
+"${compose[@]}" up -d --no-deps --force-recreate jenkins
 wait_ready
+new_id=$("${compose[@]}" ps -q jenkins)
+[[ "$new_id" != "$id" ]]
+id=$new_id
 credential_build 2
 assert_job_sources
 webhook_round after-restart
 printf '9 WEBHOOK_ADMISSION=ok (VERIFY, MANUAL, timer, unclassified, push with queue/build IDs before and after restart; negative deliveries did not queue)\n'
-post "$api/configuration-as-code/export" > "$root/casc-export.yaml"
-"${compose[@]}" logs --no-color jenkins > "$root/controller.log"
-for name in admin_password r2_password release_webhook_token smtp_password production_env_b64 collection_pem_b64 operations_pem_b64; do
-  if grep -Fqf "$secret_dir/$name" "$root/casc-export.yaml" "$root/controller.log" "$root/credential-1.log" "$root/credential-2.log"; then
-    printf 'Plaintext secret found in fixture output: %s\n' "$name" >&2; exit 1
-  fi
-done
-for name in r2_username smtp_username; do
-  if grep -Fqf "$secret_dir/$name" "$root/controller.log" "$root/credential-1.log" "$root/credential-2.log"; then
-    printf 'Plaintext account identifier found in logs: %s\n' "$name" >&2; exit 1
-  fi
-done
-printf '10 CASC_RESTART=ok (jobs stable; passwords, token and file payloads absent from raw export and logs; account IDs masked in logs)\n'
+post "$api/configuration-as-code/export" > "$root/casc-after.yaml"
 printf '4 CREDENTIAL_BINDINGS=ok (five IDs, exact bytes, 0600, rotated file and password after restart)\n'
 request "$api/computer/api/json?depth=1" | jq -e '.computer | length == 1 and .[0].numExecutors == 1 and any(.[0].assignedLabels[]; .name == "oss-hub-production") and .[0].offline == false' >/dev/null
 printf '5 BUILT_IN_NODE=ok (oss-hub-production, 1 executor)\n'
@@ -217,5 +223,38 @@ for ((attempt=0; attempt<20; attempt++)); do
   sleep 1
 done
 jq -e '[.messages[] | select(any(.To[]; .Address == "fixture-recipient@example.invalid")) | .Subject] | index("Controller email-ext fixture") != null and index("Controller mailer fixture") != null' "$root/mail.json" >/dev/null
-printf 'MAILPIT_DELIVERY=ok (mailer and email-ext, default recipient verified)\n'
+smtp_status=0
+printf 'Subject: Wrong-password control\r\n\r\nMust not be delivered\r\n' | inside curl --silent --max-time 10 \
+  --url smtp://mailpit:1025 --user "$(<"$secret_dir/smtp_username"):wrong-fixture-password" \
+  --mail-from fixture-sender@example.invalid --mail-rcpt fixture-recipient@example.invalid --upload-file - || smtp_status=$?
+[[ $smtp_status == 67 ]]
+curl -fsS http://127.0.0.1:28025/api/v1/messages | jq -e 'all(.messages[]; .Subject != "Wrong-password control")' >/dev/null
+printf 'MAILPIT_DELIVERY=ok (mailer and email-ext, default recipient verified; wrong password rejected)\n'
 bash deploy/jenkins-controller/fixture/bridge-rehearsal.sh "$root" "$id"
+"${compose[@]}" logs --no-color jenkins > "$root/controller-after.log"
+logs=("$root"/*.log "$root/cd"/*/*.log "$root/cd"/*.log)
+exports=("$root"/casc-{before,after}.yaml)
+check_absent() {
+  local label=$1 patterns=$2 file status; shift 2
+  for file in "$@"; do
+    status=0
+    grep -aFqf "$patterns" "$file" || status=$?
+    [[ $status == 1 ]] || { printf 'Secret scan failed for %s in %s (status %s)\n' "$label" "${file##*/}" "$status" >&2; exit 1; }
+  done
+}
+for generation in before after; do
+  secrets=$secret_dir raw=$root/raw
+  if [[ $generation == before ]]; then secrets=$root/secrets-before raw=$root/raw-before; fi
+  for name in admin_password r2_password release_webhook_token smtp_password r2_username smtp_username env collection operations; do
+    payload=$secrets/$name
+    targets=("${exports[@]}" "${logs[@]}")
+    case $name in
+      env|collection|operations) payload=$raw/$name ;;
+      r2_username|smtp_username) targets=("${logs[@]}") ;; # JCasC exports account names by design.
+    esac
+    { grep -Ev '^($|-----)' "$payload"; printf '\n'; base64 -w0 "$payload"; printf '\n'; } \
+      | grep -v '^$' > "$root/sentinel-patterns"
+    check_absent "$generation/$name" "$root/sentinel-patterns" "${targets[@]}"
+  done
+done
+printf '10 CASC_ROTATION=ok (old and new raw and base64 sentinels absent from logs and, except account names, exports)\n'

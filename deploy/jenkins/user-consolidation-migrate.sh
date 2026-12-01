@@ -9,7 +9,7 @@ fail() { printf 'FAIL_CLOSED %s\n' "$1" >&2; exit 1; }
 
 if [[ ${OSS_HUB_CONTAINER_CONTROLLER:-0} == 1 ]]; then
   case "${1:-}" in
-    --verify-prebuilt|--start|--execute|--recover) fail USER_CONSOLIDATION_REQUIRES_HOST_EDGE ;;
+    --verify-prebuilt|--start|--rehearsal|--execute|--recover|--hold) fail USER_CONSOLIDATION_REQUIRES_HOST_EDGE ;;
   esac
 fi
 
