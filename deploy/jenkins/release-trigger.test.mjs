@@ -229,6 +229,10 @@ test('classification defaults to VERIFY and MANUAL needs a user cause and a Bool
   assert.match(body, /getBuildCauses\('hudson\.model\.Cause\$UserIdCause'\)/);
   assert.match(
     body,
+    /def user = userCauses > 0 && userCauses == currentBuild\.getBuildCauses\(\)\.size\(\)/,
+  );
+  assert.match(
+    body,
     /user && verifyOnly instanceof Boolean && verifyOnly == false/,
   );
   assert.match(body, /webhook && webhookEvent == 'release none published'/);

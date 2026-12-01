@@ -74,7 +74,10 @@ NODE
           env.PREV_SHA = ''
           env.RELEASE_STALE = 'false'
           def webhook = !currentBuild.getBuildCauses('org.jenkinsci.plugins.gwt.GenericCause').isEmpty()
-          def user = !currentBuild.getBuildCauses('hudson.model.Cause$UserIdCause').isEmpty()
+          // MANUAL needs a direct user start only: Replay, rebuild or upstream causes alongside
+          // the user cause would re-run an old opt-in against today's live latest.
+          def userCauses = currentBuild.getBuildCauses('hudson.model.Cause$UserIdCause').size()
+          def user = userCauses > 0 && userCauses == currentBuild.getBuildCauses().size()
           def timer = !currentBuild.getBuildCauses('hudson.triggers.TimerTrigger$TimerTriggerCause').isEmpty()
           def webhookEvent = "${env.x_github_event ?: ''} ${env.WEBHOOK_REF ?: ''} ${env.WEBHOOK_ACTION ?: ''}"
           def verifyOnly = params.VERIFY_ONLY

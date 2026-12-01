@@ -13,53 +13,107 @@ pending_dir="$runtime/cleanup/pending.d"
 protect_dir="$runtime/protect.d"
 
 mkdir -p "$pending_dir"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+# Every inventory is written to a file by a checked command first, so a failed
+# find/jq/docker call aborts before anything is deleted.
+list_json() {
+  find "$1" -maxdepth 1 -type f -name '*.json' -print0 > "$work/list.raw"
+  LC_ALL=C sort -z "$work/list.raw" > "$2"
+}
+
+list_json "$pending_dir" "$work/pending"
 consumed=()
 while IFS= read -r -d '' entry; do
   consumed+=("$entry")
-done < <(find "$pending_dir" -maxdepth 1 -type f -name '*.json' -print0 | LC_ALL=C sort -z)
+done < "$work/pending"
 
 if [ "${#consumed[@]}" -eq 0 ]; then
   printf 'CLEANUP_NOOP\n'
   exit 0
 fi
 
+# An unresolved user-consolidation run may still need its exact candidate or previous
+# image for forward or backward recovery, so nothing is deleted until it is terminal.
+if ! bash "$script_dir/user-consolidation-migrate.sh" --guard >/dev/null; then
+  printf 'FAIL_CLOSED cleanup: user consolidation migration is unresolved; pending records kept\n' >&2
+  exit 1
+fi
+
 keep_tags=()
 keep_ids=()
 release_shas=()
 prune_cache=true
+
+read_lines() {
+  local value
+  while IFS= read -r value; do
+    [ -n "$value" ] && printf '%s\n' "$value"
+  done < "$1"
+}
+
 for entry in "${consumed[@]}"; do
-  jq -e '(.tag | strings | length > 0) and (.sha | strings | length > 0) and (.userConsolidation | strings)' "$entry" >/dev/null \
+  jq -er '
+    select((.tag | strings | length > 0) and (.sha | strings | length > 0) and (.userConsolidation | strings))
+    | .tag, .sha, .userConsolidation, (.prevTag // ""), (.imageId // ""), (.prevImageId // "")
+  ' "$entry" > "$work/record" \
     || { printf 'FAIL_CLOSED cleanup: invalid pending record %s\n' "$entry" >&2; exit 1; }
-  while IFS= read -r value; do
-    [ -n "$value" ] && keep_tags+=("$value")
-  done < <(jq -r '.tag, (.prevTag // "")' "$entry")
-  while IFS= read -r value; do
-    [ -n "$value" ] && keep_ids+=("$value")
-  done < <(jq -r '(.imageId // ""), (.prevImageId // "")' "$entry")
-  release_shas+=("$(jq -r '.sha' "$entry")")
-  [ "$(jq -r '.userConsolidation' "$entry")" = 'ordinary' ] || prune_cache=false
+  [ "$(wc -l < "$work/record")" -eq 6 ] \
+    || { printf 'FAIL_CLOSED cleanup: invalid pending record %s\n' "$entry" >&2; exit 1; }
+  {
+    read -r tag
+    read -r sha
+    read -r uc
+    read -r prev_tag
+    read -r image_id
+    read -r prev_image_id
+  } < "$work/record"
+  keep_tags+=("$tag")
+  [ -z "$prev_tag" ] || keep_tags+=("$prev_tag")
+  [ -z "$image_id" ] || keep_ids+=("$image_id")
+  [ -z "$prev_image_id" ] || keep_ids+=("$prev_image_id")
+  release_shas+=("$sha")
+  [ "$uc" = 'ordinary' ] || prune_cache=false
 done
 
+docker ps --all --quiet --filter label=com.docker.compose.project=oss-hub > "$work/containers"
 while IFS= read -r container; do
-  [ -n "$container" ] && keep_ids+=("$(docker inspect -f '{{.Image}}' "$container")")
-done < <(docker ps --all --quiet --filter label=com.docker.compose.project=oss-hub)
+  [ -n "$container" ] || continue
+  docker inspect -f '{{.Image}}' "$container" > "$work/container-image"
+  keep_ids+=("$(cat "$work/container-image")")
+done < "$work/containers"
 
-if [ -d "$protect_dir" ]; then
+if [ -e "$protect_dir" ]; then
+  list_json "$protect_dir" "$work/protect"
   while IFS= read -r -d '' protect; do
-    jq -e '.images | arrays' "$protect" >/dev/null \
+    jq -er '.images | arrays | .[] | strings' "$protect" > "$work/protect-images" \
       || { printf 'FAIL_CLOSED cleanup: invalid protect record %s\n' "$protect" >&2; exit 1; }
     while IFS= read -r value; do
       case "$value" in
         sha256:*) keep_ids+=("$value") ;;
         oss-hub-backend:*) keep_tags+=("${value#oss-hub-backend:}") ;;
-        '') ;;
         *) keep_tags+=("$value") ;;
       esac
-    done < <(jq -r '.images[] | strings' "$protect")
-  done < <(find "$protect_dir" -maxdepth 1 -type f -name '*.json' -print0)
+    done < <(read_lines "$work/protect-images")
+  done < "$work/protect"
 fi
 
-main_prebuilt="$(cut -d' ' -f1 "$runtime/prebuilt-image" 2>/dev/null || true)"
+# The operator-staged rehearsal names the next required-migration candidate and its
+# previous image; both must survive until that release consumes them.
+rehearsal="${UC_REHEARSAL_RECEIPT:-/etc/oss-hub/user-consolidation-rehearsal.json}"
+if [ -e "$rehearsal" ]; then
+  jq -er '(.candidateImageId // ""), (.previousImageId // "")' "$rehearsal" > "$work/rehearsal" \
+    || { printf 'FAIL_CLOSED cleanup: unreadable rehearsal receipt\n' >&2; exit 1; }
+  while IFS= read -r value; do
+    keep_ids+=("$value")
+  done < <(read_lines "$work/rehearsal")
+fi
+
+main_prebuilt=''
+if [ -e "$runtime/prebuilt-image" ]; then
+  main_prebuilt="$(cut -d' ' -f1 "$runtime/prebuilt-image")"
+fi
 
 kept() {
   local tag=$1 id=${2#sha256:} k
@@ -75,9 +129,7 @@ kept() {
   return 1
 }
 
-inventory="$(mktemp)"
-trap 'rm -f "$inventory"' EXIT
-docker images --no-trunc --format '{{.Repository}}\t{{.Tag}}\t{{.ID}}' oss-hub-backend > "$inventory"
+docker images --no-trunc --format '{{.Repository}}\t{{.Tag}}\t{{.ID}}' oss-hub-backend > "$work/images"
 removed=()
 while IFS="$(printf '\t')" read -r repo tag image_id; do
   [ "$repo" = 'oss-hub-backend' ] || continue
@@ -85,11 +137,17 @@ while IFS="$(printf '\t')" read -r repo tag image_id; do
   kept "$tag" "$image_id" && continue
   docker image rm "${repo}:${tag}" >/dev/null
   removed+=("$tag")
-done < "$inventory"
+done < "$work/images"
 
+# A consumed release's prebuilt tag is removed unless it is still the latest main
+# prebuild or its image is protected. A missing tag is fine; a failed rm is not.
 for sha in "${release_shas[@]}"; do
   [ "$sha" = "$main_prebuilt" ] && continue
-  docker image rm "oss-hub-prebuilt:${sha}" >/dev/null 2>&1 || true
+  docker images --no-trunc --format '{{.ID}}' "oss-hub-prebuilt:${sha}" > "$work/prebuilt"
+  prebuilt_id="$(cat "$work/prebuilt")"
+  [ -n "$prebuilt_id" ] || continue
+  kept "" "$prebuilt_id" && continue
+  docker image rm "oss-hub-prebuilt:${sha}" >/dev/null
 done
 
 if [ "$prune_cache" = true ]; then

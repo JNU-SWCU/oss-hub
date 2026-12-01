@@ -8,7 +8,8 @@ failures=0
 
 setup() {
   work="$(mktemp -d)"
-  mkdir -p "$work/bin" "$work/runtime/cleanup/pending.d" "$work/backups/objects"
+  mkdir -p "$work/bin" "$work/runtime/cleanup/pending.d" "$work/backups/objects" "$work/uc"
+  chmod 700 "$work/uc"
   : > "$work/images"
   : > "$work/containers"
   : > "$work/docker.log"
@@ -18,11 +19,12 @@ set -euo pipefail
 state="$work"
 echo "\$*" >> "\$state/docker.log"
 case "\$1" in
-  ps) cut -d' ' -f1 "\$state/containers" ;;
+  ps) [ -e "\$state/fail-ps" ] && exit 1; cut -d' ' -f1 "\$state/containers" ;;
   inspect) grep "^\$4 " "\$state/containers" | cut -d' ' -f2 ;;
   images)
     [ -e "\$state/on-images" ] && bash "\$state/on-images"
-    awk -F '\t' '\$1=="oss-hub-backend"' "\$state/images" ;;
+    repo="\${!#}"; repo="\${repo%%:*}"
+    awk -F '\t' -v r="\$repo" '\$1==r' "\$state/images" ;;
   image)
     [ "\$2" = rm ] || exit 1
     [ -e "\$state/fail-rm" ] && exit 1
@@ -49,7 +51,9 @@ pending_count() { find "$work/runtime/cleanup/pending.d" -name '*.json' | wc -l 
 
 cleanup() {
   PATH="$work/bin:$PATH" OSS_HUB_RUNTIME_DIR="$work/runtime" BACKUP_DIR="$work/backups" \
-    BACKUP_RETENTION_N=30 BUILD_CACHE_MAX_SPACE=5GB bash "$subject"
+    BACKUP_RETENTION_N=30 BUILD_CACHE_MAX_SPACE=5GB \
+    UC_STATE_ROOT="$work/uc" UC_ISOLATED_HOST=1 UC_REHEARSAL_RECEIPT="$work/rehearsal.json" \
+    bash "$subject"
 }
 
 check() {
@@ -158,6 +162,50 @@ invalid_pending_fails_closed() {
   has_image v0.9.0
 }
 
+unresolved_migration_deletes_nothing() {
+  image v0.9.0 ccc; image v1.1.0 bbb
+  pending 101 v1.1.0 s11 bbb '' ''
+  mkdir -p "$work/uc/run-1"
+  printf '{"phase":"MIGRATING"}\n' > "$work/uc/run-1/receipt.json"
+  ln -s "$work/uc/run-1" "$work/uc/active"
+  refute cleanup >/dev/null 2>&1
+  has_image v0.9.0
+  [ "$(pending_count)" = 1 ]
+  refute grep -q 'image rm\|buildx' "$work/docker.log"
+}
+
+staged_rehearsal_images_are_kept() {
+  image v0.9.0 ccc; image v1.2.0 fff; image v1.1.0 bbb
+  pending 101 v1.1.0 s11 bbb '' ''
+  printf '{"candidateImageId":"sha256:fff","previousImageId":"sha256:ccc"}\n' > "$work/rehearsal.json"
+  cleanup >/dev/null
+  has_image v1.2.0
+  has_image v0.9.0
+}
+
+failed_container_inventory_deletes_nothing() {
+  image v0.9.0 ccc; image v1.1.0 bbb
+  pending 101 v1.1.0 s11 bbb '' ''
+  touch "$work/fail-ps"
+  refute cleanup >/dev/null 2>&1
+  has_image v0.9.0
+  [ "$(pending_count)" = 1 ]
+}
+
+invalid_protect_record_deletes_nothing() {
+  image v0.9.0 ccc; image v1.1.0 bbb
+  pending 101 v1.1.0 s11 bbb '' ''
+  mkdir -p "$work/runtime/protect.d"
+  printf 'not json' > "$work/runtime/protect.d/x.json"
+  refute cleanup >/dev/null 2>&1
+  has_image v0.9.0
+  [ "$(pending_count)" = 1 ]
+}
+
+check 'a failed container inventory deletes nothing' failed_container_inventory_deletes_nothing
+check 'an invalid protect record deletes nothing' invalid_protect_record_deletes_nothing
+check 'an unresolved user consolidation migration deletes nothing and keeps records' unresolved_migration_deletes_nothing
+check 'the staged rehearsal candidate and previous images are kept' staged_rehearsal_images_are_kept
 check 'no pending record deletes nothing (CLEANUP_NOOP)' no_pending_deletes_nothing
 check 'release cleanup consumes the record and a second run keeps the previous image' release_consumes_and_second_run_keeps_previous
 check 'two releases keep current, previous and protect.d images' two_releases_keep_current_previous_and_protected
