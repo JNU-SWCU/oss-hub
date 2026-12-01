@@ -8,6 +8,7 @@ import { Steps } from '@astrojs/starlight/components';
 import Shot from '~/components/Shot.astro';
 import Success from '~/components/Success.astro';
 import Recover from '~/components/Recover.astro';
+import Verified from '~/components/Verified.astro';
 
 `감사 로그` (Audit log) shows who changed what and when. It covers access changes, program operations, document decisions, and sign-ins. Only Administrators can open it. Records cannot be edited or deleted here.
 
@@ -19,7 +20,7 @@ import Recover from '~/components/Recover.astro';
 3. On wide screens, use ③ the view selector to switch between `피드` (Feed) and `표` (Table). Feed is the default and the only view on narrow screens.
 </Steps>
 
-<Shot src="admin/audit-full.webp" alt="Audit log feed with a collapsed group of sign-in records. ① marks the sidebar menu, ② the categories, and ③ the view selector." caption="① Audit log menu ② Categories ③ View selector" />
+<Shot src="admin/audit-full.webp" alt="Audit log feed with a collapsed group of sign-in records. ① marks the sidebar menu, ② the categories, and ③ the view selector." caption="Earlier screen: ① Audit log menu ② Categories ③ View selector" />
 
 Category counts reflect the search term, action type, and dates. Switching categories does not change the counts displayed beside the other categories.
 
@@ -37,10 +38,12 @@ Category counts reflect the search term, action type, and dates. Switching categ
 
 <Steps>
 1. On a wide screen, choose ① `표` (Table).
-2. In ② the table, read individual records in `시각` (Time), `행위자` (Actor), `작업` (Action), `대상` (Target), and `결과` (Result). Select a record in either view to open `기록 상세` (Record details). If the record includes a change, compare the old and new values there.
+2. In ② the table, read individual records in `시각` (Time), `행위자` (Actor), `작업` (Action), `대상` (Target), `변경` (Changes), and `결과` (Result). Compare the old and new values in the `변경` (Changes) column of the same row.
 </Steps>
 
-<Shot src="admin/audit-content-closeup.webp" alt="① marks the Table view button. ② marks the table with three individual sign-in records." caption="① Table view ② Individual sign-in records" />
+<Shot src="admin/audit-content-closeup.webp" alt="① marks the Table view button. ② marks the table with three individual sign-in records." caption="Earlier screen: ① Table view ② Individual sign-in records. The current table has a Changes column." />
+
+In `피드` (Feed), the first change appears next to the record. If there are more changes, select the arrow on the left to expand them below the row. <Verified status="needed" />
 
 When results span multiple pages, use `이전` (Previous) and `다음` (Next) below. Existing bookmarks and search links retain the scope specified in the link. A link that sets only a category or action, with no period, shows the full history instead of the last 30 days. If a link asks for a page past the end of the results, the last page opens.
 

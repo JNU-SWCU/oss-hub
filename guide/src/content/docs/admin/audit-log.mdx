@@ -8,6 +8,7 @@ import { Steps } from '@astrojs/starlight/components';
 import Shot from '~/components/Shot.astro';
 import Success from '~/components/Success.astro';
 import Recover from '~/components/Recover.astro';
+import Verified from '~/components/Verified.astro';
 
 `감사 로그`는 누가 언제 무엇을 바꿨는지 확인하는 화면입니다. 권한 변경뿐 아니라 프로그램 운영, 서류 처리와 로그인 기록도 찾습니다. 관리자만 열 수 있으며, 여기서 기록을 고치거나 지우지는 않습니다.
 
@@ -19,7 +20,7 @@ import Recover from '~/components/Recover.astro';
 3. 넓은 화면에서는 ③ 보기 방식에서 `피드`와 `표`를 전환합니다. 처음에는 `피드`가 열리며, 좁은 화면에서는 `피드`로 봅니다.
 </Steps>
 
-<Shot src="admin/audit-full.webp" alt="접힌 로그인 기록이 보이는 감사 로그 피드. ①은 왼쪽 메뉴, ②는 분류, ③은 보기 방식을 가리킵니다." caption="① 감사 로그 메뉴 ② 분류 ③ 보기 방식" />
+<Shot src="admin/audit-full.webp" alt="접힌 로그인 기록이 보이는 감사 로그 피드. ①은 왼쪽 메뉴, ②는 분류, ③은 보기 방식을 가리킵니다." caption="이전 화면: ① 감사 로그 메뉴 ② 분류 ③ 보기 방식" />
 
 분류 옆 숫자는 검색어, 작업 종류, 기간에 맞는 기록을 분류별로 센 값입니다. 다른 분류를 골라도 각 분류의 숫자는 유지됩니다.
 
@@ -37,10 +38,12 @@ import Recover from '~/components/Recover.astro';
 
 <Steps>
 1. 넓은 화면에서 ① `표`를 누릅니다.
-2. ② 표의 `시각`, `행위자`, `작업`, `대상`, `결과` 열에서 개별 기록을 읽습니다. `피드`나 `표`에서 기록을 누르면 `기록 상세`가 열립니다. 변경 전후 값이 있는 기록이면 여기서 확인합니다.
+2. ② 표의 `시각`, `행위자`, `작업`, `대상`, `변경`, `결과` 열에서 개별 기록을 읽습니다. 변경 전후 값은 같은 행의 `변경` 열에 나옵니다.
 </Steps>
 
-<Shot src="admin/audit-content-closeup.webp" alt="①은 표 보기 버튼을, ②는 로그인 개별 기록 세 건이 있는 표를 가리킵니다." caption="① 표 보기 ② 개별 로그인 기록" />
+<Shot src="admin/audit-content-closeup.webp" alt="①은 표 보기 버튼을, ②는 로그인 개별 기록 세 건이 있는 표를 가리킵니다." caption="이전 화면: ① 표 보기 ② 개별 로그인 기록. 현재 표에는 변경 열이 있습니다." />
+
+`피드`에서는 변경 내용의 첫 항목이 기록 옆에 보입니다. 항목이 더 있는 기록은 왼쪽 화살표를 눌러 같은 줄 아래에서 펼칩니다. <Verified status="needed" />
 
 결과가 여러 페이지면 아래의 `이전`, `다음`으로 이동합니다. 기존 북마크나 검색 링크를 열면 링크에 지정된 조회 범위가 유지됩니다. 기간 없이 분류나 작업 종류만 담긴 링크는 최근 30일로 줄지 않고 전체 기간을 보여 줍니다. 링크의 페이지 번호가 결과보다 크면 마지막 페이지가 열립니다.
 
