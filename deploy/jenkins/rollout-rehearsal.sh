@@ -37,7 +37,7 @@ services:
   nginx:
     image: nginx:1.27-alpine
     ports: ['127.0.0.1::8081']
-    extra_hosts: ['host.docker.internal:127.0.0.1']
+    extra_hosts: ['jenkins-bridge:127.0.0.1']
     volumes:
       - ./nginx:/etc/nginx/conf.d:ro
       - ./certs:/etc/letsencrypt:ro

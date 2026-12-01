@@ -14,6 +14,7 @@
     ".": {
       "entry": [
         "deploy/**/*.test.mjs",
+        "deploy/edge/check-edge-subnet.mjs",
         "deploy/jenkins/probe-release-state.mjs",
         "deploy/jenkins/program-migration/bounded.mjs",
         "deploy/jenkins/program-migration/manifest.mjs",

@@ -29,17 +29,17 @@ server {
     location = /generic-webhook-trigger/invoke { return 202 "$request_uri"; }
 }
 NGINX
-opts=(--add-host backend:127.0.0.1 --add-host host.docker.internal:127.0.0.1
+opts=(--add-host backend:127.0.0.1 --add-host jenkins-bridge:127.0.0.1
   -v "$fixture/conf:/etc/nginx/conf.d:ro" -v "$fixture/certs:/etc/letsencrypt:ro"
   -v "$fixture/htpasswd:/etc/nginx/oss-hub-origin.htpasswd:ro" -v "$fixture/www:/var/www/certbot:ro"
   -v "$root/deploy/edge/reload.sh:/edge-reload:ro" -v "$fixture/locks:/run/oss-hub-locks")
 docker run --rm "${opts[@]}" "$image" nginx -t
-docker run --rm --entrypoint sh "$image" -ec 'command -v flock; exec 9>/tmp/check.lock; flock -xn 9'
+docker run --rm --entrypoint sh "$image" -ec 'command -v flock; exec 9>/run/check.lock; flock -xn 9'
 docker run --rm --entrypoint sh -v "$root/deploy/edge/reload.sh:/edge-reload:ro" "$image" -ec '
-  exec 8>/tmp/edge.lock; flock -xn 8
-  if EDGE_LOCK_DIR=/tmp EDGE_LOCK_WAIT=1 sh /edge-reload > /tmp/reload.log 2>&1; then exit 1; fi
-  grep -F "FAIL_CLOSED EDGE_PERIODIC_RELOAD_FAILED edge lock wait expired" /tmp/reload.log
-  test ! -e /tmp/last-ok
+  exec 8>/run/edge.lock; flock -xn 8
+  if EDGE_LOCK_DIR=/run EDGE_LOCK_WAIT=1 sh /edge-reload > /run/reload.log 2>&1; then exit 1; fi
+  grep -F "FAIL_CLOSED EDGE_PERIODIC_RELOAD_FAILED edge lock wait expired" /run/reload.log
+  test ! -e /run/last-ok
 '
 container=$(docker run -d --rm "${opts[@]}" -p 127.0.0.1::443 -p 127.0.0.1::80 "$image")
 tls_port=$(docker port "$container" 443/tcp); tls_port=${tls_port##*:}

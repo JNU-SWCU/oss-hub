@@ -102,7 +102,7 @@ preflight() {
   trap 'rm -rf -- "$preflight_scratch"' EXIT
   cp -- "${CANDIDATE_COMPOSE%/*}/deploy/nginx/"*.conf "$preflight_scratch/"
   image=$("${compose[@]}" config --format json | jq -er .services.nginx.image)
-  docker run --rm --network none --add-host backend:127.0.0.1 --add-host host.docker.internal:127.0.0.1 \
+  docker run --rm --network none --add-host backend:127.0.0.1 --add-host jenkins-bridge:127.0.0.1 \
     -v "$preflight_scratch:/etc/nginx/conf.d:ro" -v "$edge/letsencrypt:/etc/letsencrypt:ro" \
     -v "$edge/oss-hub-origin.htpasswd:/etc/nginx/oss-hub-origin.htpasswd:ro" "$image" nginx -t >&2 || status=$?
   if ((status != 0)); then

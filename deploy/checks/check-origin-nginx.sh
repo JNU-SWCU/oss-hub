@@ -146,7 +146,7 @@ for name, args in (
     ('limit_req', ('zone=oss_hub_webhook', 'burst=10', 'nodelay')),
     ('limit_req_status', ('429',)),
     ('error_log', ('/dev/null',)),
-    ('proxy_pass', ('http://host.docker.internal:18080/generic-webhook-trigger/invoke',)),
+    ('proxy_pass', ('http://jenkins-bridge:18080/generic-webhook-trigger/invoke',)),
     ('proxy_set_header', ('Host', '$host')),
 ):
     only(webhook, name, *args)
