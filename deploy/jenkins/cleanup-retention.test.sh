@@ -35,6 +35,7 @@ case "\$1" in
     [ "\$2" = rm ] || exit 1
     [ -e "\$state/fail-rm" ] && exit 1
     repo="\${3%%:*}"; tag="\${3#*:}"
+    awk -F '\t' -v r="\$repo" -v t="\$tag" '\$1==r && \$2==t {f=1} END {exit !f}' "\$state/images"
     awk -F '\t' -v r="\$repo" -v t="\$tag" '!(\$1==r && \$2==t)' "\$state/images" > "\$state/images.tmp"
     mv "\$state/images.tmp" "\$state/images" ;;
   buildx) ;;
@@ -221,6 +222,27 @@ invalid_protect_record_deletes_nothing() {
   [ "$(pending_count)" = 1 ]
 }
 
+two_live_backends_delete_nothing() {
+  image v0.9.0 ccc; image v1.1.0 bbb; image v1.0.0 aaa
+  printf 'c1 sha256:bbb backend\nc2 sha256:aaa backend\n' > "$work/containers"
+  pending 101 v1.1.0 s11 bbb '' ''
+  refute cleanup >/dev/null 2>&1
+  has_image v0.9.0
+  [ "$(pending_count)" = 1 ]
+}
+
+shared_sha_prebuilt_is_removed_once() {
+  image v1.1.0 bbb
+  printf 'oss-hub-prebuilt\ts11\tsha256:ppp\n' >> "$work/images"
+  pending 101 v1.1.0 s11 bbb '' ''
+  pending 102 v1.1.0 s11 bbb '' ''
+  cleanup | grep -q CLEANUP_DONE
+  [ "$(grep -c 'image rm oss-hub-prebuilt:s11' "$work/docker.log")" = 1 ]
+  [ "$(pending_count)" = 0 ]
+}
+
+check 'two live backends delete nothing' two_live_backends_delete_nothing
+check 'a prebuilt tag shared by two records is removed once' shared_sha_prebuilt_is_removed_once
 check 'a failed container inventory deletes nothing' failed_container_inventory_deletes_nothing
 check 'an invalid protect record deletes nothing' invalid_protect_record_deletes_nothing
 check 'an unresolved user consolidation migration deletes nothing and keeps records' unresolved_migration_deletes_nothing

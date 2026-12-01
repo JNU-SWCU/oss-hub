@@ -80,17 +80,18 @@ done
 
 # The live backend's rollback image is known only from the record of the release that
 # activated it. Without that record nothing proves which older image is the rollback.
+# Exactly one canonical (non one-off) backend must be running for that proof to hold.
 docker ps --quiet --filter label=com.docker.compose.project=oss-hub \
-  --filter label=com.docker.compose.service=backend > "$work/live"
+  --filter label=com.docker.compose.service=backend \
+  --filter label=com.docker.compose.oneoff=False > "$work/live"
 live_matched=false
-while IFS= read -r container; do
-  [ -n "$container" ] || continue
-  docker inspect -f '{{.Image}}' "$container" > "$work/live-image"
+if [ "$(grep -c . "$work/live")" -eq 1 ]; then
+  docker inspect -f '{{.Image}}' "$(grep . "$work/live")" > "$work/live-image"
   live_id="$(cat "$work/live-image")"
   for k in "${record_ids[@]}"; do
     [ "$k" = "$live_id" ] && live_matched=true
   done
-done < "$work/live"
+fi
 if [ "$live_matched" != true ]; then
   printf 'FAIL_CLOSED cleanup: no pending record matches the live backend image; pending records kept\n' >&2
   exit 1
@@ -157,6 +158,7 @@ for sha in "${release_shas[@]}"; do
   prebuilt_id="$(cat "$work/prebuilt")"
   [ -n "$prebuilt_id" ] || continue
   kept "" "$prebuilt_id" && continue
+  case " ${prebuilt_rm[*]} " in *" oss-hub-prebuilt:${sha} "*) continue ;; esac
   prebuilt_rm+=("oss-hub-prebuilt:${sha}")
 done
 

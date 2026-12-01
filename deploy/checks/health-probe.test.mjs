@@ -154,17 +154,29 @@ test('the CLI fails when the expected version never appears', async (t) => {
   assert.equal(code, 1);
 });
 
-test('the CLI rejects a missing or blank --expect-version', async () => {
+test('the CLI rejects a missing or blank --expect-version', async (t) => {
+  const url = await serve(t, (req, res) =>
+    res.end('{"status":"ok","version":"v1.0.0"}'),
+  );
   const cli = fileURLToPath(new URL('./health-probe.mjs', import.meta.url));
   for (const tail of [[], ['']]) {
-    const child = spawn(process.execPath, [
-      cli,
-      '--url',
-      'http://127.0.0.1:9/health',
-      '--expect-version',
-      ...tail,
-    ]);
+    const child = spawn(
+      process.execPath,
+      [
+        cli,
+        '--url',
+        url,
+        '--duration-seconds',
+        '0.3',
+        '--expect-version',
+        ...tail,
+      ],
+      { timeout: 5000 },
+    );
+    let stderr = '';
+    child.stderr.on('data', (chunk) => (stderr += chunk));
     const code = await new Promise((resolve) => child.on('exit', resolve));
     assert.notEqual(code, 0);
+    assert.match(stderr, /--expect-version needs a value/);
   }
 });
