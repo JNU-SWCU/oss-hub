@@ -1,0 +1,36 @@
+pipeline {
+  agent {
+    node {
+      label 'oss-hub-production'
+      customWorkspace '/var/lib/oss-hub/cleanup-controller'
+    }
+  }
+  options {
+    disableConcurrentBuilds()
+    skipDefaultCheckout(true)
+    buildDiscarder(logRotator(numToKeepStr: '100'))
+    lock('oss-hub-host')
+  }
+  environment {
+    BACKUP_DIR = '/var/lib/oss-hub/backups'
+    BACKUP_RETENTION_N = '30'
+    BUILD_CACHE_MAX_SPACE = '5GB'
+  }
+  stages {
+    stage('이미지·백업 보존 정리') {
+      steps {
+        checkout scm
+        sh 'bash deploy/jenkins/cleanup-retention.sh'
+      }
+    }
+  }
+  post {
+    failure {
+      emailext(
+        to: '$DEFAULT_RECIPIENTS',
+        subject: "[oss-hub] 배포 후 정리 실패 #${env.BUILD_NUMBER}",
+        body: "배포 후 이미지·백업 정리가 실패했습니다. 대기 기록은 남아 있고 다음 배포 빌드가 정리를 다시 예약합니다.\nJob: ${env.JOB_NAME} #${env.BUILD_NUMBER}\n콘솔 로그: ${env.BUILD_URL}console",
+      )
+    }
+  }
+}

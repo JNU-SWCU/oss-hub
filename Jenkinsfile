@@ -9,10 +9,13 @@ pipeline {
     disableConcurrentBuilds()
     skipDefaultCheckout(true)
     buildDiscarder(logRotator(numToKeepStr: '300'))
+    lock('oss-hub-host')
+  }
+  parameters {
+    booleanParam(name: 'VERIFY_ONLY', defaultValue: true, description: '해제하면 live latest release 를 배포합니다. 기본값은 검증만 합니다.')
   }
   triggers {
-    GenericTrigger(genericVariables: [[key: 'WEBHOOK_REF', value: '$.ref', defaultValue: 'none']], genericHeaderVariables: [[key: 'X-GitHub-Event', regexpFilter: '']], regexpFilterText: '$x_github_event $WEBHOOK_REF', regexpFilterExpression: '^(release none|push refs/heads/main)$', tokenCredentialId: 'oss-hub-release-webhook-token', causeString: 'GitHub webhook', silentResponse: true, printContributedVariables: false, printPostContent: false)
-    cron('H/5 * * * *')
+    GenericTrigger(genericVariables: [[key: 'WEBHOOK_REF', value: '$.ref', defaultValue: 'none'], [key: 'WEBHOOK_ACTION', value: '$.action', defaultValue: 'none'], [key: 'WEBHOOK_RELEASE_TAG', value: '$.release.tag_name', defaultValue: 'none']], genericHeaderVariables: [[key: 'X-GitHub-Event', regexpFilter: ''], [key: 'X-GitHub-Delivery', regexpFilter: '']], regexpFilterText: '$x_github_event $WEBHOOK_REF $WEBHOOK_ACTION', regexpFilterExpression: '^(release none published|push refs/heads/main none)$', tokenCredentialId: 'oss-hub-release-webhook-token', causeString: 'GitHub webhook', silentResponse: true, printContributedVariables: false, printPostContent: false)
   }
   environment {
     COMPOSE_PROJECT_NAME = 'oss-hub'
@@ -62,61 +65,59 @@ NODE
         }
       }
     }
-    stage('latest Release 검증 및 exact SHA 해석') {
+    stage('실행 분류') {
       steps {
         script {
-          env.DEPLOY_NOOP = 'false'
+          env.DEPLOY_NOOP = 'true'
           env.PREV_TAG = ''
           env.PREV_BE_IMAGE_ID = ''
           env.PREV_SHA = ''
-
-          def polled = sh(
-            script: '''#!/usr/bin/env bash
-set -euo pipefail
-
-cache_dir=/var/lib/oss-hub/runtime/release-poll
-release_file="$cache_dir/latest.json"
-mkdir -p "$cache_dir"
-freshness=cached
-fetch_latest() {
-  local response
-  if [ "$cache_dir/attempt" -nt "$release_file" ] && [ -n "$(find "$cache_dir/attempt" -mmin -5)" ]; then
-    return 1
-  fi
-  touch "$cache_dir/attempt" || return 1
-  response="$(mktemp "$cache_dir/latest.XXXXXX")" || return 1
-  if ! curl --fail --silent --show-error --connect-timeout 5 --max-time 15 \\
-    --header 'Accept: application/vnd.github+json' \\
-    --header 'X-GitHub-Api-Version: 2022-11-28' \\
-    https://api.github.com/repos/JNU-SWCU/oss-hub/releases/latest \\
-    --output "$response" || ! jq -e '(.tag_name | strings | test("^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$")) and .draft == false and .prerelease == false' "$response" >/dev/null; then
-    rm -f "$response"
-    return 1
-  fi
-  mv "$response" "$release_file" || return 1
-  freshness=live
-}
-fetch_latest || true
-test -s "$release_file"
-if [ -z "$(find "$release_file" -mmin -60)" ]; then
-  printf 'releases/latest를 60분 동안 갱신하지 못했습니다.\\n' >&2
-  exit 1
-fi
-
-test "$(jq -r '.draft' "$release_file")" = 'false'
-test "$(jq -r '.prerelease' "$release_file")" = 'false'
-printf '%s %s' "$(jq -r '.tag_name' "$release_file")" "$freshness"
-''',
+          env.RELEASE_STALE = 'false'
+          def webhook = !currentBuild.getBuildCauses('org.jenkinsci.plugins.gwt.GenericCause').isEmpty()
+          def user = !currentBuild.getBuildCauses('hudson.model.Cause$UserIdCause').isEmpty()
+          def timer = !currentBuild.getBuildCauses('hudson.triggers.TimerTrigger$TimerTriggerCause').isEmpty()
+          def webhookEvent = "${env.x_github_event ?: ''} ${env.WEBHOOK_REF ?: ''} ${env.WEBHOOK_ACTION ?: ''}"
+          def verifyOnly = params.VERIFY_ONLY
+          if (webhook && webhookEvent == 'release none published') {
+            env.DEPLOY_EVENT = 'RELEASE'
+          } else if (webhook && webhookEvent == 'push refs/heads/main none') {
+            env.DEPLOY_EVENT = 'PREBUILD'
+          } else if (user && verifyOnly instanceof Boolean && verifyOnly == false) {
+            env.DEPLOY_EVENT = 'MANUAL'
+          } else {
+            env.DEPLOY_EVENT = 'VERIFY'
+            echo(timer ? 'LEGACY_TIMER_IGNORED' : (user ? 'VERIFY_ONLY' : 'UNCLASSIFIED_VERIFY'))
+          }
+          env.EXPECTED_TAG = env.DEPLOY_EVENT == 'RELEASE' ? (env.WEBHOOK_RELEASE_TAG ?: '') : ''
+          if (env.DEPLOY_EVENT == 'RELEASE' && !(env.EXPECTED_TAG ==~ /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/)) {
+            error('release 웹훅의 tag_name이 vMAJOR.MINOR.PATCH 형식이 아닙니다.')
+          }
+          currentBuild.description = "${env.DEPLOY_EVENT} delivery=${env.x_github_delivery ?: '-'}"
+          echo "DEPLOY_EVENT=${env.DEPLOY_EVENT} delivery=${env.x_github_delivery ?: '-'} expected=${env.EXPECTED_TAG ?: '-'}"
+          if (env.DEPLOY_EVENT != 'VERIFY') {
+            scheduleCleanupIfPending()
+          }
+        }
+      }
+    }
+    stage('latest Release 검증 및 exact SHA 해석') {
+      when { expression { env.DEPLOY_EVENT != 'PREBUILD' } }
+      steps {
+        script {
+          def latest = sh(
+            script: 'bash "$CONTROLLER_DIR/deploy/jenkins/resolve-latest-release.sh" "$EXPECTED_TAG"',
             returnStdout: true,
-          ).trim().split(' ')
-          env.RELEASE_FRESHNESS = polled[1]
-          def tag = polled[0]
-
-          if (!(tag ==~ /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/)) {
+          ).trim()
+          if (latest.startsWith('stale ')) {
+            env.RELEASE_STALE = 'true'
+            currentBuild.description = "${env.EXPECTED_TAG} stale-event (latest ${latest.substring(6)}) delivery=${env.x_github_delivery ?: '-'}"
+            return
+          }
+          if (!(latest ==~ /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/)) {
             error('Release tag는 vMAJOR.MINOR.PATCH full SemVer 형식이어야 합니다.')
           }
-          env.RELEASE_TAG = tag
-          env.IMAGE_TAG = tag
+          env.RELEASE_TAG = latest
+          env.IMAGE_TAG = latest
 
           def releaseSha = sh(
             script: '''#!/usr/bin/env bash
@@ -135,12 +136,12 @@ printf '%s' "$release_sha"
             error('Release tag를 정확한 commit SHA로 해석하지 못했습니다.')
           }
           env.RELEASE_SHA = releaseSha
-
         }
       }
     }
 
     stage('credential 없는 실행 상태 판단') {
+      when { expression { env.DEPLOY_EVENT != 'PREBUILD' && env.RELEASE_STALE != 'true' } }
       steps {
         script {
           def fields = sh(script: '''#!/usr/bin/env bash
@@ -148,79 +149,39 @@ set -euo pipefail
 bash "$CONTROLLER_DIR/deploy/jenkins/user-consolidation-migrate.sh" --guard
 node "$CONTROLLER_DIR/deploy/jenkins/probe-release-state.mjs" "$RELEASE_TAG" "$RELEASE_SHA" | jq -er '[.decision,.tag,.sha,.imageId,.postgresId] | @tsv'
 ''', returnStdout: true).trim().split('\t')
-          env.DEPLOY_NOOP = fields[0] == 'noop' ? 'true' : 'false'
           env.PREV_TAG = fields[1]
           env.PREV_SHA = fields[2]
           env.PREV_BE_IMAGE_ID = fields[3]
           env.PREV_POSTGRES_ID = fields[4]
-          currentBuild.description = "${env.RELEASE_TAG} ${fields[0]} (running ${env.PREV_TAG})"
-          if (env.DEPLOY_NOOP == 'false') {
-            def gate = sh(script: '''#!/usr/bin/env bash
+          currentBuild.description = "${env.DEPLOY_EVENT} ${env.RELEASE_TAG} ${fields[0]} (running ${env.PREV_TAG}) delivery=${env.x_github_delivery ?: '-'}"
+          if (fields[0] == 'noop' || env.DEPLOY_EVENT == 'VERIFY') {
+            return
+          }
+          if (env.DEPLOY_EVENT == 'RELEASE') {
+            def backoff = sh(returnStatus: true, script: '''#!/usr/bin/env bash
 set -euo pipefail
 failed=/var/lib/oss-hub/runtime/release-poll/failed
-if [ -s "$failed" ] && [ "$(cat "$failed")" = "$RELEASE_TAG $RELEASE_SHA" ] && [ -n "$(find "$failed" -mmin -10)" ]; then
-  printf 'backoff'
-  exit 0
-fi
-live=/var/lib/oss-hub/runtime/release-poll/latest.json
-if [ "$RELEASE_FRESHNESS" != 'live' ]; then
-  live="$(mktemp)"
-  trap 'rm -f "$live"' EXIT
-  curl --fail --silent --show-error --connect-timeout 5 --max-time 15 \\
-    --header 'Accept: application/vnd.github+json' \\
-    --header 'X-GitHub-Api-Version: 2022-11-28' \\
-    https://api.github.com/repos/JNU-SWCU/oss-hub/releases/latest \\
-    --output "$live"
-fi
-test "$(jq -r '.tag_name' "$live")" = "$RELEASE_TAG"
-test "$(jq -r '.draft' "$live")" = 'false'
-test "$(jq -r '.prerelease' "$live")" = 'false'
-git fetch --quiet origin refs/heads/main:refs/remotes/origin/main
-git fetch --quiet origin "refs/tags/${RELEASE_TAG}:refs/tags/${RELEASE_TAG}"
-test "$(git rev-parse "${RELEASE_TAG}^{commit}")" = "$RELEASE_SHA"
-git merge-base --is-ancestor "$RELEASE_SHA" origin/main
-printf 'deploy'
-''', returnStdout: true).trim()
-            if (gate == 'backoff') {
-              env.DEPLOY_NOOP = 'true'
-              currentBuild.description = "${env.RELEASE_TAG} backoff (running ${env.PREV_TAG})"
-            } else {
-              env.DEPLOY_STARTED = 'true'
-              currentBuild.keepLog = true
+[ -s "$failed" ] && [ "$(cat "$failed")" = "$RELEASE_TAG $RELEASE_SHA" ] && [ -n "$(find "$failed" -mmin -10)" ]
+''') == 0
+            if (backoff) {
+              currentBuild.description = "${env.RELEASE_TAG} backoff (running ${env.PREV_TAG}) delivery=${env.x_github_delivery ?: '-'}"
+              currentBuild.result = 'UNSTABLE'
+              return
             }
           }
+          env.DEPLOY_NOOP = 'false'
+          currentBuild.keepLog = true
         }
       }
     }
     stage('main 이미지 미리 빌드') {
-      when { expression { env.DEPLOY_NOOP == 'true' } }
+      when { expression { env.DEPLOY_NOOP == 'true' && env.DEPLOY_EVENT != 'VERIFY' } }
       steps {
         script {
           def prebuild = 0
           try {
             timeout(time: 4, unit: 'MINUTES') {
-              prebuild = sh(returnStatus: true, script: '''#!/usr/bin/env bash
-set -euo pipefail
-marker=/var/lib/oss-hub/runtime/prebuilt-main-sha
-main_sha="$(git rev-parse refs/remotes/origin/main)"
-if [ "$(cat "$marker" 2>/dev/null)" = "$main_sha" ]; then
-  exit 0
-fi
-src=/var/lib/oss-hub/runtime/prebuild-source
-if [ -L "$src" ] || { [ -e "$src" ] && [ "$(git -C "$src" rev-parse --show-toplevel 2>/dev/null)" != "$src" ]; }; then
-  rm -rf "$src"
-fi
-if [ ! -e "$src" ]; then
-  git clone --quiet --no-checkout --no-hardlinks "$CONTROLLER_DIR" "$src"
-fi
-git -C "$src" fetch --quiet "$CONTROLLER_DIR" "+refs/remotes/origin/main:refs/prebuild/main"
-git -C "$src" checkout --quiet --force --detach "$main_sha"
-git -C "$src" clean --quiet -ffdx
-printf '%s' "$main_sha" > "$marker"
-timeout -k 10 200 docker build --quiet --file "$src/apps/backend/Dockerfile" --tag "oss-hub-prebuilt:${main_sha}" --label "org.opencontainers.image.revision=${main_sha}" "$src" >/dev/null
-printf '%s %s' "$main_sha" "$(docker image inspect -f '{{json .RootFS.Layers}}' "oss-hub-prebuilt:${main_sha}" | sha256sum | cut -d' ' -f1)" > /var/lib/oss-hub/runtime/prebuilt-image
-docker images --format '{{.Repository}}:{{.Tag}}' oss-hub-prebuilt | { grep -v "^oss-hub-prebuilt:${main_sha}$" || true; } | xargs -r docker image rm >/dev/null || true
-''')
+              prebuild = sh(returnStatus: true, script: 'bash "$CONTROLLER_DIR/deploy/jenkins/prebuild-main.sh" "$CONTROLLER_DIR"')
             }
           } catch (err) {
             prebuild = -1
@@ -493,65 +454,26 @@ bash "$CONTROLLER_DIR/deploy/jenkins/prisma-migrate-deploy.sh" -- "${compose[@]}
         }
       }
     }
-    stage('성공 후 이미지·백업 보존 정리') {
-      when {
-        expression { env.DEPLOY_NOOP != 'true' }
-      }
+    stage('배포 후 정리 예약') {
+      when { expression { env.DEPLOY_NOOP == 'false' } }
       steps {
         sh '''#!/usr/bin/env bash
 set -euo pipefail
-
-
-
-retention_keep_tags=()
-retention_keep_tags+=("${IMAGE_TAG}")
-if [ -n "${PREV_TAG:-}" ] && [ "$PREV_TAG" != "$IMAGE_TAG" ]; then
-  retention_keep_tags+=("${PREV_TAG}")
-fi
-
-is_kept_tag() {
-  local candidate="$1"
-  local kept
-  for kept in "${retention_keep_tags[@]}"; do
-    if [ "$candidate" = "$kept" ]; then
-      return 0
-    fi
-  done
-  return 1
-}
-
-images_raw="$(mktemp)"
-images_inventory="$(mktemp)"
-trap 'rm -f "$images_raw" "$images_inventory"' EXIT
-docker images --format '{{.Repository}}\t{{.Tag}}\t{{.ID}}' > "$images_raw"
-awk -F '\t' '$1=="oss-hub-backend"' "$images_raw" > "$images_inventory"
-rm -f "$images_raw"
-
-
-while IFS="$(printf '\t')" read -r repo tag image_id; do
-  [ -n "$repo" ] || continue
-  [ -n "$tag" ] || continue
-  [ "$tag" = "<none>" ] && continue
-  [ "$repo" = 'oss-hub-backend' ] || continue
-  if is_kept_tag "$tag"; then
-    continue
-  fi
-  docker image rm "${repo}:${tag}"
-done < "$images_inventory"
-
-if [ "$USER_CONSOLIDATION" = 'ordinary' ]; then
-  docker buildx prune --all --force --max-used-space "$BUILD_CACHE_MAX_SPACE"
-fi
-
-bash "$CONTROLLER_DIR/deploy/jenkins/prune-deploy-backups.sh" "$BACKUP_DIR" "$BACKUP_RETENTION_N"
-bash "$CONTROLLER_DIR/deploy/jenkins/prune-deploy-backups.sh" "$BACKUP_DIR/objects" "$BACKUP_RETENTION_N" --objects
-
-if [ -n "${RELEASE_SHA:-}" ]; then
-  docker image rm "oss-hub-prebuilt:${RELEASE_SHA}" >/dev/null 2>&1 || true
-fi
-
-echo "retention: kept image tags=${retention_keep_tags[*]}; backup keep newest n=${BACKUP_RETENTION_N}; build cache cap=${BUILD_CACHE_MAX_SPACE}"
+pending_dir=/var/lib/oss-hub/runtime/cleanup/pending.d
+mkdir -p "$pending_dir"
+image_id="$(docker image inspect -f '{{.Id}}' "oss-hub-backend:${IMAGE_TAG}" 2>/dev/null || true)"
+record="$pending_dir/${BUILD_NUMBER}.json"
+jq -n \\
+  --arg tag "$IMAGE_TAG" --arg sha "$RELEASE_SHA" --arg imageId "$image_id" \\
+  --arg prevTag "${PREV_TAG:-}" --arg prevSha "${PREV_SHA:-}" --arg prevImageId "${PREV_BE_IMAGE_ID:-}" \\
+  --arg userConsolidation "$USER_CONSOLIDATION" --arg build "$BUILD_NUMBER" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \\
+  '{tag:$tag, sha:$sha, imageId:$imageId, prevTag:$prevTag, prevSha:$prevSha, prevImageId:$prevImageId, userConsolidation:$userConsolidation, build:$build, at:$at}' \\
+  > "$record.tmp"
+mv "$record.tmp" "$record"
 '''
+        script {
+          scheduleCleanup()
+        }
       }
     }
   }
@@ -566,32 +488,34 @@ echo "retention: kept image tags=${retention_keep_tags[*]}; backup keep newest n
     }
     failure {
       script {
-        if (env.DEPLOY_NOOP == 'false' && env.RELEASE_TAG && env.RELEASE_SHA) {
+        if (env.DEPLOY_EVENT == 'RELEASE' && env.DEPLOY_NOOP == 'false' && env.RELEASE_TAG && env.RELEASE_SHA) {
           sh 'mkdir -p /var/lib/oss-hub/runtime/release-poll && printf "%s %s" "$RELEASE_TAG" "$RELEASE_SHA" > /var/lib/oss-hub/runtime/release-poll/failed'
         }
       }
       echo 'Jenkins 배포가 실패했습니다. 기존 서비스 상태와 보존된 build·Compose 로그를 확인하십시오.'
-      script {
-        def throttled = env.DEPLOY_STARTED != 'true' && sh(returnStatus: true, script: '''#!/usr/bin/env bash
-set -euo pipefail
-alert=/var/lib/oss-hub/runtime/release-poll/preflight-alert
-mkdir -p "$(dirname "$alert")"
-if [ -n "$(find "$alert" -mmin -10 2>/dev/null)" ]; then
-  exit 0
-fi
-touch "$alert"
-exit 1
-''') == 0
-        if (throttled) {
-          echo '10분 안에 같은 사전 점검 실패 메일을 보내서 이번 메일은 생략합니다.'
-          return
-        }
-        emailext(
-          to: '$DEFAULT_RECIPIENTS',
-          subject: "[oss-hub] 배포 실패 ${env.RELEASE_TAG ?: ''} #${env.BUILD_NUMBER}",
-          body: "Jenkins 배포가 실패했습니다.\nJob: ${env.JOB_NAME} #${env.BUILD_NUMBER}\nRELEASE_TAG: ${env.RELEASE_TAG ?: '(n/a)'}\nRELEASE_SHA: ${env.RELEASE_SHA ?: '(n/a)'}\n콘솔 로그: ${env.BUILD_URL}console",
-        )
-      }
+      emailext(
+        to: '$DEFAULT_RECIPIENTS',
+        subject: "[oss-hub] 배포 실패 ${env.RELEASE_TAG ?: ''} #${env.BUILD_NUMBER}",
+        body: "Jenkins 배포가 실패했습니다.\nJob: ${env.JOB_NAME} #${env.BUILD_NUMBER}\n분류: ${env.DEPLOY_EVENT ?: '(n/a)'}\nRELEASE_TAG: ${env.RELEASE_TAG ?: '(n/a)'}\nRELEASE_SHA: ${env.RELEASE_SHA ?: '(n/a)'}\n콘솔 로그: ${env.BUILD_URL}console",
+      )
     }
+  }
+}
+
+def scheduleCleanup() {
+  try {
+    build(job: 'oss-hub-cleanup', wait: false)
+    echo 'CLEANUP_SCHEDULED'
+  } catch (err) {
+    echo "CLEANUP_SCHEDULE_FAILED ${err}"
+  }
+}
+
+def scheduleCleanupIfPending() {
+  def pending = sh(returnStatus: true, script: '''#!/usr/bin/env bash
+test -n "$(find /var/lib/oss-hub/runtime/cleanup/pending.d -maxdepth 1 -type f -name '*.json' -print -quit 2>/dev/null)"
+''') == 0
+  if (pending) {
+    scheduleCleanup()
   }
 }

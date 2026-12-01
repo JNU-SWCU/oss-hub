@@ -1054,41 +1054,6 @@ const isBackendUp = ({ args = [] }) =>
 const isNginxUp = ({ args = [] }) =>
   args.includes('up') && args.at(-1) === 'nginx';
 
-test('latest release check sees an already-pushed tag published within the same minute', (t) => {
-  const f = fixture(t);
-  const jenkinsfile = readFileSync(join(helpers, '../../Jenkinsfile'), 'utf8');
-  const start = jenkinsfile.indexOf(
-    'cache_dir=/var/lib/oss-hub/runtime/release-poll',
-  );
-  assert.ok(start > 0);
-  const end = jenkinsfile.indexOf("\n'''", start);
-  assert.ok(end > start);
-  const script = `set -euo pipefail\n${jenkinsfile
-    .slice(start, end)
-    .replace(
-      'cache_dir=/var/lib/oss-hub/runtime/release-poll',
-      'cache_dir="$FIXTURE/release-poll"',
-    )
-    .replaceAll('\\\\', '\\')}`;
-  writeFileSync(
-    join(f.root, 'bin/curl'),
-    `#!/usr/bin/env node
-const fs = require('node:fs');
-const output = process.argv[process.argv.indexOf('--output') + 1];
-fs.writeFileSync(output, JSON.stringify({ tag_name: process.env.GITHUB_LATEST, draft: false, prerelease: false }));
-`,
-    { mode: 0o755 },
-  );
-  const first = f.invoke('bash', ['-c', script], { GITHUB_LATEST: 'v1.0.0' });
-  assert.equal(first.status, 0, first.stderr);
-  assert.equal(first.stdout, 'v1.0.0 live');
-  const published = f.invoke('bash', ['-c', script], {
-    GITHUB_LATEST: 'v1.1.0',
-  });
-  assert.equal(published.status, 0, published.stderr);
-  assert.equal(published.stdout, 'v1.1.0 live');
-});
-
 function useStableNginx(f) {
   cpSync(join(f.previous, 'deploy/nginx'), f.env.OSS_HUB_NGINX_CONF_DIR, {
     recursive: true,
