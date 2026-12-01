@@ -22,7 +22,7 @@ Collection runs automatically at the top of every hour, and every Sunday at 03:0
 3. If you see `주의 필요` (Needs attention), handle each item as described below.
 4. Check the numbers for each area in `구역 현황` (Area status) below.
 </Steps>
-<Shot src="admin/status-full.webp" alt="Full system status screen. ① marks System status in the sidebar and ② marks Run collection now at the top right. The area status table is below the status summary." caption="① System status ② Run collection now" />
+<Shot src="admin/status-full.webp" alt="Full system status screen. ① marks System status in the sidebar and ② marks Run collection now at the top right. The area status table is below the status summary." caption="Earlier screen: ① System status ② Run collection now. The current Notification mail row also shows the Unknown count." />
 
 ## Needs attention
 
@@ -47,7 +47,9 @@ Each area has one row with a status badge and its numbers.
 | --- | --- | --- |
 | `저장소 발급` (Repository provisioning) | `정상` (Normal), or `실패` (Failed) when a final failure exists | `대기 중` (Waiting), `생성 중` (Creating), `재시도 대기` (Waiting to retry), `생성 실패` (Failed) |
 | `활동 수집` (Activity collection) | `정상` (Normal), `지연` (Delayed), or `추적 대상 없음` (No tracked targets). `수집 중` (Collecting) is added while collection runs. | `추적 저장소` (Tracked repositories), `지연 저장소` (Delayed repositories), `마지막 수집 성공` (Last successful collection), `다음 주기 예상` (Expected next cycle), `외부 추적 저장소` (External tracked repositories), `외부 마지막 수집 성공` (External last successful collection) |
-| `알림 메일` (Notification mail) | `정상` (Normal), or `실패` (Failed) when a send failed in the last 7 days | `최근 7일 발송` (Sent in last 7 days), `실패` (Failed), `마지막 발송` (Last sent) |
+| `알림 메일` (Notification mail) | `실패` (Failed), `확인 불가` (Unknown), `정상` (Normal) | `최근 7일 발송` (Sent in last 7 days), `실패` (Failed), `확인 불가` (Unknown), `마지막 발송` (Last sent) |
+
+The badge shows `실패` (Failed) if any notification failed in the last seven days. If none failed but at least one outcome is unknown, it shows `확인 불가` (Unknown). Otherwise, it shows `정상` (Normal). A dash in the `확인 불가` (Unknown) count means the count is unavailable. <Verified status="needed" />
 
 `추적 대상 없음` (No tracked targets) means there are no team repositories to collect yet. A repository isn't registered or collected just because it belongs to the organization. The `외부` (External) numbers cover student personal repositories, which are collected with the organization at the top of every hour. When there's no record, `기록 없음` (No record) appears.
 
