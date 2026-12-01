@@ -235,10 +235,17 @@ test('classification defaults to VERIFY and MANUAL needs a user cause and a Bool
     /booleanParam\(name: 'VERIFY_ONLY', defaultValue: true/,
   );
   const body = stageBody('실행 분류');
-  assert.match(body, /getBuildCauses\('hudson\.model\.Cause\$UserIdCause'\)/);
   assert.match(
     body,
-    /def user = userCauses > 0 && userCauses == currentBuild\.getBuildCauses\(\)\.size\(\)/,
+    /def soleCause = currentBuild\.getBuildCauses\(\)\.size\(\) == 1/,
+  );
+  assert.match(
+    body,
+    /def webhook = soleCause && currentBuild\.getBuildCauses\('org\.jenkinsci\.plugins\.gwt\.GenericCause'\)\.size\(\) == 1/,
+  );
+  assert.match(
+    body,
+    /def user = soleCause && currentBuild\.getBuildCauses\('hudson\.model\.Cause\$UserIdCause'\)\.size\(\) == 1/,
   );
   assert.match(
     body,

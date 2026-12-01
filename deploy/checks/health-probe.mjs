@@ -108,6 +108,9 @@ function parseArgs(argv) {
     const key = argv[i];
     const value = argv[i + 1];
     i += 1;
+    if (value === undefined || value.trim() === '' || value.startsWith('--')) {
+      throw new Error(`${key} needs a value`);
+    }
     if (key === '--url') options.url = value;
     else if (key === '--header') {
       const at = value.indexOf(':');
@@ -148,7 +151,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     }`,
   );
   const expectedSeen =
-    !options.expectVersion || Boolean(result.firstExpectedAt);
+    options.expectVersion === undefined || Boolean(result.firstExpectedAt);
   process.exitCode =
     result.failures === 0 && result.total > 0 && expectedSeen ? 0 : 1;
 }

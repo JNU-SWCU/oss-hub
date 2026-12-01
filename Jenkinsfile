@@ -73,11 +73,12 @@ NODE
           env.PREV_BE_IMAGE_ID = ''
           env.PREV_SHA = ''
           env.RELEASE_STALE = 'false'
-          def webhook = !currentBuild.getBuildCauses('org.jenkinsci.plugins.gwt.GenericCause').isEmpty()
-          // MANUAL needs a direct user start only: Replay, rebuild or upstream causes alongside
-          // the user cause would re-run an old opt-in against today's live latest.
-          def userCauses = currentBuild.getBuildCauses('hudson.model.Cause$UserIdCause').size()
-          def user = userCauses > 0 && userCauses == currentBuild.getBuildCauses().size()
+          // Only a run with exactly one cause may deploy or prebuild: Replay and Rebuild copy the
+          // original webhook or user cause next to their own, which would re-run an old delivery
+          // or opt-in against today's live latest.
+          def soleCause = currentBuild.getBuildCauses().size() == 1
+          def webhook = soleCause && currentBuild.getBuildCauses('org.jenkinsci.plugins.gwt.GenericCause').size() == 1
+          def user = soleCause && currentBuild.getBuildCauses('hudson.model.Cause$UserIdCause').size() == 1
           def timer = !currentBuild.getBuildCauses('hudson.triggers.TimerTrigger$TimerTriggerCause').isEmpty()
           def webhookEvent = "${env.x_github_event ?: ''} ${env.WEBHOOK_REF ?: ''} ${env.WEBHOOK_ACTION ?: ''}"
           def verifyOnly = params.VERIFY_ONLY
@@ -465,7 +466,7 @@ bash "$CONTROLLER_DIR/deploy/jenkins/prisma-migrate-deploy.sh" -- "${compose[@]}
 set -euo pipefail
 pending_dir=/var/lib/oss-hub/runtime/cleanup/pending.d
 mkdir -p "$pending_dir"
-image_id="$(docker image inspect -f '{{.Id}}' "oss-hub-backend:${IMAGE_TAG}" 2>/dev/null || true)"
+image_id="$(docker image inspect -f '{{.Id}}' "oss-hub-backend:${IMAGE_TAG}")"
 record="$pending_dir/${BUILD_NUMBER}.json"
 jq -n \\
   --arg tag "$IMAGE_TAG" --arg sha "$RELEASE_SHA" --arg imageId "$image_id" \\

@@ -43,6 +43,7 @@ fi
 
 keep_tags=()
 keep_ids=()
+record_ids=()
 release_shas=()
 prune_cache=true
 
@@ -71,11 +72,29 @@ for entry in "${consumed[@]}"; do
   } < "$work/record"
   keep_tags+=("$tag")
   [ -z "$prev_tag" ] || keep_tags+=("$prev_tag")
-  [ -z "$image_id" ] || keep_ids+=("$image_id")
+  [ -z "$image_id" ] || { keep_ids+=("$image_id"); record_ids+=("$image_id"); }
   [ -z "$prev_image_id" ] || keep_ids+=("$prev_image_id")
   release_shas+=("$sha")
   [ "$uc" = 'ordinary' ] || prune_cache=false
 done
+
+# The live backend's rollback image is known only from the record of the release that
+# activated it. Without that record nothing proves which older image is the rollback.
+docker ps --quiet --filter label=com.docker.compose.project=oss-hub \
+  --filter label=com.docker.compose.service=backend > "$work/live"
+live_matched=false
+while IFS= read -r container; do
+  [ -n "$container" ] || continue
+  docker inspect -f '{{.Image}}' "$container" > "$work/live-image"
+  live_id="$(cat "$work/live-image")"
+  for k in "${record_ids[@]}"; do
+    [ "$k" = "$live_id" ] && live_matched=true
+  done
+done < "$work/live"
+if [ "$live_matched" != true ]; then
+  printf 'FAIL_CLOSED cleanup: no pending record matches the live backend image; pending records kept\n' >&2
+  exit 1
+fi
 
 docker ps --all --quiet --filter label=com.docker.compose.project=oss-hub > "$work/containers"
 while IFS= read -r container; do
@@ -129,6 +148,18 @@ kept() {
   return 1
 }
 
+# A consumed release's prebuilt tag is removed unless it is still the latest main
+# prebuild or its image is protected. Its inventory is taken before any removal.
+prebuilt_rm=()
+for sha in "${release_shas[@]}"; do
+  [ "$sha" = "$main_prebuilt" ] && continue
+  docker images --no-trunc --format '{{.ID}}' "oss-hub-prebuilt:${sha}" > "$work/prebuilt"
+  prebuilt_id="$(cat "$work/prebuilt")"
+  [ -n "$prebuilt_id" ] || continue
+  kept "" "$prebuilt_id" && continue
+  prebuilt_rm+=("oss-hub-prebuilt:${sha}")
+done
+
 docker images --no-trunc --format '{{.Repository}}\t{{.Tag}}\t{{.ID}}' oss-hub-backend > "$work/images"
 removed=()
 while IFS="$(printf '\t')" read -r repo tag image_id; do
@@ -139,15 +170,8 @@ while IFS="$(printf '\t')" read -r repo tag image_id; do
   removed+=("$tag")
 done < "$work/images"
 
-# A consumed release's prebuilt tag is removed unless it is still the latest main
-# prebuild or its image is protected. A missing tag is fine; a failed rm is not.
-for sha in "${release_shas[@]}"; do
-  [ "$sha" = "$main_prebuilt" ] && continue
-  docker images --no-trunc --format '{{.ID}}' "oss-hub-prebuilt:${sha}" > "$work/prebuilt"
-  prebuilt_id="$(cat "$work/prebuilt")"
-  [ -n "$prebuilt_id" ] || continue
-  kept "" "$prebuilt_id" && continue
-  docker image rm "oss-hub-prebuilt:${sha}" >/dev/null
+for ref in "${prebuilt_rm[@]}"; do
+  docker image rm "$ref" >/dev/null
 done
 
 if [ "$prune_cache" = true ]; then

@@ -153,3 +153,18 @@ test('the CLI fails when the expected version never appears', async (t) => {
   const code = await new Promise((resolve) => child.on('exit', resolve));
   assert.equal(code, 1);
 });
+
+test('the CLI rejects a missing or blank --expect-version', async () => {
+  const cli = fileURLToPath(new URL('./health-probe.mjs', import.meta.url));
+  for (const tail of [[], ['']]) {
+    const child = spawn(process.execPath, [
+      cli,
+      '--url',
+      'http://127.0.0.1:9/health',
+      '--expect-version',
+      ...tail,
+    ]);
+    const code = await new Promise((resolve) => child.on('exit', resolve));
+    assert.notEqual(code, 0);
+  }
+});

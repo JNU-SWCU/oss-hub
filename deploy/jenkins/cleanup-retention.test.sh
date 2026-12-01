@@ -11,7 +11,7 @@ setup() {
   mkdir -p "$work/bin" "$work/runtime/cleanup/pending.d" "$work/backups/objects" "$work/uc"
   chmod 700 "$work/uc"
   : > "$work/images"
-  : > "$work/containers"
+  printf 'c1 sha256:bbb backend\n' > "$work/containers"
   : > "$work/docker.log"
   cat > "$work/bin/docker" <<EOF
 #!/usr/bin/env bash
@@ -19,10 +19,16 @@ set -euo pipefail
 state="$work"
 echo "\$*" >> "\$state/docker.log"
 case "\$1" in
-  ps) [ -e "\$state/fail-ps" ] && exit 1; cut -d' ' -f1 "\$state/containers" ;;
+  ps)
+    [ -e "\$state/fail-ps" ] && exit 1
+    case "\$*" in
+      *service=backend*) awk '\$3=="backend"{print \$1}' "\$state/containers" ;;
+      *) cut -d' ' -f1 "\$state/containers" ;;
+    esac ;;
   inspect) grep "^\$4 " "\$state/containers" | cut -d' ' -f2 ;;
   images)
     [ -e "\$state/on-images" ] && bash "\$state/on-images"
+    case "\${!#}" in oss-hub-prebuilt:*) [ -e "\$state/fail-prebuilt" ] && exit 1 ;; esac
     repo="\${!#}"; repo="\${repo%%:*}"
     awk -F '\t' -v r="\$repo" '\$1==r' "\$state/images" ;;
   image)
@@ -87,7 +93,7 @@ no_pending_deletes_nothing() {
 
 release_consumes_and_second_run_keeps_previous() {
   image v0.9.0 ccc; image v1.0.0 aaa; image v1.1.0 bbb
-  printf 'c1 sha256:bbb\n' > "$work/containers"
+  printf 'c1 sha256:bbb backend\n' > "$work/containers"
   pending 101 v1.1.0 s11 bbb v1.0.0 aaa
   cleanup | grep -q 'CLEANUP_DONE consumed=1'
   refute has_image v0.9.0
@@ -102,7 +108,7 @@ release_consumes_and_second_run_keeps_previous() {
 
 two_releases_keep_current_previous_and_protected() {
   image v0.8.0 ddd; image v0.9.0 ccc; image v1.0.0 aaa; image v1.1.0 bbb
-  printf 'c1 sha256:bbb\n' > "$work/containers"
+  printf 'c1 sha256:bbb backend\n' > "$work/containers"
   mkdir -p "$work/runtime/protect.d"
   printf '{"images":["oss-hub-backend:v0.8.0"]}\n' > "$work/runtime/protect.d/edge-handoff-1.json"
   pending 101 v1.0.0 s10 aaa v0.9.0 ccc
@@ -115,13 +121,26 @@ two_releases_keep_current_previous_and_protected() {
   [ "$(pending_count)" = 0 ]
 }
 
-stale_pending_never_removes_running_image() {
-  image v1.0.0 aaa; image v2.0.0 eee
-  printf 'c1 sha256:eee\n' > "$work/containers"
-  pending 90 v1.0.0 s10 aaa '' ''
-  cleanup >/dev/null
+stale_pending_without_live_record_deletes_nothing() {
+  image v0.9.0 ccc; image v1.0.0 aaa; image v2.0.0 eee; image v1.9.0 ggg
+  printf 'c1 sha256:eee backend\n' > "$work/containers"
+  pending 90 v1.0.0 s10 aaa v0.9.0 ccc
+  refute cleanup >/dev/null 2>&1
   has_image v2.0.0
-  has_image v1.0.0
+  has_image v1.9.0
+  has_image v0.9.0
+  [ "$(pending_count)" = 1 ]
+  refute grep -q 'image rm\|buildx' "$work/docker.log"
+}
+
+failed_prebuilt_inventory_deletes_nothing() {
+  image v0.9.0 ccc; image v1.1.0 bbb
+  pending 101 v1.1.0 s11 bbb '' ''
+  touch "$work/fail-prebuilt"
+  refute cleanup >/dev/null 2>&1
+  has_image v0.9.0
+  [ "$(pending_count)" = 1 ]
+  refute grep -q 'image rm\|buildx' "$work/docker.log"
 }
 
 failure_keeps_pending_and_rerun_succeeds() {
@@ -209,7 +228,8 @@ check 'the staged rehearsal candidate and previous images are kept' staged_rehea
 check 'no pending record deletes nothing (CLEANUP_NOOP)' no_pending_deletes_nothing
 check 'release cleanup consumes the record and a second run keeps the previous image' release_consumes_and_second_run_keeps_previous
 check 'two releases keep current, previous and protect.d images' two_releases_keep_current_previous_and_protected
-check 'a stale record never removes the running image' stale_pending_never_removes_running_image
+check 'a stale record without the live release record deletes nothing' stale_pending_without_live_record_deletes_nothing
+check 'a failed prebuilt inventory deletes nothing' failed_prebuilt_inventory_deletes_nothing
 check 'a failed cleanup keeps its record and a rerun succeeds' failure_keeps_pending_and_rerun_succeeds
 check 'a record created during the run is preserved' new_pending_during_run_is_preserved
 check 'user consolidation required skips build cache prune' required_consolidation_skips_build_cache_prune
