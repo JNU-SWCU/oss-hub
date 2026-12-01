@@ -152,7 +152,7 @@ function prebuildRepo(t) {
 echo "$*" >> "${dir}/docker.log"
 case "$1" in
   build) [ -e "${dir}/fail-build" ] && exit 1; exit 0 ;;
-  image) [ "$2" = inspect ] && echo '["sha256:layer"]'; exit 0 ;;
+  image) [ "$2" = inspect ] || exit 0; [ -e "${dir}/no-image" ] && exit 1; echo '["sha256:layer"]'; exit 0 ;;
   images) exit 0 ;;
 esac
 `,
@@ -190,6 +190,15 @@ test('prebuild marker is written only after a successful build, so a failed buil
     .split('\n')
     .filter((l) => l.startsWith('build'));
   assert.equal(builds.length, 2);
+
+  writeFileSync(join(f.dir, 'no-image'), '');
+  const missing = run(f.dir, 'prebuild-main.sh', [f.controller], env);
+  assert.notEqual(missing.status, 0);
+  assert.doesNotMatch(missing.stdout, /PREBUILT_CURRENT/);
+  const rebuilt = readFileSync(join(f.dir, 'docker.log'), 'utf8')
+    .split('\n')
+    .filter((l) => l.startsWith('build'));
+  assert.equal(rebuilt.length, 3);
 });
 
 function stageBody(name) {
@@ -262,7 +271,7 @@ test('VERIFY never deploys, prebuilds or schedules cleanup', () => {
   );
   assert.match(
     stageBody('main 이미지 미리 빌드'),
-    /env\.DEPLOY_NOOP == 'true' && env\.DEPLOY_EVENT != 'VERIFY'/,
+    /env\.DEPLOY_NOOP == 'true' && env\.DEPLOY_EVENT != 'VERIFY' && env\.RELEASE_STALE != 'true' && env\.RELEASE_BACKOFF != 'true'/,
   );
   assert.match(
     stageBody('실행 분류'),

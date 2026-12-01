@@ -15,7 +15,11 @@ src="$runtime/prebuild-source"
 git -C "$controller_dir" fetch --quiet origin refs/heads/main:refs/remotes/origin/main \
   || printf 'main fetch 실패, 로컬 origin/main으로 판단합니다.\n' >&2
 main_sha="$(git -C "$controller_dir" rev-parse refs/remotes/origin/main)"
-if [ "$(cat "$marker" 2>/dev/null)" = "$main_sha" ]; then
+layers_of() {
+  docker image inspect -f '{{json .RootFS.Layers}}' "$1" | sha256sum | cut -d' ' -f1
+}
+if [ "$(cat "$marker" 2>/dev/null)" = "$main_sha" ] \
+  && [ "$(cat "$record" 2>/dev/null)" = "$main_sha $(layers_of "oss-hub-prebuilt:${main_sha}" 2>/dev/null)" ]; then
   printf 'PREBUILT_CURRENT %s\n' "$main_sha"
   exit 0
 fi
@@ -33,7 +37,7 @@ git -C "$src" clean --quiet -ffdx
 timeout -k 10 "$build_timeout" docker build --quiet --file "$src/apps/backend/Dockerfile" \
   --tag "oss-hub-prebuilt:${main_sha}" \
   --label "org.opencontainers.image.revision=${main_sha}" "$src" >/dev/null
-layers="$(docker image inspect -f '{{json .RootFS.Layers}}' "oss-hub-prebuilt:${main_sha}" | sha256sum | cut -d' ' -f1)"
+layers="$(layers_of "oss-hub-prebuilt:${main_sha}")"
 printf '%s %s' "$main_sha" "$layers" > "$record.tmp"
 mv "$record.tmp" "$record"
 printf '%s' "$main_sha" > "$marker.tmp"

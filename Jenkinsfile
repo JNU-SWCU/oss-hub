@@ -169,6 +169,7 @@ failed=/var/lib/oss-hub/runtime/release-poll/failed
             if (backoff) {
               currentBuild.description = "${env.RELEASE_TAG} backoff (running ${env.PREV_TAG}) delivery=${env.x_github_delivery ?: '-'}"
               currentBuild.result = 'UNSTABLE'
+              env.RELEASE_BACKOFF = 'true'
               return
             }
           }
@@ -178,7 +179,7 @@ failed=/var/lib/oss-hub/runtime/release-poll/failed
       }
     }
     stage('main 이미지 미리 빌드') {
-      when { expression { env.DEPLOY_NOOP == 'true' && env.DEPLOY_EVENT != 'VERIFY' } }
+      when { expression { env.DEPLOY_NOOP == 'true' && env.DEPLOY_EVENT != 'VERIFY' && env.RELEASE_STALE != 'true' && env.RELEASE_BACKOFF != 'true' } }
       steps {
         script {
           def prebuild = 0

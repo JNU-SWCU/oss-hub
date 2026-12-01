@@ -55,10 +55,12 @@ while :; do
       exit 0
     fi
   fi
-  if [ "$SECONDS" -ge "$deadline" ]; then
+  remaining=$((deadline - SECONDS))
+  if [ "$remaining" -le 0 ]; then
     break
   fi
-  sleep "$interval"
+  sleep "$((interval < remaining ? interval : remaining))"
+  [ "$SECONDS" -lt "$deadline" ] || break
 done
 
 if [ -n "$expected" ]; then

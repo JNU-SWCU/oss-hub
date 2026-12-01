@@ -54,7 +54,10 @@ test('a response slower than the timeout fails without delaying the next sample'
   let hits = 0;
   const url = await serve(t, (req, res) => {
     hits += 1;
-    setTimeout(() => res.end('{"version":"v1.0.0"}'), hits === 1 ? 300 : 0);
+    setTimeout(
+      () => res.end('{"status":"ok","version":"v1.0.0"}'),
+      hits === 1 ? 300 : 0,
+    );
   });
   const result = await runProbe({
     url,
@@ -69,7 +72,9 @@ test('a response slower than the timeout fails without delaying the next sample'
 });
 
 test('a stalled schedule counts as a gap failure', async (t) => {
-  const url = await serve(t, (req, res) => res.end('{"version":"v1.0.0"}'));
+  const url = await serve(t, (req, res) =>
+    res.end('{"status":"ok","version":"v1.0.0"}'),
+  );
   const stall = setTimeout(() => {
     const until = Date.now() + 250;
     while (Date.now() < until) {
@@ -111,4 +116,40 @@ test('connection refused counts as a failure and the CLI exits non-zero without 
   assert.equal(code, 1);
   assert.match(output, /PROBE_SUMMARY total=1 failures=1/);
   assert.doesNotMatch(output, /probe-secret|cHJvYmUt/);
+});
+
+test('a 2xx response that is not the backend health body counts as a failure', async (t) => {
+  let hits = 0;
+  const url = await serve(t, (req, res) => {
+    hits += 1;
+    if (hits === 2) {
+      res.end('<html>login</html>');
+    } else if (hits === 3) {
+      res.statusCode = 302;
+      res.setHeader('location', '/login');
+      res.end();
+    } else {
+      res.end('{"status":"ok","version":"v1.0.0"}');
+    }
+  });
+  const result = await runProbe({ url, durationMs: 500, intervalMs: 100 });
+  assert.equal(result.failures, 2);
+});
+
+test('the CLI fails when the expected version never appears', async (t) => {
+  const url = await serve(t, (req, res) =>
+    res.end('{"status":"ok","version":"v1.0.0"}'),
+  );
+  const cli = fileURLToPath(new URL('./health-probe.mjs', import.meta.url));
+  const child = spawn(process.execPath, [
+    cli,
+    '--url',
+    url,
+    '--duration-seconds',
+    '0.3',
+    '--expect-version',
+    'v1.1.0',
+  ]);
+  const code = await new Promise((resolve) => child.on('exit', resolve));
+  assert.equal(code, 1);
 });

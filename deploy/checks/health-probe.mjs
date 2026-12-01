@@ -69,17 +69,24 @@ async function sample(url, headers, timeoutMs) {
   try {
     const response = await fetch(url, {
       headers,
+      redirect: 'manual',
       signal: AbortSignal.timeout(timeoutMs),
     });
     const text = await response.text();
-    let version;
+    let body;
     try {
-      version = JSON.parse(text).version;
+      body = JSON.parse(text);
     } catch {
-      version = undefined;
+      body = undefined;
     }
+    const version =
+      typeof body?.version === 'string' ? body.version : undefined;
     return {
-      ok: response.status >= 200 && response.status < 300,
+      ok:
+        response.status >= 200 &&
+        response.status < 300 &&
+        body?.status === 'ok' &&
+        version !== undefined,
       status: response.status,
       ms: Math.round(performance.now() - t0),
       version,
@@ -140,5 +147,8 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
         : ''
     }`,
   );
-  process.exitCode = result.failures === 0 && result.total > 0 ? 0 : 1;
+  const expectedSeen =
+    !options.expectVersion || Boolean(result.firstExpectedAt);
+  process.exitCode =
+    result.failures === 0 && result.total > 0 && expectedSeen ? 0 : 1;
 }
