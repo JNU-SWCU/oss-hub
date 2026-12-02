@@ -161,15 +161,6 @@ node "$CONTROLLER_DIR/deploy/jenkins/probe-release-state.mjs" "$RELEASE_TAG" "$R
           if (fields[0] == 'noop' || env.DEPLOY_EVENT == 'VERIFY') {
             return
           }
-          // An edge rollback leaves deploy-hold so the still-latest release is not redeployed
-          // until an operator has fixed the cause and removed the file.
-          if (sh(returnStatus: true, script: 'test -e /var/lib/oss-hub/runtime/deploy-hold') == 0) {
-            echo 'DEPLOY_HOLD'
-            currentBuild.description = "${env.DEPLOY_EVENT} ${env.RELEASE_TAG} deploy-hold (running ${env.PREV_TAG}) delivery=${env.x_github_delivery ?: '-'}"
-            currentBuild.result = 'UNSTABLE'
-            env.RELEASE_HOLD = 'true'
-            return
-          }
           if (env.DEPLOY_EVENT == 'RELEASE') {
             def backoff = sh(returnStatus: true, script: '''#!/usr/bin/env bash
 set -euo pipefail
@@ -189,7 +180,7 @@ failed=/var/lib/oss-hub/runtime/release-poll/failed
       }
     }
     stage('main 이미지 미리 빌드') {
-      when { expression { env.DEPLOY_NOOP == 'true' && env.DEPLOY_EVENT != 'VERIFY' && env.RELEASE_STALE != 'true' && env.RELEASE_BACKOFF != 'true' && env.RELEASE_HOLD != 'true' } }
+      when { expression { env.DEPLOY_NOOP == 'true' && env.DEPLOY_EVENT != 'VERIFY' && env.RELEASE_STALE != 'true' && env.RELEASE_BACKOFF != 'true' } }
       steps {
         script {
           def prebuild = 0

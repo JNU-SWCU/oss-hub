@@ -21,7 +21,7 @@ const BOTH_PATTERNS = [
 
 const NGINX_PATTERNS = [/^deploy\/(?:nginx|edge|checks)\//, /^compose\.yml$/];
 const JENKINS_PATTERNS = [
-  /^Jenkinsfile(?:\.cleanup|\.edge-watch|\.edge-rollback)?$/,
+  /^Jenkinsfile(?:\.cleanup|\.edge-watch)?$/,
   /^deploy\/checks\/health-probe\./,
   /^compose\.yml$/,
   /^apps\/[^/]+\/Dockerfile$/,

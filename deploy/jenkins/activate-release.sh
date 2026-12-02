@@ -18,38 +18,11 @@ export GITHUB_COLLECTION_APP_PRIVATE_KEY_SOURCE="$SECRETS_DIR/current/collection
 export GITHUB_OPERATIONS_APP_PRIVATE_KEY_SOURCE="$SECRETS_DIR/current/operations.pem"
 compose=(docker compose -p oss-hub -f "$CANDIDATE_COMPOSE" --env-file "$OSS_HUB_ENV_FILE")
 export IMAGE_TAG="$RELEASE_TAG"
-edge_dir="$controller_dir/deploy/edge"
 runtime=${OSS_HUB_RUNTIME_DIR:-/var/lib/oss-hub/runtime}
 if [[ "$previous_nginx" != "$OSS_HUB_NGINX_CONF_DIR" ]]; then
   echo 'FAIL_CLOSED EDGE_DEFINITION_CHANGE_UNAPPROVED nginx is not mounted at the stable runtime path' >&2
   exit 1
 fi
-if [[ ${1:-} == --preflight ]]; then
-  bash "$edge_dir/edge-handoff.sh" --preflight "$previous_sha"
-  exit
-fi
-mkdir -p "$runtime/locks"
-exec 9>>"$runtime/locks/edge.lock"
-edge_mode=$(bash "$edge_dir/edge-handoff.sh" --preflight "$previous_sha")
-edge_record=''
-edge_handoff_started=false
-source "$controller_dir/deploy/jenkins/mail-cutover.sh"
-source "$controller_dir/deploy/jenkins/backend-swap.sh"
-jobs_release=false
-mail_cutover=false
-if [[ -f "$RELEASE_SOURCE/apps/backend/prisma/migrations/20261123000000_mail_job_cutover/migration.sql" ]]; then jobs_release=true; fi
-if "$jobs_release"; then
-  case "$(mail_sql -c 'SELECT mode FROM "MailControl" WHERE id=1')" in
-    JOBS) ;;
-    LEGACY|PAUSED) mail_cutover=true;;
-    *) echo 'FAIL_CLOSED unknown mail control mode' >&2; exit 1;;
-  esac
-fi
-if [[ "$edge_mode" == handoff ]] && "$mail_cutover"; then
-  echo 'FAIL_CLOSED edge handoff cannot coincide with mail cutover' >&2
-  exit 1
-fi
-
 verify_keys() {
   local role host_digest mounted_digest expected_digest
   local backend=$1 identity=${2:-}
@@ -84,6 +57,57 @@ service_ids() {
   shift
   docker ps --quiet --no-trunc "$@" --filter label=com.docker.compose.project=oss-hub --filter "label=com.docker.compose.service=$service" --filter label=com.docker.compose.oneoff=False
 }
+fail() { printf 'FAIL_CLOSED %s\n' "$*" >&2; exit 1; }
+
+check_assets() {
+  local file
+  for file in "$auth" "$edge/oss-hub-origin.htpasswd" "$certificate" \
+    "$edge/letsencrypt/live/$domain/privkey.pem" "$edge/bin/edge-reload"; do
+    [[ -s "$file" && $(stat -Lc %u "$file") == 0 ]] || fail "missing or non-root edge asset: $file"
+    (( (8#$(stat -Lc %a "$file") & 8#022) == 0 )) || fail "edge asset is writable by others: $file"
+  done
+  [[ $(stat -Lc %a "$auth") == 600 && -x "$edge/bin/edge-reload" && -d "$edge/www" ]] || fail 'invalid edge asset permissions'
+  (( (8#$(stat -Lc %a "$edge/oss-hub-origin.htpasswd") & 8#004) != 0 )) || fail 'htpasswd must be readable by nginx workers'
+  (( (8#$(stat -Lc %a "$edge/letsencrypt/live/$domain/privkey.pem") & 8#077) == 0 )) || fail 'publicly readable private key'
+}
+
+preflight() (
+  local edge=${OSS_HUB_EDGE_DIR:-/var/lib/oss-hub/edge}
+  local domain=origin.jnu-oss-hub.com
+  local certificate=${OSS_HUB_EDGE_CERTIFICATE:-$edge/letsencrypt/live/$domain/fullchain.pem}
+  local auth="$edge/origin-health.curl"
+  local service output expected id actual preflight_scratch
+  for service in nginx certbot; do
+    output=$("${compose[@]}" config --hash "$service") || fail 'unable to compute edge definition hash'
+    expected=${output#"$service "}
+    [[ "$expected" =~ ^[a-f0-9]{64}$ ]] || fail "invalid $service definition hash"
+    id=$(service_ids "$service" --all) || fail "cannot inspect $service inventory"
+    [[ -n "$id" && "$id" != *$'\n'* ]] || fail "EDGE_DEFINITION_CHANGE_UNAPPROVED invalid $service inventory"
+    if [[ "$service" == nginx ]]; then
+      actual=$(docker inspect -f '{{if .State.Running}}{{index .Config.Labels "com.docker.compose.config-hash"}}{{end}}' "$id")
+    else
+      actual=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.config-hash"}}' "$id")
+    fi
+    [[ "$actual" == "$expected" ]] || fail "EDGE_DEFINITION_CHANGE_UNAPPROVED $service definition differs"
+  done
+  check_assets
+  printf 'EDGE_NGINX_BIND=%s\n' "$OSS_HUB_NGINX_CONF_DIR" >&2
+  local image status=0
+  preflight_scratch=$(mktemp -d)
+  trap 'rm -rf -- "$preflight_scratch"' EXIT
+  cp -- "${CANDIDATE_COMPOSE%/*}/deploy/nginx/"*.conf "$preflight_scratch/"
+  image=$("${compose[@]}" config --format json | jq -er .services.nginx.image)
+  docker run --rm --network none --add-host backend:127.0.0.1 --add-host jenkins-bridge:127.0.0.1 \
+    -v "$preflight_scratch:/etc/nginx/conf.d:ro" -v "$edge/letsencrypt:/etc/letsencrypt:ro" \
+    -v "$edge/oss-hub-origin.htpasswd:/etc/nginx/oss-hub-origin.htpasswd:ro" "$image" nginx -t >&2 || status=$?
+  if ((status != 0)); then
+    printf 'FAIL_CLOSED EDGE_NGINX_PRECHECK_FAILED\n' >&2
+    return "$status"
+  fi
+  rm -rf -- "$preflight_scratch"
+  trap - EXIT
+)
+
 install_nginx() {
   local source=$1 file name next
   mkdir -p "$OSS_HUB_NGINX_CONF_DIR" || return $?
@@ -121,7 +145,7 @@ point_nginx() {
 with_edge_lock() {
   local status=0 actual
   flock -w 600 9 || { echo 'FAIL_CLOSED EDGE_ACTIVATION_LOCK_TIMEOUT' >&2; return 1; }
-  if [[ -e "$runtime/deploy-hold" ]] || ! actual=$(service_ids nginx --all) || [[ "$actual" != "$nginx_id" ]]; then
+  if ! actual=$(service_ids nginx --all) || [[ "$actual" != "$nginx_id" ]]; then
     echo 'FAIL_CLOSED edge changed while activation was unlocked' >&2
     status=1
   else
@@ -135,13 +159,7 @@ update_nginx() {
   mkdir -p "$OSS_HUB_NGINX_CONF_DIR" || return $?
   write_upstream "$backend" || return $?
   install_nginx "${CANDIDATE_COMPOSE%/*}/deploy/nginx" || return $?
-  if [[ "$edge_mode" == handoff ]] && ! "$nginx_migrated"; then
-    bash "$edge_dir/edge-handoff.sh" --run "$edge_record" || return $?
-    nginx_id="$(service_ids nginx)" || return $?
-    nginx_migrated=true
-  else
-    reload_and_drain "$nginx_id" "$backend" || return $?
-  fi
+  reload_and_drain "$nginx_id" "$backend" || return $?
 }
 wait_healthy() {
   local backend=$1 deadline=$((SECONDS + 120)) status
@@ -197,15 +215,6 @@ recover() {
   trap '' TERM INT
   printf 'ACTIVATION_FAILED status=%s\n' "$original" >&2
   flock -u 9
-  if "$edge_handoff_started"; then
-    if OSS_HUB_JENKINS_HOST_LOCK=1 bash "$edge_dir/edge-rollback.sh" "$edge_record"; then
-      rm -rf -- "$snapshot"
-      printf 'RECOVERY=ok; deployment remains failed\n' >&2
-    else
-      printf 'RECOVERY_FAILED edge recovery record=%s\n' "$edge_record" >&2
-    fi
-    exit "$original"
-  fi
   if (
     with_edge_lock : || exit $?
     if "$mail_cutover" && "$old_stop_started"; then
@@ -279,6 +288,26 @@ recover() {
   exit "$original"
 }
 
+if [[ ${1:-} == --preflight ]]; then
+  preflight
+  exit
+fi
+mkdir -p "$runtime/locks"
+exec 9>>"$runtime/locks/edge.lock"
+preflight
+source "$controller_dir/deploy/jenkins/mail-cutover.sh"
+source "$controller_dir/deploy/jenkins/backend-swap.sh"
+jobs_release=false
+mail_cutover=false
+if [[ -f "$RELEASE_SOURCE/apps/backend/prisma/migrations/20261123000000_mail_job_cutover/migration.sql" ]]; then jobs_release=true; fi
+if "$jobs_release"; then
+  case "$(mail_sql -c 'SELECT mode FROM "MailControl" WHERE id=1')" in
+    JOBS) ;;
+    LEGACY|PAUSED) mail_cutover=true;;
+    *) echo 'FAIL_CLOSED unknown mail control mode' >&2; exit 1;;
+  esac
+fi
+
 [[ -f "$CANDIDATE_COMPOSE" && -d "$STAGED_KEY_GENERATION" && -L "$SECRETS_DIR/current" ]]
 node "$controller_dir/deploy/jenkins/probe-release-state.mjs" "$previous_tag" "$previous_sha" --verify "$PREVIOUS_STATE" "$SECRETS_DIR" >/dev/null
 node "$controller_dir/deploy/jenkins/probe-release-state.mjs" "$previous_tag" "$previous_sha" --verify-keys "$PREVIOUS_KEY_IDENTITY" "$previous_generation"
@@ -299,15 +328,11 @@ nginx_id="$(service_ids nginx --all)"
 old_stop_started=false
 worker_update_started=false
 nginx_prepared=false
-nginx_migrated=false
 upstream_changed=false
 trap 'recover "$?"' ERR
 trap 'recover 143' TERM
 trap 'recover 130' INT
-if [[ "$edge_mode" == handoff ]]; then
-  edge_record=$(with_edge_lock bash "$edge_dir/edge-handoff.sh" --protect "$snapshot" "$old_worker")
-  edge_handoff_started=true
-elif [[ ! -f "$snapshot/nginx/upstream.conf" ]]; then
+if [[ ! -f "$snapshot/nginx/upstream.conf" ]]; then
   nginx_prepared=true
   point_nginx "$old_backend" || recover "$?"
 fi

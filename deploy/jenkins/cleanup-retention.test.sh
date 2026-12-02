@@ -26,7 +26,6 @@ case "\$1" in
       *) cut -d' ' -f1 "\$state/containers" ;;
     esac ;;
   inspect) grep "^\$4 " "\$state/containers" | cut -d' ' -f2 ;;
-  network) [ "\$2" = inspect ] && printf 'fixture-app-network\n' ;;
   images)
     [ -e "\$state/on-images" ] && bash "\$state/on-images"
     case "\${!#}" in oss-hub-prebuilt:*) [ -e "\$state/fail-prebuilt" ] && exit 1 ;; esac
@@ -108,23 +107,14 @@ release_consumes_and_second_run_keeps_previous() {
   has_image v1.1.0
 }
 
-two_releases_keep_current_previous_and_protected() {
+two_releases_keep_current_previous() {
   image v0.7.0 ddd; image v0.8.0 ddd; image v0.9.0 ccc; image v1.0.0 aaa; image v1.1.0 bbb
   printf 'c1 sha256:bbb backend\n' > "$work/containers"
-  mkdir -p "$work/snapshot/nginx"
-  printf 'fixture nginx\n' > "$work/snapshot/nginx/nginx.conf"
-  printf '{"tag":"v0.8.0","imageId":"sha256:ddd","sha":"previous-sha","generation":"previous-generation"}\n' > "$work/previous.json"
-  printf 'fixture keys\n' > "$work/keys.json"
-  record=$(PATH="$work/bin:$PATH" OSS_HUB_RUNTIME_DIR="$work/runtime" \
-    PREVIOUS_STATE="$work/previous.json" PREVIOUS_KEY_IDENTITY="$work/keys.json" RELEASE_SHA=candidate-sha \
-    SECRETS_DIR="$work/secrets" CANDIDATE_COMPOSE="$work/candidate/compose.yml" \
-    bash "$script_dir/../edge/edge-handoff.sh" --protect "$work/snapshot" '')
-  jq -e --arg compose "$work/candidate/compose.yml" '.images == ["oss-hub-backend:v0.8.0", "sha256:ddd"] and .appNetworkId == "fixture-app-network" and .candidateCompose == $compose' "$record" >/dev/null
   pending 101 v1.0.0 s10 aaa v0.9.0 ccc
   pending 102 v1.1.0 s11 bbb v1.0.0 aaa
   cleanup >/dev/null
-  has_image v0.8.0
-  has_image v0.7.0
+  refute has_image v0.8.0
+  refute has_image v0.7.0
   has_image v0.9.0
   has_image v1.0.0
   has_image v1.1.0
@@ -221,16 +211,6 @@ failed_container_inventory_deletes_nothing() {
   [ "$(pending_count)" = 1 ]
 }
 
-invalid_protect_record_deletes_nothing() {
-  image v0.9.0 ccc; image v1.1.0 bbb
-  pending 101 v1.1.0 s11 bbb '' ''
-  mkdir -p "$work/runtime/protect.d"
-  printf 'not json' > "$work/runtime/protect.d/x.json"
-  refute cleanup >/dev/null 2>&1
-  has_image v0.9.0
-  [ "$(pending_count)" = 1 ]
-}
-
 two_live_backends_delete_nothing() {
   image v0.9.0 ccc; image v1.1.0 bbb; image v1.0.0 aaa
   printf 'c1 sha256:bbb backend\nc2 sha256:aaa backend\n' > "$work/containers"
@@ -253,12 +233,11 @@ shared_sha_prebuilt_is_removed_once() {
 check 'two live backends delete nothing' two_live_backends_delete_nothing
 check 'a prebuilt tag shared by two records is removed once' shared_sha_prebuilt_is_removed_once
 check 'a failed container inventory deletes nothing' failed_container_inventory_deletes_nothing
-check 'an invalid protect record deletes nothing' invalid_protect_record_deletes_nothing
 check 'an unresolved user consolidation migration deletes nothing and keeps records' unresolved_migration_deletes_nothing
 check 'the staged rehearsal candidate and previous images are kept' staged_rehearsal_images_are_kept
 check 'no pending record deletes nothing (CLEANUP_NOOP)' no_pending_deletes_nothing
 check 'release cleanup consumes the record and a second run keeps the previous image' release_consumes_and_second_run_keeps_previous
-check 'two releases keep current, previous and protect.d images' two_releases_keep_current_previous_and_protected
+check 'two releases keep current and previous images' two_releases_keep_current_previous
 check 'a stale record without the live release record deletes nothing' stale_pending_without_live_record_deletes_nothing
 check 'a failed prebuilt inventory deletes nothing' failed_prebuilt_inventory_deletes_nothing
 check 'a failed cleanup keeps its record and a rerun succeeds' failure_keeps_pending_and_rerun_succeeds
