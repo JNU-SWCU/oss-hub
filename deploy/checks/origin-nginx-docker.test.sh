@@ -21,6 +21,7 @@ cat > "$fixture/conf/fixture.conf" <<'NGINX'
 server {
     listen 4000;
     access_log off;
+    client_max_body_size 8m;
     location / { return 200 "backend $request_method $request_uri $http_authorization $http_x_real_ip $http_x_forwarded_for $http_x_forwarded_proto"; }
 }
 server {
@@ -66,6 +67,15 @@ assert_status 401 "$https/api/v1/health"
 assert_status 403 "${auth[@]}" "$https/api/v1/health"
 assert_status 200 "${auth[@]}" "${client[@]}" -H 'X-Real-IP: 192.0.2.4' -H 'X-Forwarded-For: 192.0.2.4' "$https/api/v1/health"
 [[ $(<"$fixture/response") == 'backend GET /api/v1/health    https' ]]
+# Upload bodies up to 6 MiB reach the backend whether or not the client sends
+# Content-Length. HTTP/1.1 chunked bodies are read in the named location.
+head -c 3145728 /dev/zero > "$fixture/body-3m"
+head -c 7340032 /dev/zero > "$fixture/body-7m"
+upload=(--http1.1 -X POST "${auth[@]}" "${client[@]}" -H 'Content-Type: application/octet-stream')
+assert_status 200 "${upload[@]}" --data-binary @"$fixture/body-3m" "$https/api/v1/milestone-document-files"
+assert_status 200 "${upload[@]}" -H 'Transfer-Encoding: chunked' --data-binary @"$fixture/body-3m" "$https/api/v1/milestone-document-files"
+assert_status 413 "${upload[@]}" --data-binary @"$fixture/body-7m" "$https/api/v1/milestone-document-files"
+assert_status 413 "${upload[@]}" -H 'Transfer-Encoding: chunked' --data-binary @"$fixture/body-7m" "$https/api/v1/milestone-document-files"
 # nginx rejects a mismatched Host as a misdirected request after valid SNI.
 assert_status 421 -H 'Host: invalid.example' "$https/api/v1/health"
 assert_status 404 -H 'Host: invalid.example' "$http/api/v1/health"

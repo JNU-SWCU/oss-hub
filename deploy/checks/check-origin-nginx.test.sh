@@ -59,6 +59,8 @@ mutate 'rejects retired admin discovery route nested internally' 'location /api/
 mutate 'requires TLS default handshake rejection' 'ssl_reject_handshake on;' 'ssl_reject_handshake off;'
 mutate 'requires ACME exception' 'location ^~ /.well-known/acme-challenge/' 'location ^~ /.well-known/disallowed/'
 mutate 'rejects public HTTP API block' 'return 308 https://origin.jnu-oss-hub.com$request_uri;' $'return 308 https://origin.jnu-oss-hub.com$request_uri;\n    }\n    location /api/v1/ { proxy_pass http://oss_hub_backend;'
+mutate 'requires the chunked upload limit in the API dispatch' $'location @origin_api_upload {\n        client_max_body_size 6m;' $'location @origin_api_upload {\n        client_max_body_size 1m;'
+mutate 'keeps the default body limit on exact API routes' $'location @origin_api {\n' $'location @origin_api {\n        client_max_body_size 6m;\n'
 mutate 'requires TLS boundary header stripping' 'proxy_set_header Authorization "";' 'proxy_set_header Authorization $http_authorization;' 1
 
 printf '%s origin nginx contract tests passed; %s failed\n' "$passed" "$failed"

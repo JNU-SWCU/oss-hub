@@ -84,14 +84,15 @@ write_fixture fake-proxy-string <<'EOF'
 server { location /api/v1/ { add_header X-Note "proxy_pass http://oss_hub_backend"; } }
 EOF
 cp "$source_config" "$fixture_dir/repo-config"
-python3 - "$fixture_dir/repo-config" "$fixture_dir/tls-too-small" "$fixture_dir/tls-bad-dispatch" <<'PY'
+python3 - "$fixture_dir/repo-config" "$fixture_dir/tls-too-small" "$fixture_dir/tls-bad-dispatch" "$fixture_dir/tls-dispatch-too-small" <<'PY'
 from pathlib import Path
 import sys
 
 text = Path(sys.argv[1]).read_text()
 for out, needle, replacement in (
-    (sys.argv[2], 'client_max_body_size 6m;', 'client_max_body_size 1m;'),
-    (sys.argv[3], 'try_files "" @origin_api;', 'try_files "" @not_backend;'),
+    (sys.argv[2], 'client_max_body_size 6m;\n        try_files "" @origin_api_upload;', 'client_max_body_size 1m;\n        try_files "" @origin_api_upload;'),
+    (sys.argv[3], 'try_files "" @origin_api_upload;', 'try_files "" @not_backend;'),
+    (sys.argv[4], 'location @origin_api_upload {\n        client_max_body_size 6m;', 'location @origin_api_upload {\n        client_max_body_size 1m;'),
 ):
     before, after = text.rsplit(needle, 1)
     Path(out).write_text(before + replacement + after)
@@ -114,5 +115,6 @@ expect_fail '업로드 본문 한도 단위 축소(8k)' "$fixture_dir/upload-bod
 expect_fail '설정 파일 부재' "$missing_path"
 expect_fail 'TLS upload body limit is checked independently' "$fixture_dir/tls-too-small"
 expect_fail 'TLS upload route must reach the named backend proxy' "$fixture_dir/tls-bad-dispatch"
+expect_fail 'TLS chunked upload limit is checked in the named location' "$fixture_dir/tls-dispatch-too-small"
 printf '%s passed, %s failed\n' "$passed" "$failed"
 ((failed == 0))
