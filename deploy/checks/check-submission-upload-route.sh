@@ -307,12 +307,24 @@ def check_upload_routes(server: Node) -> None:
         fail('duplicate location /api/v1/ block')
 
     api_node = api[0]
-    if not top_level_proxy_backend(api_node) and not (
-        any(child.name == 'try_files' and child.args == ('', '@origin_api') for child in api_node.children or [])
-        and any(match_location(node, ('@origin_api',)) and top_level_proxy_backend(node)
-                and not blocking_returns(node, top_level_only=False) for node in locations)
-    ):
-        fail('location /api/v1/ must keep backend proxy_pass')
+    # Bodies without Content-Length are read in the try_files target, so that
+    # location's limit applies as well.
+    body_nodes = [api_node]
+    if not top_level_proxy_backend(api_node):
+        dispatch = next(
+            (child.args[1] for child in api_node.children or []
+             if child.name == 'try_files' and len(child.args) == 2 and child.args[0] == ''
+             and child.args[1].startswith('@')),
+            None,
+        )
+        target = next(
+            (node for node in locations if dispatch and match_location(node, (dispatch,))
+             and top_level_proxy_backend(node) and not blocking_returns(node, top_level_only=False)),
+            None,
+        )
+        if target is None:
+            fail('location /api/v1/ must keep backend proxy_pass')
+        body_nodes.append(target)
 
     blocked = blocking_returns(api_node, top_level_only=False)
     if blocked:
@@ -327,26 +339,27 @@ def check_upload_routes(server: Node) -> None:
         if blocking_returns(selected, top_level_only=False):
             fail(f'{path} selects {describe(selected)} which blocks backend access')
 
-    body_size = next(
-        (
-            child.args[0]
-            for child in (api_node.children or [])
-            if child.name == 'client_max_body_size'
-            and child.children is None
-            and child.args
-        ),
-        None,
-    )
-    if not body_size:
-        fail(
-            'location /api/v1/ has no client_max_body_size; '
-            'nginx defaults to 1m and rejects submissions larger than 1MB with 413'
+    for body_node in body_nodes:
+        body_size = next(
+            (
+                child.args[0]
+                for child in (body_node.children or [])
+                if child.name == 'client_max_body_size'
+                and child.children is None
+                and child.args
+            ),
+            None,
         )
-    if not _at_least_bytes(body_size, MIN_UPLOAD_BODY_BYTES):
-        fail(
-            f'location /api/v1/ client_max_body_size {body_size} is below the backend '
-            f'file limit; must allow at least {MIN_UPLOAD_BODY_BYTES} bytes'
-        )
+        if not body_size:
+            fail(
+                f'{describe(body_node)} has no client_max_body_size; '
+                'nginx defaults to 1m and rejects submissions larger than 1MB with 413'
+            )
+        if not _at_least_bytes(body_size, MIN_UPLOAD_BODY_BYTES):
+            fail(
+                f'{describe(body_node)} client_max_body_size {body_size} is below the backend '
+                f'file limit; must allow at least {MIN_UPLOAD_BODY_BYTES} bytes'
+            )
 
     for path in MUST_NOT_BLOCK:
         selected = select_location(locations, path)

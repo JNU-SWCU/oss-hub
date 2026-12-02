@@ -158,11 +158,11 @@ rules = (
     (('=', '/api/v1/auth/github'), ('GET',), 'oauth', '5', '@origin_api'),
     (('=', '/api/v1/auth/github/callback'), ('GET',), 'oauth', '5', '@origin_oauth_callback'),
     (('=', '/api/v1/admin/collection/trigger'), ('POST',), 'admin_collection', '1', '@origin_api'),
-    (('/api/v1/',), ('GET', 'HEAD', 'POST', 'PATCH', 'DELETE'), 'api', '30', '@origin_api'),
+    (('/api/v1/',), ('GET', 'HEAD', 'POST', 'PATCH', 'DELETE'), 'api', '30', '@origin_api_upload'),
 )
 paths = tuple(rule[0] for rule in rules)
 locations(internal, *paths, ('/',))
-locations(tls, *paths, ('/',), webhook_path, ('@origin_api',), ('@origin_oauth_callback',))
+locations(tls, *paths, ('/',), webhook_path, ('@origin_api',), ('@origin_api_upload',), ('@origin_oauth_callback',))
 for vhost in (internal, tls):
     only(require(vhost, 'location', '/')[2], 'return', '404')
 for zone, rate in (('api', '10r/s'), ('oauth', '10r/m'), ('admin_collection', '2r/m')):
@@ -201,9 +201,14 @@ for path, methods, zone, burst, dispatch in rules:
     if direct(public, 'if') or direct(public, 'proxy_pass'):
         fail('TLS access must precede the missing-key check and proxying')
 
-for dispatch in ('@origin_api', '@origin_oauth_callback'):
+for dispatch in ('@origin_api', '@origin_api_upload', '@origin_oauth_callback'):
     named = require(tls, 'location', dispatch)[2]
     key_guard(named)
+    # Chunked bodies are read in the named location, so only the generic API dispatch raises the limit.
+    if dispatch == '@origin_api_upload':
+        only(named, 'client_max_body_size', '6m')
+    elif direct(named, 'client_max_body_size'):
+        fail(f'{dispatch} must keep the default body limit')
     if direct(named, 'proxy_set_header'):
         fail('named proxy must inherit sanitized API headers')
     if dispatch == '@origin_oauth_callback':
