@@ -53,6 +53,8 @@ test('classifyFiles is the shared CI and pre-push scope policy', () => {
 test('classifyFiles owns the supporting CI lanes too', () => {
   assert.equal(classifyFiles(['deploy/nginx/nginx.conf']).nginx, true);
   assert.equal(classifyFiles(['deploy/jenkins/release.mjs']).jenkins, true);
+  assert.equal(classifyFiles(['Jenkinsfile.cleanup']).jenkins, true);
+  assert.equal(classifyFiles(['deploy/checks/health-probe.mjs']).jenkins, true);
   assert.equal(classifyFiles(['deploy/checks/check.sh']).shellScripts, true);
   assert.equal(classifyFiles(['deploy/frontend/check.mjs']).nodeScripts, true);
   const workflow = classifyFiles(['.github/workflows/ci.yml']);

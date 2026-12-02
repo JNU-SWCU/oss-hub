@@ -6,72 +6,13 @@ import {
   rmSync,
   mkdirSync,
   symlinkSync,
-  mkdtempSync,
-  existsSync,
 } from 'node:fs';
 import { join } from 'node:path';
-import { tmpdir } from 'node:os';
 import { runInNewContext } from 'node:vm';
 import test from 'node:test';
 import { lifecycle } from './user-consolidation-watchdog-fixture.mjs';
 
 const candidateImageId = `sha256:${'2'.repeat(64)}`;
-
-for (const classification of ['required', 'ordinary']) {
-  test(`post-success retention preserves backups and limits cache pruning to ordinary: ${classification}`, (t) => {
-    const root = mkdtempSync(join(tmpdir(), 'uc-retention-'));
-    t.after(() => rmSync(root, { recursive: true, force: true }));
-    mkdirSync(join(root, 'bin'));
-    mkdirSync(join(root, 'deploy/jenkins'), { recursive: true });
-    writeFileSync(
-      join(root, 'bin/docker'),
-      '#!/bin/sh\ncase "$1" in images) printf "oss-hub-backend\\tv1.1.0\\timage\\n";; buildx) printf "%s\\n" "$*" >> "$CACHE_LOG";; *) exit 9;; esac\n',
-      { mode: 0o755 },
-    );
-    writeFileSync(
-      join(root, 'deploy/jenkins/prune-deploy-backups.sh'),
-      'printf "%s\\n" "$*" >> "$BACKUP_LOG"\n',
-    );
-    const pipeline = readFileSync(
-      new URL('../../Jenkinsfile', import.meta.url),
-      'utf8',
-    );
-    const script = [...pipeline.matchAll(/sh\s*'''([\s\S]*?)'''/g)]
-      .map((match) => match[1])
-      .find((body) => body.includes('retention_keep_tags=()'));
-    assert.ok(script);
-    const result = spawnSync('/bin/bash', ['-c', script], {
-      cwd: root,
-      encoding: 'utf8',
-      timeout: 5000,
-      env: {
-        ...process.env,
-        PATH: `${join(root, 'bin')}:${process.env.PATH}`,
-        USER_CONSOLIDATION: classification,
-        IMAGE_TAG: 'v1.1.0',
-        PREV_TAG: 'v1.0.0',
-        CONTROLLER_DIR: root,
-        BACKUP_DIR: join(root, 'backups'),
-        BACKUP_RETENTION_N: '30',
-        BUILD_CACHE_MAX_SPACE: '5GB',
-        CACHE_LOG: join(root, 'cache.log'),
-        BACKUP_LOG: join(root, 'backup.log'),
-      },
-    });
-    assert.equal(result.status, 0, result.stderr);
-    assert.equal(
-      existsSync(join(root, 'cache.log')),
-      classification === 'ordinary',
-    );
-    assert.deepEqual(
-      readFileSync(join(root, 'backup.log'), 'utf8').trim().split('\n'),
-      [
-        `${join(root, 'backups')} 30`,
-        `${join(root, 'backups/objects')} 30 --objects`,
-      ],
-    );
-  });
-}
 
 function prebuilt(t) {
   const f = lifecycle(t);

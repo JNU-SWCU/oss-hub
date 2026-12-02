@@ -21,7 +21,8 @@ const BOTH_PATTERNS = [
 
 const NGINX_PATTERNS = [/^deploy\/(?:nginx|host-nginx|checks)\//];
 const JENKINS_PATTERNS = [
-  /^Jenkinsfile$/,
+  /^Jenkinsfile(?:\.cleanup)?$/,
+  /^deploy\/checks\/health-probe\./,
   /^compose\.yml$/,
   /^apps\/[^/]+\/Dockerfile$/,
   /^\.dockerignore$/,

@@ -9,6 +9,7 @@
 /apps/backend/test/run-integration*.sh @GoBeromsu
 
 /Jenkinsfile     @GoBeromsu
+/Jenkinsfile.cleanup @GoBeromsu
 /compose*.yml       @GoBeromsu
 /.env.example       @GoBeromsu
 /deploy/            @GoBeromsu
