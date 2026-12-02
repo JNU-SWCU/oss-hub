@@ -5,12 +5,14 @@ Before=docker.service oss-hub-jenkins-bridge.socket
 [Service]
 Type=oneshot
 RemainAfterExit=yes
+# Bound xtables lock waits so a stuck host firewall fails Docker startup instead of hanging boot.
+TimeoutStartSec=180
 # Insert deny first so no other interface can access the listener during startup.
-ExecStart=/bin/sh -ec '/usr/sbin/iptables -w -C INPUT -p tcp --dport 18080 -j DROP || /usr/sbin/iptables -w -I INPUT -p tcp --dport 18080 -j DROP; /usr/sbin/iptables -w -C INPUT -i br-oss-hub-edge -s 172.30.254.2/32 -p tcp --dport 18080 -j ACCEPT || /usr/sbin/iptables -w -I INPUT -i br-oss-hub-edge -s 172.30.254.2/32 -p tcp --dport 18080 -j ACCEPT'
+ExecStart=/bin/sh -ec '/usr/sbin/iptables -w 30 -C INPUT -p tcp --dport 18080 -j DROP || /usr/sbin/iptables -w 30 -I INPUT -p tcp --dport 18080 -j DROP; /usr/sbin/iptables -w 30 -C INPUT -i br-oss-hub-edge -s 172.30.254.2/32 -p tcp --dport 18080 -j ACCEPT || /usr/sbin/iptables -w 30 -I INPUT -i br-oss-hub-edge -s 172.30.254.2/32 -p tcp --dport 18080 -j ACCEPT'
 # Create the user chain and attach it before Docker restores published ports.
-ExecStart=/bin/sh -ec '/usr/sbin/iptables -w -S DOCKER-USER >/dev/null 2>&1 || /usr/sbin/iptables -w -N DOCKER-USER'
-ExecStart=/bin/sh -ec '/usr/sbin/iptables -w -C DOCKER-USER -p tcp -m conntrack --ctorigdst 172.17.0.1 --ctorigdstport 18080 --ctdir ORIGINAL -j DROP || /usr/sbin/iptables -w -I DOCKER-USER -p tcp -m conntrack --ctorigdst 172.17.0.1 --ctorigdstport 18080 --ctdir ORIGINAL -j DROP; /usr/sbin/iptables -w -C DOCKER-USER -i br-oss-hub-edge -s 172.30.254.2/32 -p tcp -m conntrack --ctorigdst 172.17.0.1 --ctorigdstport 18080 --ctdir ORIGINAL -j RETURN || /usr/sbin/iptables -w -I DOCKER-USER -i br-oss-hub-edge -s 172.30.254.2/32 -p tcp -m conntrack --ctorigdst 172.17.0.1 --ctorigdstport 18080 --ctdir ORIGINAL -j RETURN'
-ExecStart=/bin/sh -ec '/usr/sbin/iptables -w -C FORWARD -j DOCKER-USER || /usr/sbin/iptables -w -I FORWARD -j DOCKER-USER'
+ExecStart=/bin/sh -ec '/usr/sbin/iptables -w 30 -S DOCKER-USER >/dev/null 2>&1 || /usr/sbin/iptables -w 30 -N DOCKER-USER'
+ExecStart=/bin/sh -ec '/usr/sbin/iptables -w 30 -C DOCKER-USER -p tcp -m conntrack --ctorigdst 172.17.0.1 --ctorigdstport 18080 --ctdir ORIGINAL -j DROP || /usr/sbin/iptables -w 30 -I DOCKER-USER -p tcp -m conntrack --ctorigdst 172.17.0.1 --ctorigdstport 18080 --ctdir ORIGINAL -j DROP; /usr/sbin/iptables -w 30 -C DOCKER-USER -i br-oss-hub-edge -s 172.30.254.2/32 -p tcp -m conntrack --ctorigdst 172.17.0.1 --ctorigdstport 18080 --ctdir ORIGINAL -j RETURN || /usr/sbin/iptables -w 30 -I DOCKER-USER -i br-oss-hub-edge -s 172.30.254.2/32 -p tcp -m conntrack --ctorigdst 172.17.0.1 --ctorigdstport 18080 --ctdir ORIGINAL -j RETURN'
+ExecStart=/bin/sh -ec '/usr/sbin/iptables -w 30 -C FORWARD -j DOCKER-USER || /usr/sbin/iptables -w 30 -I FORWARD -j DOCKER-USER'
 
 [Install]
 WantedBy=multi-user.target

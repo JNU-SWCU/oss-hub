@@ -342,7 +342,7 @@ docker exec "$PREV_POSTGRES_ID" sh -c 'pg_isready -U "$POSTGRES_USER" -d "$POSTG
                 --env SUBMISSION_FILE_S3_REGION \
                 --env SUBMISSION_FILE_S3_BUCKET \
                 --env SUBMISSION_FILE_S3_FORCE_PATH_STYLE \
-                --volume "${object_backup_tmp}:/backup" \
+                --mount "type=bind,src=${object_backup_tmp},dst=/backup" \
                 --user "$(id -u):$(id -g)" \
                 --entrypoint node \
                 "oss-hub-backend:${PREV_TAG}" \

@@ -96,7 +96,7 @@ printf 'upstream oss_hub_backend { server oss-hub-backend-1:4000; }\n' > "$OSS_H
 "${compose[@]}" up -d certbot
 "${compose[@]}" up -d --wait postgres backend nginx
 nginx_id=$("${compose[@]}" ps -q nginx)
-docker inspect "$HOSTNAME" | jq -e '.[0].NetworkSettings.Networks | has("oss-hub_default") or has("oss-hub_edge") | not' >/dev/null
+docker inspect "$HOSTNAME" | jq -e '.[0].NetworkSettings.Networks | has("oss-hub_default") or has("oss-hub-edge") | not' >/dev/null
 bash "$repo/deploy/edge/edge-handoff.sh" --health 1
 printf '8 GATEWAY_TLS=ok (certificate identity and authenticated health from outside the app networks)\n'
 node "$repo/deploy/jenkins-controller/fixture/frontend.cjs" "$SSL_CERT_FILE" "$work/fail-once" "$OSS_HUB_EDGE_CONNECT" &
