@@ -229,6 +229,71 @@ test('webhook filter accepts only published releases and main pushes', () => {
   );
 });
 
+test('controller seed declares the same parameters and triggers as the Jenkinsfiles', () => {
+  // JCasC rewrites each job on every controller start, so a trigger that only
+  // the Jenkinsfile declares disappears until the next build.
+  const casc = readFileSync(
+    join(root, 'deploy/jenkins-controller/casc/jenkins.yaml'),
+    'utf8',
+  );
+  const trigger = jenkinsfile.match(/GenericTrigger\((.*)\)\n/)[1];
+  const variables = [
+    ...trigger.matchAll(
+      /\[key: '([^']+)', value: '([^']+)', defaultValue: '([^']*)'\]/g,
+    ),
+  ];
+  assert.equal(variables.length, 3);
+  for (const [, key, value, fallback] of variables) {
+    assert.ok(
+      casc.includes(
+        `genericVariable { key('${key}'); value('${value}'); defaultValue('${fallback}') }`,
+      ),
+      key,
+    );
+  }
+  const headers = [
+    ...trigger.matchAll(/\[key: '([^']+)', regexpFilter: '([^']*)'\]/g),
+  ];
+  assert.equal(headers.length, 2);
+  for (const [, key, filter] of headers) {
+    assert.ok(
+      casc.includes(
+        `genericHeaderVariable { key('${key}'); regexpFilter('${filter}') }`,
+      ),
+      key,
+    );
+  }
+  assert.equal(
+    casc.match(/genericVariable \{/g).length +
+      casc.match(/genericHeaderVariable \{/g).length,
+    variables.length + headers.length,
+  );
+  for (const name of [
+    'regexpFilterText',
+    'regexpFilterExpression',
+    'tokenCredentialId',
+    'causeString',
+  ]) {
+    const value = trigger.match(new RegExp(`${name}: '([^']*)'`))[1];
+    assert.ok(casc.includes(`${name}('${value}')`), name);
+  }
+  const flags = [...trigger.matchAll(/(\w+): (true|false)/g)];
+  assert.equal(flags.length, 3);
+  for (const [, name, value] of flags) {
+    assert.ok(casc.includes(`${name}(${value})`), name);
+  }
+  const [, param, fallback, description] = jenkinsfile.match(
+    /booleanParam\(name: '([^']+)', defaultValue: (true|false), description: '([^']*)'\)/,
+  );
+  assert.ok(
+    casc.includes(`booleanParam('${param}', ${fallback}, '${description}')`),
+  );
+  const edgeWatch = readFileSync(join(root, 'Jenkinsfile.edge-watch'), 'utf8');
+  const [, spec] = edgeWatch.match(/cron\('([^']+)'\)/);
+  assert.ok(casc.includes(`cron { spec('${spec}') }`));
+  assert.doesNotMatch(cleanupJenkinsfile, /triggers \{/);
+});
+
 test('classification defaults to VERIFY and MANUAL needs a user cause and a Boolean false', () => {
   assert.match(
     jenkinsfile,
