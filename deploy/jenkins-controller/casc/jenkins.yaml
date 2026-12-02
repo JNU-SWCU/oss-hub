@@ -75,13 +75,55 @@ unclassified:
       useTls: '${smtp_tls}'
       credentialsId: oss-hub-smtp
 jobs:
-  - script: >
+  # JCasC reruns this seed on every controller start and rewrites each job's
+  # config.xml. Declare the job-level parameters and triggers here as well as
+  # in the Jenkinsfiles, so a restart never drops the webhook or timer trigger.
+  # release-trigger.test.mjs keeps both copies identical.
+  - script: |
       [
         'oss-hub-release-cd': 'Jenkinsfile',
         'oss-hub-cleanup': 'Jenkinsfile.cleanup',
         'oss-hub-edge-watch': 'Jenkinsfile.edge-watch'
       ].each { name, pipeline ->
         pipelineJob(name) {
+          if (name == 'oss-hub-release-cd') {
+            parameters {
+              booleanParam('VERIFY_ONLY', true, '해제하면 live latest release 를 배포합니다. 기본값은 검증만 합니다.')
+            }
+            properties {
+              pipelineTriggers {
+                triggers {
+                  GenericTrigger {
+                    genericVariables {
+                      genericVariable { key('WEBHOOK_REF'); value('$.ref'); defaultValue('none') }
+                      genericVariable { key('WEBHOOK_ACTION'); value('$.action'); defaultValue('none') }
+                      genericVariable { key('WEBHOOK_RELEASE_TAG'); value('$.release.tag_name'); defaultValue('none') }
+                    }
+                    genericHeaderVariables {
+                      genericHeaderVariable { key('X-GitHub-Event'); regexpFilter('') }
+                      genericHeaderVariable { key('X-GitHub-Delivery'); regexpFilter('') }
+                    }
+                    regexpFilterText('$x_github_event $WEBHOOK_REF $WEBHOOK_ACTION')
+                    regexpFilterExpression('^(release none published|push refs/heads/main none)$')
+                    tokenCredentialId('oss-hub-release-webhook-token')
+                    causeString('GitHub webhook')
+                    silentResponse(true)
+                    printContributedVariables(false)
+                    printPostContent(false)
+                  }
+                }
+              }
+            }
+          }
+          if (name == 'oss-hub-edge-watch') {
+            properties {
+              pipelineTriggers {
+                triggers {
+                  cron { spec('H 6 * * *') }
+                }
+              }
+            }
+          }
           definition {
             cpsScm {
               scm {

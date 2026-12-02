@@ -71,6 +71,13 @@ assert_job_sources() {
     grep -Fq "<scriptPath>${paths[i]}</scriptPath>" "$root/job.xml" || return
     ! grep -q '<credentialsId>' "$root/job.xml" || return 1
   done
+  # The seed rewrites config.xml on every start; triggers must survive without a build.
+  request "$api/job/oss-hub-release-cd/config.xml" > "$root/job.xml"
+  grep -Fq '<org.jenkinsci.plugins.gwt.GenericTrigger' "$root/job.xml" || return
+  grep -Fq '<tokenCredentialId>oss-hub-release-webhook-token</tokenCredentialId>' "$root/job.xml" || return
+  grep -Fq '<name>VERIFY_ONLY</name>' "$root/job.xml" || return
+  request "$api/job/oss-hub-edge-watch/config.xml" > "$root/job.xml"
+  grep -Fq '<spec>H 6 * * *</spec>' "$root/job.xml" || return
 }
 
 "${compose[@]}" build
