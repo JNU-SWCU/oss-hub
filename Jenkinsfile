@@ -161,6 +161,15 @@ node "$CONTROLLER_DIR/deploy/jenkins/probe-release-state.mjs" "$RELEASE_TAG" "$R
           if (fields[0] == 'noop' || env.DEPLOY_EVENT == 'VERIFY') {
             return
           }
+          // An edge rollback leaves deploy-hold so the still-latest release is not redeployed
+          // until an operator has fixed the cause and removed the file.
+          if (sh(returnStatus: true, script: 'test -e /var/lib/oss-hub/runtime/deploy-hold') == 0) {
+            echo 'DEPLOY_HOLD'
+            currentBuild.description = "${env.DEPLOY_EVENT} ${env.RELEASE_TAG} deploy-hold (running ${env.PREV_TAG}) delivery=${env.x_github_delivery ?: '-'}"
+            currentBuild.result = 'UNSTABLE'
+            env.RELEASE_HOLD = 'true'
+            return
+          }
           if (env.DEPLOY_EVENT == 'RELEASE') {
             def backoff = sh(returnStatus: true, script: '''#!/usr/bin/env bash
 set -euo pipefail
@@ -180,7 +189,7 @@ failed=/var/lib/oss-hub/runtime/release-poll/failed
       }
     }
     stage('main 이미지 미리 빌드') {
-      when { expression { env.DEPLOY_NOOP == 'true' && env.DEPLOY_EVENT != 'VERIFY' && env.RELEASE_STALE != 'true' && env.RELEASE_BACKOFF != 'true' } }
+      when { expression { env.DEPLOY_NOOP == 'true' && env.DEPLOY_EVENT != 'VERIFY' && env.RELEASE_STALE != 'true' && env.RELEASE_BACKOFF != 'true' && env.RELEASE_HOLD != 'true' } }
       steps {
         script {
           def prebuild = 0
@@ -226,7 +235,6 @@ git -C "$RELEASE_SOURCE" fetch --quiet "$CONTROLLER_DIR" "$RELEASE_SHA"
 git -C "$RELEASE_SOURCE" checkout --detach --force "$RELEASE_SHA"
 git -C "$RELEASE_SOURCE" clean -ffd
 test "$(git -C "$RELEASE_SOURCE" rev-parse HEAD)" = "$RELEASE_SHA"
-diff -u "$RELEASE_SOURCE/deploy/host-nginx/oss-hub.conf" /etc/nginx/conf.d/oss-hub.conf
 '''
           env.CANDIDATE_COMPOSE = sh(script: '''#!/usr/bin/env bash
 set -euo pipefail
@@ -440,10 +448,11 @@ export SUBMISSION_FILE_S3_ACCESS_KEY_ID="${R2_STORAGE_ACCESS_KEY_ID:?}"
 export SUBMISSION_FILE_S3_SECRET_ACCESS_KEY="${R2_STORAGE_SECRET_ACCESS_KEY:?}"
 export GITHUB_COLLECTION_APP_PRIVATE_KEY_SOURCE="$STAGED_KEY_GENERATION/collection.pem"
 export GITHUB_OPERATIONS_APP_PRIVATE_KEY_SOURCE="$STAGED_KEY_GENERATION/operations.pem"
+export OSS_HUB_NGINX_CONF_DIR="${OSS_HUB_NGINX_CONF_DIR:-/var/lib/oss-hub/runtime/nginx}"
 compose=(docker compose -p oss-hub -f "$CANDIDATE_COMPOSE" --env-file "$OSS_HUB_ENV_FILE")
+"${compose[@]}" pull --quiet postgres nginx certbot
+bash "$CONTROLLER_DIR/deploy/jenkins/activate-release.sh" --preflight
 bash "$CONTROLLER_DIR/deploy/jenkins/prisma-migrate-deploy.sh" -- "${compose[@]}" run --rm --no-deps -T backend
-"${compose[@]}" pull --quiet postgres nginx
-"${compose[@]}" run --rm --no-deps nginx nginx -t
 '''
         }
       }

@@ -1,0 +1,16 @@
+[Unit]
+Description=OSS Hub edge socket for the Jenkins webhook
+# The listener needs docker0, so it starts after Docker; default socket ordering
+# (Before=sockets.target) would form a boot cycle with docker.service.
+DefaultDependencies=no
+Requires=docker.service oss-hub-jenkins-bridge-fw.service
+After=docker.service oss-hub-jenkins-bridge-fw.service
+Before=shutdown.target
+Conflicts=shutdown.target
+
+[Socket]
+ListenStream=172.17.0.1:18080
+FreeBind=no
+
+[Install]
+WantedBy=multi-user.target

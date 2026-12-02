@@ -5,8 +5,6 @@ umask 077
 helpers="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 state_tool="$helpers/user-consolidation-watchdog-state.mjs"
 root="${UC_STATE_ROOT:-/var/lib/oss-hub/user-consolidation}"
-driver_unit=oss-hub-user-consolidation-driver.service
-watchdog_unit=oss-hub-user-consolidation-watchdog.service
 fail() { printf 'FAIL_CLOSED %s\n' "$1" >&2; exit 1; }
 
 root="$(node "$helpers/user-consolidation-watchdog-access.mjs" "$root" "${UC_ISOLATED_HOST:-0}")" || exit 1
@@ -57,7 +55,7 @@ verify_prebuilt() {
 load_run() {
   run="$(cd -P "${1:?durable run directory required}" && pwd -P)"
   [[ "$run" == "$root"/* ]] || fail untrusted-run
-  # context.sh is written by prepare in the root-owned, mode-0700 durable bundle.
+  # Prior host-edge releases wrote context.sh in the root-owned durable bundle.
   source "$run/context.sh"
   root="$(node "$helpers/user-consolidation-watchdog-access.mjs" "$UC_STATE_ROOT" "${UC_ISOLATED_HOST:-0}")" || return 1
   [[ "$run" == "$root"/* ]] || fail untrusted-run
@@ -140,69 +138,9 @@ execute() {
 }
 
 prepare() {
-  : "${RELEASE_SOURCE:?}" "${PREVIOUS_STATE:?}" "${PREVIOUS_KEY_IDENTITY:?}" "${OSS_HUB_ENV_FILE:?}"
-  : "${CANDIDATE_COMPOSE:?}" "${STAGED_KEY_GENERATION:?}" "${RELEASE_SHA:?}" "${RELEASE_TAG:?}" "${SECRETS_DIR:?}"
-  [[ "$EUID" == 0 ]] || fail root-host-service-required
-  [[ "$root" == /* && "$root" != "$RELEASE_SOURCE"* ]] || fail durable-root-required
-  for command in systemctl systemd-run systemd-id128 timeout flock node jq docker nginx; do
-    command -v "$command" >/dev/null || fail "missing:$command"
-  done
-  local candidate_id rehearsal_file="${UC_REHEARSAL_RECEIPT:-/etc/oss-hub/user-consolidation-rehearsal.json}" bound
-  candidate_id="$(verify_prebuilt)"
-  mkdir -p "$root"
-  chmod 700 "$root"
-  exec 9>"$root/migration.lock"
-  flock -n 9 || fail migration-lock-held
-  guard
-  [[ "$(detect)" == required ]] || fail migration-not-required
-  [[ "$(systemctl is-enabled "$watchdog_unit")" == enabled ]] || fail boot-watchdog-required
-  [[ "$(systemctl show "$watchdog_unit" -p User --value)" == root ]] || fail root-watchdog-required
-  [[ "$(systemctl show "$watchdog_unit" -p Type --value)" == notify ]] || fail notify-watchdog-required
-  [[ "$(systemctl show "$watchdog_unit" -p KillMode --value)" == control-group ]] || fail watchdog-cgroup-required
-  systemctl show "$watchdog_unit" -p ExecStart --value | grep -F "$root/watchdog.sh --watch $root" >/dev/null || fail watchdog-exec-mismatch
-  bound="$(jq -er .recoverySeconds "$rehearsal_file")"
-  run="$(mktemp -d "$root/run.XXXXXXXX")"
-  mkdir "$run/helpers" "$run/sql" "$run/candidate" "$run/previous"
-  cp "$helpers"/user-consolidation-{migrate.sh,watchdog*.sh,watchdog-state.mjs,watchdog-access.mjs} "$run/helpers/"
-  cp "$RELEASE_SOURCE/deploy/jenkins/user-consolidation/"* "$run/sql/"
-  cp "$rehearsal_file" "$run/rehearsal.json"
-  cp "$RELEASE_SOURCE/deploy/host-nginx/oss-hub.conf" "$run/expected-host-nginx.conf"
-  cp "$PREVIOUS_STATE" "$run/previous-state.json"
-  cp "$PREVIOUS_KEY_IDENTITY" "$run/previous-keys.json"
-  cp -R "$(dirname "$CANDIDATE_COMPOSE")/." "$run/candidate/"
-  cp -R "$(dirname "$(jq -er .compose "$PREVIOUS_STATE")")/deploy" "$run/previous/"
-  cp "$(jq -er .compose "$PREVIOUS_STATE")" "$run/previous/compose.yml"
-  cp "$OSS_HUB_ENV_FILE" "$run/candidate.env"
-  printf '\nSUBMISSION_FILE_S3_ACCESS_KEY_ID=%s\nSUBMISSION_FILE_S3_SECRET_ACCESS_KEY=%s\n' \
-    "${R2_STORAGE_ACCESS_KEY_ID:?}" "${R2_STORAGE_SECRET_ACCESS_KEY:?}" >>"$run/candidate.env"
-  export UC_STATE_ROOT="$root" UC_RUN="$run" RELEASE_TAG RELEASE_SHA SECRETS_DIR STAGED_KEY_GENERATION
-  export PREV_POSTGRES_ID="$(jq -er .postgresId "$PREVIOUS_STATE")"
-  for variable in UC_STATE_ROOT UC_RUN RELEASE_TAG RELEASE_SHA SECRETS_DIR STAGED_KEY_GENERATION PREV_POSTGRES_ID; do
-    printf 'export %s=%q\n' "$variable" "${!variable}"
-  done >"$run/context.sh"
-  if ! timeout -k 5 120 bash "$run/helpers/user-consolidation-watchdog-host.sh" prepare "$run"; then
-    timeout -k 5 20 docker rm -f oss-hub-uc-capability oss-hub-uc-artifact oss-hub-uc-nginx-check >/dev/null 2>&1 ||
-      printf 'PREPARE_CLEANUP_FAILED: inspect named preparation containers\n' >&2
-    fail preparation-failed-before-fence
-  fi
-  [[ "$(verify_prebuilt "$run/rehearsal.json" "$run/previous-state.json")" == "$candidate_id" ]] || fail candidate-image-mismatch
-  [[ "$(jq -er .services.backend.image "$run/candidate-image.json")" == "$candidate_id" ]] || fail candidate-image-mismatch
-  node "$state_tool" init "$run" "$(systemd-id128 boot-id)" "$bound" \
-    "$(jq -n --slurpfile old "$PREVIOUS_STATE" --slurpfile manifest "$run/sql/manifest.json" --slurpfile image "$run/candidate-image.json" --arg sha "$RELEASE_SHA" '{previous:$old[0],manifest:$manifest[0],candidateSha:$sha,candidateImageId:$image[0].services.backend.image}')"
-  sync -f "$run"
-  cp "$helpers/user-consolidation-watchdog.sh" "$root/watchdog.sh"
-  ln -s "$run" "$root/active.next"
-  mv -Tf "$root/active.next" "$root/active"
-  sync -f "$root"
-  # Type=notify returns only after the independent process has persisted its armed receipt.
-  timeout -k 5 20 systemctl restart "$watchdog_unit"
-  node "$state_tool" check-armed "$run" "$(systemd-id128 boot-id)"
-  flock -u 9
-  exec 9>&-
-  systemd-run --unit="${driver_unit%.service}" --collect --wait --pipe \
-    --setenv="UC_STATE_ROOT=$root" \
-    --property=Type=exec --property=KillMode=control-group --property=TimeoutStopSec=5 \
-    --property=RuntimeMaxSec=1800 /bin/bash "$run/helpers/user-consolidation-migrate.sh" --execute "$run"
+  # Continue to detect and guard durable runs, but this release no longer ships
+  # the host vhost that a new fenced run depends on.
+  fail USER_CONSOLIDATION_REQUIRES_HOST_EDGE
 }
 
 case "${1:-}" in

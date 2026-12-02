@@ -96,6 +96,16 @@ test('H4 recovery accepts the canonical path inside the same trusted root', (t) 
   assert.equal(f.receipt().phase, 'ROLLED_BACK');
 });
 
+test('compose edge declines new fenced runs without changing existing watchdog state', (t) => {
+  const f = lifecycle(t);
+  const before = f.receipt();
+  const result = f.command('user-consolidation-migrate.sh', '--rehearsal');
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /USER_CONSOLIDATION_REQUIRES_HOST_EDGE/);
+  assert.deepEqual(f.receipt(), before);
+  assert.deepEqual(f.read().writes, []);
+});
+
 for (const entry of ['--guard', '--detect', '--start']) {
   test(`H4 ${entry} refuses inaccessible state instead of treating it as absent`, (t) => {
     const root = mkdtempSync(join(tmpdir(), 'uc-permission-'));

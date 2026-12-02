@@ -112,7 +112,9 @@ try {
     const service = labels['com.docker.compose.service'];
     if (
       labels['com.docker.compose.project'] !== 'oss-hub' ||
-      !['postgres', 'backend', 'nginx', 'mail-worker'].includes(service)
+      !['postgres', 'backend', 'nginx', 'mail-worker', 'certbot'].includes(
+        service,
+      )
     )
       fail('invalid service inventory');
     if (services[service])
@@ -122,6 +124,15 @@ try {
     services[service] = container;
   }
   for (const container of Object.values(services)) {
+    if (container === services.certbot) {
+      if (
+        !/^[a-f0-9]{64}$/.test(
+          container.Config.Labels['com.docker.compose.config-hash'] ?? '',
+        )
+      )
+        fail('missing certbot definition hash');
+      continue; // Certificate freshness and health are not a release gate.
+    }
     const state = container.State;
     if (
       !state.Running ||
@@ -286,6 +297,14 @@ try {
         files.map((name) => [name, hash(join(nginx, name))]),
       ),
     });
+    const hasCertbot = /^  certbot:\s*$/m.test(
+      readFileSync(paths[0].compose, 'utf8'),
+    );
+    same(
+      Boolean(services.certbot),
+      hasCertbot,
+      'certbot inventory differs from release compose',
+    );
     if (mode === '--capture') {
       const expectedFiles = run('git', [
         '-C',

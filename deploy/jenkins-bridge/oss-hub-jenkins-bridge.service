@@ -1,0 +1,12 @@
+[Unit]
+Description=Forward the OSS Hub edge socket to loopback Jenkins
+Requires=oss-hub-jenkins-bridge.socket
+After=oss-hub-jenkins-bridge.socket
+
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd 127.0.0.1:8080
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictAddressFamilies=AF_UNIX AF_INET

@@ -1,0 +1,47 @@
+pipeline {
+  agent {
+    node {
+      label 'oss-hub-production'
+      customWorkspace '/var/lib/oss-hub/edge-rollback-controller'
+    }
+  }
+  options {
+    disableConcurrentBuilds()
+    skipDefaultCheckout(true)
+    buildDiscarder(logRotator(numToKeepStr: '50'))
+    // A queued rollback waits for an admitted release to finish; deploy-hold then stops new ones.
+    lock('oss-hub-host')
+  }
+  parameters {
+    string(name: 'PROTECT_RECORD', defaultValue: '', trim: true, description: '되돌릴 edge 인계 기록 파일 이름 (예: edge-handoff-<run>.json)')
+  }
+  stages {
+    stage('edge 원복') {
+      steps {
+        script {
+          if (!(params.PROTECT_RECORD ==~ /^edge-handoff-[A-Za-z0-9]+\.json$/)) {
+            error('PROTECT_RECORD는 edge-handoff-<run>.json 형식이어야 합니다.')
+          }
+        }
+        checkout scm
+        withCredentials([
+          file(credentialsId: 'oss-hub-production-env', variable: 'OSS_HUB_ENV_FILE'),
+          usernamePassword(credentialsId: 'oss-hub-r2-s3-credentials', usernameVariable: 'R2_STORAGE_ACCESS_KEY_ID', passwordVariable: 'R2_STORAGE_SECRET_ACCESS_KEY'),
+        ]) {
+          withEnv(['OSS_HUB_JENKINS_HOST_LOCK=1']) {
+            sh 'bash deploy/edge/edge-rollback.sh "$PROTECT_RECORD"'
+          }
+        }
+      }
+    }
+  }
+  post {
+    always {
+      emailext(
+        to: '$DEFAULT_RECIPIENTS',
+        subject: "[oss-hub] edge 원복 ${currentBuild.currentResult} #${env.BUILD_NUMBER}",
+        body: "edge 원복 실행이 ${currentBuild.currentResult}로 끝났습니다. deploy-hold는 원인을 고친 뒤 운영자가 지웁니다.\nJob: ${env.JOB_NAME} #${env.BUILD_NUMBER}\n콘솔 로그: ${env.BUILD_URL}console",
+      )
+    }
+  }
+}

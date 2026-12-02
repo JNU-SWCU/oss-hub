@@ -16,6 +16,10 @@ cleanup() {
 trap cleanup EXIT
 mkdir "$OSS_HUB_NGINX_CONF_DIR"
 cp "$here/../nginx/nginx.conf" "$OSS_HUB_NGINX_CONF_DIR/"
+certificate_dir="$work/certs/live/origin.jnu-oss-hub.com"
+mkdir -p "$certificate_dir"
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=origin.jnu-oss-hub.com' \
+  -keyout "$certificate_dir/privkey.pem" -out "$certificate_dir/fullchain.pem" >/dev/null 2>&1
 cat > "$work/compose.yml" <<'YAML'
 services:
   backend:
@@ -32,9 +36,11 @@ services:
       retries: 10
   nginx:
     image: nginx:1.27-alpine
-    ports: ['127.0.0.1::80']
+    ports: ['127.0.0.1::8081']
+    extra_hosts: ['jenkins-bridge:127.0.0.1']
     volumes:
       - ./nginx:/etc/nginx/conf.d:ro
+      - ./certs:/etc/letsencrypt:ro
 YAML
 cat > "$work/app.cjs" <<'JS'
 const http = require('node:http');
@@ -89,7 +95,7 @@ wait_backend "$old"
 write_upstream "$old"
 "${compose[@]}" up -d --no-deps nginx
 nginx_id="$("${compose[@]}" ps -q nginx)"
-origin="http://$("${compose[@]}" port nginx 80)"
+origin="http://$("${compose[@]}" port nginx 8081)"
 export NGINX_HEALTH_URL="$origin/api/v1/health"
 expected="$(upstream_address "$old")"
 wait_nginx_health "$expected" 20

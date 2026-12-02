@@ -11,6 +11,7 @@ import {
   symlinkSync,
   statSync,
   chmodSync,
+  existsSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
@@ -22,6 +23,7 @@ import { createHash } from 'node:crypto';
 const helpers = dirname(fileURLToPath(import.meta.url));
 const oldId = `sha256:${'1'.repeat(64)}`;
 const newId = `sha256:${'2'.repeat(64)}`;
+const composeFixture = 'services:\n  certbot:\n    image: synthetic\n';
 const fakeDocker = String.raw`#!/usr/bin/env node
 const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');
 const a = process.argv.slice(2), root = process.env.FIXTURE;
@@ -45,7 +47,8 @@ else if (a[0] === 'inspect') {
   if (state.failure === 'inspect') process.exit(41);
   const c = state.containers[a.at(-1)];
   if (!c) process.exit(41);
-  if (a[2] === '{{.Created}}') output(c.Created ?? '2026-01-01T00:00:00.000000000Z');
+  if (a[2]?.includes('com.docker.compose.config-hash')) output(c.Config.Labels['com.docker.compose.config-hash'] ?? '');
+  else if (a[2] === '{{json .HostConfig.PortBindings}}') output('{}');
   else if (a[1] === '-f') output(c.State.Running + ':' + (c.State.Running ? 1 : 0));
   else output([c]);
   if (c.State.Health.Status === 'starting' && state.failure !== 'interrupted') { c.State.Health.Status = 'healthy'; save(); }
@@ -56,7 +59,6 @@ else if (a[0] === 'inspect') {
     if (a[2] === 'sh') output(String(state.workerPid || 1));
     else if (a.at(-1) === '-t') {
       if (['nginx','diagnostic'].includes(state.failure) && target() === 'backend-new') process.exit(48);
-      if (state.failure === 'migration-nginx' && a[1] === 'nginx-replacement') process.exit(48);
     } else if (a.at(-1) === 'reload') {
       state.workerPid = (state.workerPid || 1) + 1;
       state.upstream = target();
@@ -106,34 +108,13 @@ else if (a[0] === 'inspect') {
   if (a[index] === '-f') { files.push(a[index+1]); index += 2; }
   if (a[index] !== '--env-file') process.exit(43);
   const compose = files[0], op = a[index+2], tag = process.env.IMAGE_TAG, candidate = tag === 'v1.1.0';
-  if (op === 'up') {
+  if (op === 'config') {
+    if (a.includes('--hash')) output(a.at(-1) + ' ' + 'a'.repeat(64));
+    else output({services:{nginx:{image:'synthetic-nginx'}}});
+  } else if (op === 'up') {
     if (!a.includes('--no-deps')) process.exit(44);
     const service = a.at(-1);
-    if (service === 'nginx') {
-      if (!a.includes('--force-recreate')) process.exit(44);
-      if (candidate && ['migration-original', 'migration-nginx'].includes(state.failure)) {
-        state.originalNginx = structuredClone(state.containers.nginx);
-        const replacement = structuredClone(state.originalNginx);
-        replacement.Id = 'nginx-replacement';
-        replacement.Created = '2026-01-01T00:00:01.000000000Z';
-        replacement.Mounts[0].Source = process.env.OSS_HUB_NGINX_CONF_DIR;
-        if (state.failure === 'migration-nginx') delete state.containers.nginx;
-        else replacement.State.Running = false;
-        state.containers[replacement.Id] = replacement;
-        save();
-        process.exit(state.failure === 'migration-original' ? 46 : 0);
-      }
-      if (!state.containers.nginx) {
-        if (state.containers['nginx-replacement']) process.exit(44);
-        state.containers.nginx = { ...state.originalNginx, Created: '2026-01-01T00:00:02.000000000Z' };
-      }
-      state.containers.nginx.Mounts[0].Source = process.env.OSS_HUB_NGINX_CONF_DIR;
-      state.containers.nginx.Config.Labels['com.docker.compose.project.config_files'] = files.join(',');
-      state.containers.nginx.Config.Labels['com.docker.compose.project.working_dir'] = path.dirname(compose);
-      state.upstream = target();
-      save();
-      process.exit(0);
-    }
+    if (service === 'nginx' || service === 'certbot') process.exit(44);
     if (!candidate && state.failure === 'recovery') process.exit(45);
     if (!candidate && state.failure === 'recovery-key-drift') fs.writeFileSync(path.join(root,'secrets/old/collection.pem'), 'synthetic changed during recovery');
     const reference = files.length === 2 ? JSON.parse(fs.readFileSync(files[1])).services.backend.image : 'oss-hub-backend:'+tag;
@@ -191,7 +172,8 @@ else if (a[0] === 'inspect') {
   } else if (op === 'rm' && a.at(-1) === 'mail-worker') {
     delete state.containers['mail-worker']; save();
   } else process.exit(49);
-} else process.exit(50);
+} else if (a[0] === 'run' && a.at(-1) === '-t') process.exit(state.failure === 'candidate-nginx-syntax' ? 48 : 0);
+else process.exit(50);
 `;
 const fakeCurl = String.raw`#!/usr/bin/env node
 const fs=require('node:fs'), path=require('node:path');
@@ -251,7 +233,7 @@ function fixture(t) {
   git('config', 'user.name', 'fixture');
   git('config', 'user.email', 'fixture@example.test');
   mkdirSync(join(source, 'deploy/nginx'), { recursive: true });
-  writeFileSync(join(source, 'compose.yml'), 'services: synthetic\n');
+  writeFileSync(join(source, 'compose.yml'), composeFixture);
   writeFileSync(
     join(source, 'deploy/nginx/default.conf'),
     'previous configuration\n',
@@ -289,7 +271,7 @@ function fixture(t) {
     'oss-hub-backend:v1.1.0': image('v1.1.0', candidateSha, newId),
   };
   const containers = Object.fromEntries(
-    ['postgres', 'backend', 'nginx'].map((service) => [
+    ['postgres', 'backend', 'nginx', 'certbot'].map((service) => [
       service,
       {
         Id: service,
@@ -302,6 +284,7 @@ function fixture(t) {
           Labels: {
             'com.docker.compose.project': 'oss-hub',
             'com.docker.compose.service': service,
+            'com.docker.compose.config-hash': 'a'.repeat(64),
             'com.docker.compose.project.config_files': join(
               previous,
               'compose.yml',
@@ -358,10 +341,31 @@ function fixture(t) {
     }),
   );
   writeFileSync(join(root, 'ledger.jsonl'), '');
+  const edge = join(root, 'edge');
+  const live = join(edge, 'letsencrypt/live/origin.jnu-oss-hub.com');
+  for (const path of [live, join(edge, 'bin'), join(edge, 'www')])
+    mkdirSync(path, { recursive: true });
+  writeFileSync(join(edge, 'origin-health.curl'), 'fixture', { mode: 0o600 });
+  writeFileSync(join(edge, 'oss-hub-origin.htpasswd'), 'fixture');
+  writeFileSync(join(edge, 'bin/edge-reload'), 'fixture', { mode: 0o755 });
+  writeFileSync(join(live, 'fullchain.pem'), 'fixture');
+  writeFileSync(join(live, 'privkey.pem'), 'fixture', { mode: 0o600 });
   for (const [name, content] of [
     ['docker', fakeDocker],
     ['curl', fakeCurl],
     ['mv', fakeMv],
+    [
+      'flock',
+      '#!/bin/sh\nprintf \'{"command":"flock","args":["%s"]}\\n\' "$*" >> "$FIXTURE/ledger.jsonl"\n',
+    ],
+    [
+      'stat',
+      '#!/bin/sh\ncase "$2" in %u) echo 0;; %a) if [ "${3##*/}" = origin-health.curl ] || [ "${3##*/}" = privkey.pem ]; then echo 600; else echo 644; fi;; *) exit 1;; esac\n',
+    ],
+    [
+      'openssl',
+      '#!/bin/sh\ncase "$1" in s_client) [ "${EDGE_CERT_FIXTURE:-}" != expired ] || exit 1; echo fixture;; x509) if [ "$2" = -noout ]; then read -r _; fi; if [ "$2" = -in ] && [ "$3" != "" ] && [ "$4" = -checkend ] && [ "${EDGE_CERT_FIXTURE:-}" = short ]; then exit 1; fi; echo fixture-fingerprint;; *) exit 1;; esac\n',
+    ],
   ])
     writeFileSync(join(bin, name), content, { mode: 0o755 });
   const env = {
@@ -375,6 +379,8 @@ function fixture(t) {
     SECRETS_DIR: secrets,
     OSS_HUB_ENV_FILE: join(root, 'env'),
     OSS_HUB_NGINX_CONF_DIR: join(root, 'runtime', 'nginx'),
+    OSS_HUB_RUNTIME_DIR: join(root, 'runtime'),
+    OSS_HUB_EDGE_DIR: edge,
     RELEASE_TAG: 'v1.1.0',
     RELEASE_SHA: candidateSha,
     RELEASE_SOURCE: source,
@@ -464,7 +470,13 @@ function fixture(t) {
         sha,
         ...args,
       ]),
-    capture() {
+    capture({ legacy = false } = {}) {
+      if (
+        !legacy &&
+        this.state().containers.nginx.Mounts[0].Source !==
+          env.OSS_HUB_NGINX_CONF_DIR
+      )
+        useStableNginx(this);
       const r = this.probe(
         'v1.1.0',
         candidateSha,
@@ -731,6 +743,7 @@ for (const drift of ['hash', 'path'])
       );
     } else {
       pinPrevious(f, 'previous');
+      useStableNginx(f);
     }
     const r = f.probe(
       'v1.0.0',
@@ -1049,6 +1062,36 @@ test('activation smokes the origin the running backend serves', (t) => {
   );
 });
 
+for (const failure of [null, 'smoke']) {
+  test(`valid certificate near expiry does not block ${failure ? 'recovery' : 'activation'}`, (t) => {
+    const f = fixture(t);
+    f.capture();
+    if (failure)
+      f.change((state) => {
+        state.failure = failure;
+      });
+    const result = f.invoke('bash', [join(helpers, 'activate-release.sh')], {
+      EDGE_CERT_FIXTURE: 'short',
+    });
+    assert.equal(result.status, failure ? 1 : 0, result.stderr);
+    assert.match(result.stderr, /CERT_EXPIRY_WARNING/);
+    if (failure) assert.match(result.stderr, /RECOVERY=ok/);
+    else assert.match(result.stdout, /ACTIVATION=ok/);
+  });
+}
+
+test('release smoke rejects an expired serving certificate before issuing HTTP probes', (t) => {
+  const f = fixture(t);
+  const result = f.invoke('bash', [join(helpers, 'smoke-release.sh')], {
+    EDGE_CERT_FIXTURE: 'expired',
+    CHECK_EDGE_CERTIFICATE: '1',
+    PUBLIC_ORIGIN: 'https://public.example.test',
+  });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /invalid or mismatched serving certificate/);
+  assert.deepEqual(f.ledger(), []);
+});
+
 const isBackendUp = ({ args = [] }) =>
   args.includes('up') && args.at(-1) === 'backend';
 const isNginxUp = ({ args = [] }) =>
@@ -1070,111 +1113,72 @@ function useStableNginx(f) {
   });
 }
 
-test('legacy nginx mount migrates once with only the previous verified backend available', (t) => {
+test('edge activation cannot replace a nonstable nginx mount', (t) => {
   const f = fixture(t);
-  f.capture();
+  f.capture({ legacy: true });
   const r = f.activate();
-  assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /NGINX_MOUNT_MIGRATION/);
-  assert.match(r.stdout, /ACTIVATION=ok/);
-  const s = f.state();
-  assert.equal(s.containers['backend-new'].Image, newId);
-  assert.equal(
-    s.containers.nginx.Mounts[0].Source,
-    f.env.OSS_HUB_NGINX_CONF_DIR,
-  );
-  assert.equal(
-    realpathSync(join(f.secrets, 'current')),
-    join(f.secrets, 'new'),
-  );
-  assert.equal(
-    readFileSync(join(f.previous, 'deploy/nginx/default.conf'), 'utf8'),
-    'previous configuration\n',
-  );
-  assert.equal(
-    s.containers['backend-new'].mountedKeys.collection,
-    'synthetic new collection',
-  );
-  const calls = f.ledger();
-  assert.equal(calls.filter(isNginxUp).length, 1);
-  assert.ok(calls.findIndex(isNginxUp) < calls.findIndex(isBackendUp));
-  assert.deepEqual(
-    f
-      .ledger()
-      .filter((c) => c.bytes)
-      .map((c) => c.bytes),
-    [4194304, 4718592],
-  );
-});
-
-test('failed nginx migration restores its previous invocation without starting the candidate', (t) => {
-  const f = fixture(t);
-  f.capture();
-  f.change((s) => {
-    s.failure = 'migration-nginx';
-  });
-  const r = f.activate();
-  assert.equal(r.status, 48, r.stderr);
-  assert.match(r.stderr, /RECOVERY=ok/);
+  assert.equal(r.status, 1);
   assert.match(
-    r.stdout,
-    /NGINX_MOUNT_MIGRATION restored_previous gap_seconds=\d+/,
+    r.stderr,
+    /EDGE_DEFINITION_CHANGE_UNAPPROVED.*stable runtime path/,
   );
-  assert.equal(f.ledger().filter(isNginxUp).length, 2);
-  const calls = f.ledger();
-  const cleanup = calls.findIndex(
-    (c) => c.args?.join(' ') === 'rm -f nginx-replacement',
-  );
-  assert.ok(cleanup > calls.findIndex(isNginxUp));
-  assert.ok(cleanup < calls.findLastIndex(isNginxUp));
-  assert.ok(!calls.some((c) => c.args?.join(' ') === 'rm -f nginx'));
-  assert.equal(f.ledger().filter(isBackendUp).length, 0);
-  assert.equal(
-    f.state().containers.nginx.Mounts[0].Source,
-    join(f.previous, 'deploy/nginx'),
-  );
+  assert.ok(!f.ledger().some(isNginxUp));
+  assert.ok(!f.ledger().some(isBackendUp));
 });
 
-test('interrupted nginx recreation retires a still-running original and restores the listener', (t) => {
+test('edge definition drift fails closed without touching serving containers', (t) => {
   const f = fixture(t);
   f.capture();
   f.change((s) => {
-    s.failure = 'migration-original';
+    s.containers.nginx.Config.Labels['com.docker.compose.config-hash'] =
+      'b'.repeat(64);
   });
+  const previous = f.state();
   const r = f.activate();
-  assert.equal(r.status, 46, r.stderr);
-  assert.match(r.stderr, /RECOVERY=ok/);
-  assert.match(r.stdout, /NGINX_MOUNT_MIGRATION restored_previous/);
-  const calls = f.ledger();
-  const ups = calls.flatMap((c, i) => (isNginxUp(c) ? [i] : []));
-  const position = (args) => calls.findIndex((c) => c.args?.join(' ') === args);
-  const cleanup = position('rm -f nginx-replacement');
-  const stop = position('stop -t 30 nginx');
-  const stopped = position(
-    'inspect -f {{.State.Running}}:{{.State.Pid}} nginx',
-  );
-  const removed = position('rm nginx');
-  const syntax = position('exec nginx nginx -t');
-  const health = calls.findIndex(
-    (c) => c.command === 'curl' && c.args.includes('-D'),
-  );
-  assert.equal(ups.length, 2);
-  assert.ok(
-    ups[0] < cleanup &&
-      cleanup < stop &&
-      stop < stopped &&
-      stopped < removed &&
-      removed < ups[1] &&
-      ups[1] < syntax &&
-      syntax < health,
-  );
-  assert.equal(calls[ups[1]].args[4], join(f.previous, 'compose.yml'));
-  assert.equal(
-    f.state().containers.nginx.Mounts[0].Source,
-    join(f.previous, 'deploy/nginx'),
-  );
-  assert.equal(f.state().containers.nginx.State.Running, true);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /EDGE_DEFINITION_CHANGE_UNAPPROVED/);
+  assert.deepEqual(f.state(), previous);
+  assert.ok(!f.ledger().some(isNginxUp));
+  assert.ok(!f.ledger().some(isBackendUp));
 });
+
+for (const invalid of [false, true]) {
+  test(`isolated preflight leaves the stable mount intact when nginx -t ${invalid ? 'fails' : 'passes'}`, (t) => {
+    const f = fixture(t);
+    f.capture();
+    if (invalid)
+      f.change((state) => {
+        state.failure = 'candidate-nginx-syntax';
+      });
+    const config = join(f.env.OSS_HUB_NGINX_CONF_DIR, 'default.conf');
+    const before = {
+      bytes: readFileSync(config),
+      mtime: statSync(config).mtimeMs,
+      state: f.state(),
+    };
+    const r = f.invoke('bash', [
+      join(helpers, 'activate-release.sh'),
+      '--preflight',
+    ]);
+    assert.equal(r.status, invalid ? 48 : 0, r.stderr);
+    const run = f.ledger().find(({ args }) => args?.[0] === 'run');
+    const bind = run.args.find((arg) => arg.endsWith(':/etc/nginx/conf.d:ro'));
+    assert.ok(bind);
+    assert.notEqual(
+      bind,
+      `${f.env.OSS_HUB_NGINX_CONF_DIR}:/etc/nginx/conf.d:ro`,
+    );
+    assert.ok(!existsSync(bind.slice(0, -':/etc/nginx/conf.d:ro'.length)));
+    assert.deepEqual(
+      {
+        bytes: readFileSync(config),
+        mtime: statSync(config).mtimeMs,
+        state: f.state(),
+      },
+      before,
+    );
+  });
+}
 
 test('failed candidate inventory invokes exactly one recovery', (t) => {
   const f = fixture(t);
@@ -1210,9 +1214,14 @@ test('stable rollout verifies the new backend before draining the old one and ne
   f.capture();
   const r = f.activate();
   assert.equal(r.status, 0, r.stderr);
-  assert.doesNotMatch(r.stdout, /NGINX_MOUNT_MIGRATION/);
+  assert.doesNotMatch(r.stdout, /EDGE_HANDOFF=/);
   const calls = f.ledger();
   assert.equal(calls.filter(isNginxUp).length, 0);
+  assert.ok(
+    !calls.some(
+      ({ args }) => args?.includes('up') && args.at(-1) === 'certbot',
+    ),
+  );
   const scale = calls.findIndex(isBackendUp);
   assert.ok(calls[scale].args.includes('--no-recreate'));
   assert.ok(calls[scale].args.includes('backend=2'));
@@ -1236,6 +1245,15 @@ test('stable rollout verifies the new backend before draining the old one and ne
   const smoke = calls.findIndex(
     (c) => c.command === 'curl' && !c.args.includes('-D'),
   );
+  const locks = calls.flatMap((c, i) =>
+    c.command === 'flock' ? [{ args: c.args[0], i }] : [],
+  );
+  assert.deepEqual(
+    locks.map(({ args }) => args),
+    ['-w 600 9', '-u 9'],
+  );
+  assert.ok(health[1] < locks[0].i && locks[0].i < reload);
+  assert.ok(probe < locks[1].i && locks[1].i < stop);
   assert.ok(
     scale < health[0] &&
       health[0] < health[1] &&
@@ -1334,7 +1352,7 @@ test('post-stop recovery restores a pruned previous compose snapshot without rec
   assert.equal(f.state().containers.backend.Image, oldId);
   assert.equal(
     readFileSync(join(f.previous, 'compose.yml'), 'utf8'),
-    'services: synthetic\n',
+    composeFixture,
   );
   assert.equal(
     readFileSync(join(f.env.OSS_HUB_NGINX_CONF_DIR, 'default.conf'), 'utf8'),
@@ -1419,7 +1437,8 @@ for (const failure of [
     });
     const r = f.activate();
     assert.notEqual(r.status, 0);
-    assert.match(r.stderr, /RECOVERY=ok/);
+    assert.equal(r.stderr.match(/ACTIVATION_FAILED/g)?.length, 1);
+    assert.equal(r.stderr.match(/RECOVERY=ok/g)?.length, 1);
     assert.equal(
       r.status,
       {
