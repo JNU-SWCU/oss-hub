@@ -303,6 +303,8 @@ export SUBMISSION_FILE_S3_ACCESS_KEY_ID="${R2_STORAGE_ACCESS_KEY_ID:?}"
 export SUBMISSION_FILE_S3_SECRET_ACCESS_KEY="${R2_STORAGE_SECRET_ACCESS_KEY:?}"
 docker exec "$PREV_POSTGRES_ID" sh -c 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
             umask 077
+            # A replacement host starts without backups; create the private root before writing.
+            install -d -m 0700 "$BACKUP_DIR"
             backup_target="${BACKUP_DIR}/${RELEASE_TAG}-${BUILD_NUMBER}.sql"
             test ! -e "$backup_target"
             backup_tmp="$(mktemp "${backup_target}.XXXXXX")"

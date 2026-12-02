@@ -76,8 +76,14 @@ assert_job_sources() {
   grep -Fq '<org.jenkinsci.plugins.gwt.GenericTrigger' "$root/job.xml" || return
   grep -Fq '<tokenCredentialId>oss-hub-release-webhook-token</tokenCredentialId>' "$root/job.xml" || return
   grep -Fq '<name>VERIFY_ONLY</name>' "$root/job.xml" || return
+  grep -Fq '<defaultValue>true</defaultValue>' "$root/job.xml" || return
   request "$api/job/oss-hub-edge-watch/config.xml" > "$root/job.xml"
   grep -Fq '<spec>H 6 * * *</spec>' "$root/job.xml" || return
+  for i in "${!jobs[@]}"; do
+    request "$api/job/${jobs[i]}/config.xml" > "$root/job.xml"
+    grep -Fq 'DisableConcurrentBuildsJobProperty' "$root/job.xml" || return
+    grep -Fq "<numToKeep>${keeps[i]}</numToKeep>" "$root/job.xml" || return
+  done
 }
 
 "${compose[@]}" build
@@ -100,6 +106,7 @@ wrong=$(curl -sS -o /dev/null -w '%{http_code}' --user admin:wrong "$api/whoAmI/
 printf '2 ADMIN_AUTH=ok (wrong=%s anonymous=403)\n' "$wrong"
 jobs=(oss-hub-release-cd oss-hub-cleanup oss-hub-edge-watch)
 paths=(Jenkinsfile Jenkinsfile.cleanup Jenkinsfile.edge-watch)
+keeps=(300 100 60)
 [[ $(jq '.jobs | length' "$root/api.json") == "${#jobs[@]}" ]]
 assert_job_sources
 request "$api/pluginManager/api/json?depth=1" | jq -r '.plugins[] | select(.active and .enabled) | .shortName + ":" + .version' | LC_ALL=C sort > "$root/plugins.txt"
