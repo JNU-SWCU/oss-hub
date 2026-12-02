@@ -229,6 +229,13 @@ test('webhook filter accepts only published releases and main pushes', () => {
   );
 });
 
+test('backup stage creates the private backup root before writing', () => {
+  const body = stageBody('실행 중 PostgreSQL과 managed storage 백업');
+  const create = body.indexOf('install -d -m 0700 "$BACKUP_DIR"');
+  assert.ok(create >= 0);
+  assert.ok(create < body.indexOf('mktemp'));
+});
+
 test('controller seed declares the same parameters and triggers as the Jenkinsfiles', () => {
   // JCasC rewrites each job on every controller start, so a trigger that only
   // the Jenkinsfile declares disappears until the next build.
@@ -292,6 +299,18 @@ test('controller seed declares the same parameters and triggers as the Jenkinsfi
   const [, spec] = edgeWatch.match(/cron\('([^']+)'\)/);
   assert.ok(casc.includes(`cron { spec('${spec}') }`));
   assert.doesNotMatch(cleanupJenkinsfile, /triggers \{/);
+  assert.ok(casc.includes('disableConcurrentBuilds { abortPrevious(false) }'));
+  for (const [name, file, source] of [
+    ['oss-hub-release-cd', 'Jenkinsfile', jenkinsfile],
+    ['oss-hub-cleanup', 'Jenkinsfile.cleanup', cleanupJenkinsfile],
+    ['oss-hub-edge-watch', 'Jenkinsfile.edge-watch', edgeWatch],
+  ]) {
+    assert.match(source, /disableConcurrentBuilds\(\)/, name);
+    const [, keep] = source.match(
+      /buildDiscarder\(logRotator\(numToKeepStr: '(\d+)'\)\)/,
+    );
+    assert.ok(casc.includes(`'${name}': ['${file}', '${keep}']`), name);
+  }
 });
 
 test('classification defaults to VERIFY and MANUAL needs a user cause and a Boolean false', () => {

@@ -76,21 +76,27 @@ unclassified:
       credentialsId: oss-hub-smtp
 jobs:
   # JCasC reruns this seed on every controller start and rewrites each job's
-  # config.xml. Declare the job-level parameters and triggers here as well as
-  # in the Jenkinsfiles, so a restart never drops the webhook or timer trigger.
-  # release-trigger.test.mjs keeps both copies identical.
+  # config.xml. Declare every persisted job property (parameters, triggers,
+  # concurrency, retention) here as well as in the Jenkinsfiles, so a restart
+  # never drops one before the next build. release-trigger.test.mjs keeps both
+  # copies identical.
   - script: |
       [
-        'oss-hub-release-cd': 'Jenkinsfile',
-        'oss-hub-cleanup': 'Jenkinsfile.cleanup',
-        'oss-hub-edge-watch': 'Jenkinsfile.edge-watch'
-      ].each { name, pipeline ->
+        'oss-hub-release-cd': ['Jenkinsfile', '300'],
+        'oss-hub-cleanup': ['Jenkinsfile.cleanup', '100'],
+        'oss-hub-edge-watch': ['Jenkinsfile.edge-watch', '60']
+      ].each { name, job ->
+        def (pipeline, keep) = job
         pipelineJob(name) {
           if (name == 'oss-hub-release-cd') {
             parameters {
               booleanParam('VERIFY_ONLY', true, '해제하면 live latest release 를 배포합니다. 기본값은 검증만 합니다.')
             }
-            properties {
+          }
+          properties {
+            disableConcurrentBuilds { abortPrevious(false) }
+            buildDiscarder { strategy { logRotator { numToKeepStr(keep); daysToKeepStr(''); artifactDaysToKeepStr(''); artifactNumToKeepStr('') } } }
+            if (name == 'oss-hub-release-cd') {
               pipelineTriggers {
                 triggers {
                   GenericTrigger {
@@ -114,9 +120,7 @@ jobs:
                 }
               }
             }
-          }
-          if (name == 'oss-hub-edge-watch') {
-            properties {
+            if (name == 'oss-hub-edge-watch') {
               pipelineTriggers {
                 triggers {
                   cron { spec('H 6 * * *') }
