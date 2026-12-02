@@ -138,8 +138,7 @@ execute() {
 }
 
 prepare() {
-  # Continue to detect and guard durable runs, but this release no longer ships
-  # the host vhost that a new fenced run depends on.
+  # Detect and guard durable runs, but never start a fenced run on Compose edge.
   fail USER_CONSOLIDATION_REQUIRES_HOST_EDGE
 }
 

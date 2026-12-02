@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # Run once as root inside a fresh colima `oss-edge` VM, never on a shared daemon:
-#   sudo OSS_HUB_REHEARSAL_HOST=1 bash deploy/edge/linux-rehearsal.sh <legacy-git-ref>
-# The checkout must contain the working-tree candidate and the legacy Git objects.
+#   sudo OSS_HUB_REHEARSAL_HOST=1 bash deploy/edge/linux-rehearsal.sh
 # Requires Ubuntu apt, Docker Compose, outbound package/image/plugin downloads.
-# Intentionally leaves the rollback state, probe JSONL and fixtures for inspection.
+# Intentionally leaves the Compose stack, probe JSONL and fixtures for inspection.
 set -euo pipefail
 
 [[ ${OSS_HUB_REHEARSAL_HOST:-} == 1 && $(uname -s) == Linux && $(hostname) == colima-oss-edge && $EUID == 0 && ! -e /var/lib/jenkins && ! -e /var/lib/oss-hub && ! -e /etc/oss-hub ]] || {
@@ -13,12 +12,10 @@ set -euo pipefail
 unset DOCKER_HOST DOCKER_CONTEXT
 export DOCKER_HOST=unix:///var/run/docker.sock
 [[ -z $(docker ps -aq) ]] || { echo 'Rehearsal requires an empty local Docker daemon' >&2; exit 1; }
-legacy=${1:?legacy Git ref required}
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
-git cat-file -e "$legacy:deploy/host-nginx/oss-hub.conf"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
-apt-get install -y nginx apache2-utils jq nodejs conntrack curl ca-certificates
+apt-get install -y apache2-utils jq nodejs curl ca-certificates
 
 root=/var/lib/oss-hub
 work=$root/rehearsal
@@ -26,8 +23,8 @@ edge=$root/edge
 runtime=$root/runtime
 origin=origin.jnu-oss-hub.com
 cert=$edge/letsencrypt/live/$origin
-host_cert=/etc/letsencrypt/live/$origin
-mkdir -p "$work" "$cert" "$host_cert" "$edge"/{bin,www} "$runtime"/{nginx,locks,cleanup/pending.d} "$root/secrets" "$work/backups/objects"
+initial_cert=$work/initial-cert
+mkdir -p "$work" "$cert" "$initial_cert" "$edge"/{bin,www} "$runtime"/{nginx,locks,cleanup/pending.d} "$root/secrets" "$work/backups/objects"
 export OSS_HUB_NGINX_CONF_DIR=$runtime/nginx OSS_HUB_ENV_FILE=$work/compose.env
 export SECRETS_DIR=$root/secrets RELEASE_SOURCE=$work/source
 export R2_STORAGE_ACCESS_KEY_ID=rehearsal R2_STORAGE_SECRET_ACCESS_KEY=rehearsal
@@ -38,7 +35,7 @@ printf '127.0.0.1 %s\n' "$origin" >> /etc/hosts
 openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj "/CN=$origin" \
   -addext "subjectAltName=DNS:$origin,DNS:localhost" -keyout "$cert/privkey.pem" -out "$cert/fullchain.pem"
 chmod 600 "$cert/privkey.pem"
-cp -p "$cert/"*.pem "$host_cert/"
+cp -p "$cert/"*.pem "$initial_cert/"
 install -m 644 "$cert/fullchain.pem" /usr/local/share/ca-certificates/oss-hub-rehearsal.crt
 update-ca-certificates
 mkdir -p "$work/rotated-cert"
@@ -50,20 +47,10 @@ update-ca-certificates
 cat "$cert/fullchain.pem" "$work/rotated-cert/fullchain.pem" > "$work/probe-ca.pem"
 export NODE_EXTRA_CA_CERTS=$work/probe-ca.pem
 htpasswd -bcB "$edge/oss-hub-origin.htpasswd" rehearsal rehearsal
-install -m 644 "$edge/oss-hub-origin.htpasswd" /etc/nginx/oss-hub-origin.htpasswd
+chmod 644 "$edge/oss-hub-origin.htpasswd"
 printf 'user = "rehearsal:rehearsal"\n' > "$edge/origin-health.curl"
 chmod 600 "$edge/origin-health.curl"
 install -m 755 deploy/edge/reload.sh "$edge/bin/edge-reload"
-rm -f /etc/nginx/sites-enabled/default
-git show "$legacy:deploy/host-nginx/oss-hub.conf" > /etc/nginx/conf.d/oss-hub.conf
-# Ubuntu 24.04 ships nginx 1.24, before the standalone http2 directive.
-if [[ $(nginx -v 2>&1) == *nginx/1.24.* ]]; then
-  sed -i -e '/^[[:space:]]*http2 on;$/d' -e 's/443 ssl;/443 ssl http2;/' /etc/nginx/conf.d/oss-hub.conf
-fi
-nginx -t
-systemctl enable --now nginx
-systemctl reload nginx
-
 cat > "$OSS_HUB_ENV_FILE" <<'EOF'
 POSTGRES_USER=rehearsal
 POSTGRES_PASSWORD=rehearsal
@@ -138,18 +125,14 @@ probe_pids=()
 trap 'for pid in "${probe_pids[@]}" "$frontend_pid"; do kill "$pid" 2>/dev/null || :; done' EXIT
 
 # Fixture trees (no commits) provide independent git SHA identities for the
-# real state capture and migration guards. Legacy files come from the supplied ref.
+# real state capture.
 git init -q "$RELEASE_SOURCE"
-for i in 0 1 2 3 4 5; do
+for i in 0 1 2 3 4; do
   tag=v0.0.$i
   snapshot=$work/$tag
   mkdir -p "$snapshot/deploy/nginx" "$SECRETS_DIR/$tag" "$RELEASE_SOURCE/deploy/nginx"
-  if ((i == 0)); then
-    git archive "$legacy" compose.yml deploy/nginx | tar -x -C "$snapshot"
-  else
-    cp compose.yml "$snapshot/"
-    cp deploy/nginx/*.conf "$snapshot/deploy/nginx/"
-  fi
+  cp compose.yml "$snapshot/"
+  cp deploy/nginx/*.conf "$snapshot/deploy/nginx/"
   rm -f "$RELEASE_SOURCE/deploy/nginx/"*.conf
   cp "$snapshot/compose.yml" "$RELEASE_SOURCE/"
   cp "$snapshot/deploy/nginx/"*.conf "$RELEASE_SOURCE/deploy/nginx/"
@@ -164,7 +147,7 @@ done
 jenkins_image=jenkins/jenkins:lts-jdk21
 jenkins_volume=$(docker volume create)
 docker run --rm -v "$jenkins_volume:/var/jenkins_home" --entrypoint jenkins-plugin-cli "$jenkins_image" \
-  --plugin-download-directory /var/jenkins_home/plugins --plugins generic-webhook-trigger lockable-resources workflow-aggregator email-ext filesystem_scm
+  --plugin-download-directory /var/jenkins_home/plugins --plugins generic-webhook-trigger workflow-aggregator email-ext filesystem_scm
 docker run -d --name rehearsal-mailpit --network host axllent/mailpit:v1.27.4 \
   --listen 127.0.0.1:8025 --smtp 127.0.0.1:1025
 mkdir -p "$work/jenkins" "$work/jenkins-signal"
@@ -188,14 +171,6 @@ cat > "$work/jenkins/email.xml" <<'EOF'
   <recipientList>edge-watch@example.invalid</recipientList>
 </hudson.plugins.emailext.ExtendedEmailPublisherDescriptor>
 EOF
-pipeline_job() {
-  local name=$1
-  {
-    printf '<flow-definition plugin="workflow-job"><definition class="org.jenkinsci.plugins.workflow.cps.CpsFlowDefinition" plugin="workflow-cps"><script><![CDATA[\n'
-    cat
-    printf ']]></script><sandbox>true</sandbox></definition></flow-definition>\n'
-  } > "$work/jenkins/$name.xml"
-}
 mkdir -p "$work/watch-source/deploy/edge" "$work/watch-workspace"
 chmod 755 "$work/watch-source" "$work/watch-source/deploy" "$work/watch-source/deploy/edge"
 chown 1000:1000 "$work/watch-workspace"
@@ -214,27 +189,14 @@ EOF
 cat > "$work/jenkins/label.groovy" <<'EOF'
 jenkins.model.Jenkins.get().setLabelString('oss-hub-production')
 EOF
-for job in admitted-activation manual-rollback; do
-  pipeline_job "$job" <<EOF
-node {
-  lock(resource: 'oss-hub-host') {
-    timeout(time: 8, unit: 'MINUTES') {
-      sh 'touch /rehearsal/$job.admitted; until test -f /rehearsal/$job.status; do sleep 1; done; exit \$(cat /rehearsal/$job.status)'
-    }
-  }
-}
-EOF
-done
 chmod 755 "$work/jenkins"
 docker run --rm -v "$jenkins_volume:/var/jenkins_home" -v "$work/jenkins:/fixture:ro" --entrypoint sh "$jenkins_image" \
   -ec 'mkdir -p /var/jenkins_home/jobs/rehearsal; cp /fixture/config.xml /var/jenkins_home/jobs/rehearsal/config.xml
     cp /fixture/email.xml "/var/jenkins_home/hudson.plugins.emailext.ExtendedEmailPublisher.xml"
     mkdir -p /var/jenkins_home/init.groovy.d
     cp /fixture/label.groovy /var/jenkins_home/init.groovy.d/
-    for job in watch admitted-activation manual-rollback; do
-      mkdir -p "/var/jenkins_home/jobs/$job"
-      cp "/fixture/$job.xml" "/var/jenkins_home/jobs/$job/config.xml"
-    done'
+    mkdir -p /var/jenkins_home/jobs/watch
+    cp /fixture/watch.xml /var/jenkins_home/jobs/watch/config.xml'
 docker run -d --name rehearsal-jenkins --network host -v "$jenkins_volume:/var/jenkins_home" \
   -v "$work/jenkins-signal:/rehearsal" \
   -v "$work/watch-source:/watch-source:ro" -v "$work/watch-workspace:/var/lib/oss-hub" \
@@ -271,15 +233,13 @@ jenkins_result() {
 compose() { docker compose -p oss-hub -f "$1" --env-file "$OSS_HUB_ENV_FILE" "${@:2}"; }
 ln -s "$SECRETS_DIR/v0.0.0" "$SECRETS_DIR/current"
 cp "$work/v0.0.0/deploy/nginx/"*.conf "$OSS_HUB_NGINX_CONF_DIR/"
-# The legacy production bind is already pinned to the live backend name.
 printf 'upstream oss_hub_backend { server oss-hub-backend-1:4000; }\n' > "$OSS_HUB_NGINX_CONF_DIR/upstream.conf"
 export IMAGE_TAG=v0.0.0
-compose "$work/$IMAGE_TAG/compose.yml" up -d --wait postgres backend nginx
-# Pre-fetch pinned edge images before taking the outage measurement.
-IMAGE_TAG=v0.0.1 compose "$work/v0.0.1/compose.yml" pull nginx certbot
 install -m 644 deploy/jenkins-bridge/*.{service,socket} /etc/systemd/system/
 systemctl daemon-reload
 systemctl start oss-hub-jenkins-bridge.socket
+node deploy/edge/check-edge-subnet.mjs
+compose "$work/$IMAGE_TAG/compose.yml" up -d --wait postgres backend nginx certbot
 
 url=https://$origin
 health=/api/v1/health
@@ -369,13 +329,11 @@ isolation() {
   done
 }
 
-webhook legacy
 docker network create rehearsal-non-edge
-isolation legacy
+webhook compose
+isolation compose
 state v0.0.0
 activation_env 1
-jq -n --arg p "$(jq -r .sha "$PREVIOUS_STATE")" --arg c "$RELEASE_SHA" '{previousSha:$p,candidateSha:$c}' > "$runtime/edge-handoff.approved"
-chmod 600 "$runtime/edge-handoff.approved"
 stable_bind_inventory > "$work/preflight.before"
 bash deploy/jenkins/activate-release.sh --preflight
 mkdir -p "$work/invalid/deploy/nginx"
@@ -390,42 +348,8 @@ grep 'EDGE_NGINX_PRECHECK_FAILED' "$work/preflight.invalid"
 stable_bind_inventory > "$work/preflight.after"
 cmp "$work/preflight.before" "$work/preflight.after"
 echo 'PREFLIGHT_ISOLATION_PASS content+mtime+container'
-mkdir "$work/initial-fault-bin"
-cat > "$work/initial-fault-bin/docker" <<'EOF'
-#!/usr/bin/env bash
-set -euo pipefail
-if [[ "$1" == compose && " $* " == *' up '* && " $* " == *' --force-recreate nginx certbot ' ]]; then
-  /usr/bin/docker "${@:1:$#-2}" --no-start nginx certbot
-  id=$(/usr/bin/docker ps -aq --filter label=com.docker.compose.project=oss-hub --filter label=com.docker.compose.service=nginx)
-  [[ $(/usr/bin/docker inspect -f '{{.State.Running}}' "$id") == false ]]
-  [[ -z $(ss -H -ltn '( sport = :80 or sport = :443 )') ]]
-  printf 'INITIAL_HANDOFF_FAULT stopped_candidate=%s listeners=free\n' "$id" >&2
-  exit 42
-fi
-exec /usr/bin/docker "$@"
-EOF
-chmod +x "$work/initial-fault-bin/docker"
-start_probes initial-stopped-candidate v0.0.0
-if PATH="$work/initial-fault-bin:$PATH" bash deploy/jenkins/activate-release.sh > "$work/initial-fault.log" 2>&1; then exit 1; fi
-cat "$work/initial-fault.log"
-grep '^INITIAL_HANDOFF_FAULT ' "$work/initial-fault.log"
-grep -q 'RECOVERY=ok' "$work/initial-fault.log"
-initial_record=$(<"$runtime/edge-handoff-active")
-initial_bundle=$(jq -er .bundle "$initial_record")
-[[ $(<"$initial_bundle/rollback-phase") == complete && ! -e "$initial_bundle/transfer-attempt" ]]
-sleep 2
-stop_probes initial-stopped-candidate v0.0.0 90
-node deploy/jenkins/probe-release-state.mjs v0.0.0 "$(<"$work/v0.0.0/sha")" --verify "$PREVIOUS_STATE" "$SECRETS_DIR"
-webhook initial-stopped-candidate
-rm -- "$runtime/deploy-hold"
-start_probes handoff "$RELEASE_TAG"
-bash deploy/jenkins/activate-release.sh
-sleep 2
-stop_probes handoff "$RELEASE_TAG" 90
-record=$(<"$runtime/edge-handoff-active")
 edge_inventory | tee "$work/edge-baseline"
-webhook compose
-isolation compose
+bash deploy/jenkins/activate-release.sh
 state "$RELEASE_TAG"
 
 nginx_id=$(docker ps -q --filter label=com.docker.compose.project=oss-hub --filter label=com.docker.compose.service=nginx)
@@ -466,8 +390,8 @@ mkdir "$work/expired"
 openssl req -new -newkey rsa:2048 -nodes -subj "/CN=$origin" \
   -keyout "$work/expired/privkey.pem" -out "$work/expired/request.pem"
 printf 'subjectAltName=DNS:%s\n' "$origin" > "$work/expired/extensions"
-openssl x509 -req -days -1 -in "$work/expired/request.pem" -CA "$host_cert/fullchain.pem" \
-  -CAkey "$host_cert/privkey.pem" -CAserial "$work/expired/serial" -CAcreateserial \
+openssl x509 -req -days -1 -in "$work/expired/request.pem" -CA "$initial_cert/fullchain.pem" \
+  -CAkey "$initial_cert/privkey.pem" -CAserial "$work/expired/serial" -CAcreateserial \
   -extfile "$work/expired/extensions" -out "$work/expired/fullchain.pem"
 load_fixture_cert() {
   install -m 644 "$1/fullchain.pem" "$cert/.fullchain.next"
@@ -552,171 +476,11 @@ jq -n --arg tag "$RELEASE_TAG" --arg sha "$RELEASE_SHA" --arg id "$(jq -r .image
   --arg previous "$(jq -r .tag "$PREVIOUS_STATE")" --arg old_id "$(jq -r .imageId "$PREVIOUS_STATE")" \
   '{tag:$tag,sha:$sha,imageId:$id,prevTag:$previous,prevImageId:$old_id,userConsolidation:"ordinary"}' > "$runtime/cleanup/pending.d/$RELEASE_TAG.json"
 BACKUP_DIR=$work/backups BACKUP_RETENTION_N=2 BUILD_CACHE_MAX_SPACE=10GB bash deploy/jenkins/cleanup-retention.sh
-previous=$(jq -er .previous.tag "$record")
-pin=$(jq -er .previous.imageId "$record")
+previous=$(jq -er .tag "$PREVIOUS_STATE")
+pin=$(jq -er .imageId "$PREVIOUS_STATE")
 [[ $(docker image inspect -f '{{.Id}}' "oss-hub-backend:$previous") == "$pin" ]]
-activation_env 4
-# Retention removed the intentionally failed v0.0.4 rehearsal image above.
-docker build --quiet --build-arg TAG="$RELEASE_TAG" --label "org.opencontainers.image.version=$RELEASE_TAG" \
-  --label "org.opencontainers.image.revision=$RELEASE_SHA" -t "oss-hub-backend:$RELEASE_TAG" "$work/backend"
-signal=$work/jenkins-signal
-wait_for_file() {
-  local attempt
-  for ((attempt=0; attempt<30; attempt++)); do
-    if [[ -f "$1" ]]; then return; fi
-    sleep 1
-  done
-  printf 'Timed out waiting for %s\n' "$1" >&2
-  return 1
-}
-admitted_queue=$(jenkins_build admitted-activation)
-[[ "$admitted_queue" =~ ^[0-9]+$ ]]
-wait_for_file "$signal/admitted-activation.admitted"
-exec 7>>"$runtime/locks/edge.lock"
-flock -x 7
-bash deploy/jenkins/activate-release.sh 7>&- > "$work/overlap-activation.log" 2>&1 & activation=$!
-for ((attempt=0; attempt<30; attempt++)); do
-  if pgrep -P "$activation" -x flock >/dev/null; then break; fi
-  kill -0 "$activation"
-  sleep 1
-done
-pgrep -P "$activation" -x flock >/dev/null
-[[ $(readlink "$SECRETS_DIR/current") == "$STAGED_KEY_GENERATION" ]]
-mapfile -t in_flight_backends < <(docker ps --quiet --filter label=com.docker.compose.project=oss-hub --filter label=com.docker.compose.service=backend)
-[[ ${#in_flight_backends[@]} == 2 ]]
-printf 'ADMISSION_OVERLAP_IN_FLIGHT generation=%s serving_and_staged_backends=%s\n' "$RELEASE_TAG" "${in_flight_backends[*]}"
-rollback_queue=$(jenkins_build manual-rollback)
-[[ "$rollback_queue" =~ ^[0-9]+$ ]]
-for ((attempt=0; attempt<30; attempt++)); do
-  if curl -fs "$jenkins/job/manual-rollback/lastBuild/consoleText" | grep -E 'oss-hub-host.*(not free|waiting for execution)'; then break; fi
-  sleep 1
-done
-curl -fsS "$jenkins/job/manual-rollback/lastBuild/consoleText" | grep -E 'oss-hub-host.*(not free|waiting for execution)'
-[[ ! -e "$signal/manual-rollback.admitted" && ! -e "$runtime/deploy-hold" ]]
-flock -u 7
-exec 7>&-
-activation_status=0
-wait "$activation" || activation_status=$?
-cat "$work/overlap-activation.log"
-[[ "$activation_status" == 0 ]]
-state "$RELEASE_TAG"
-printf '0\n' > "$signal/admitted-activation.status"
-admitted_build=$(jenkins_result admitted-activation "$admitted_queue" SUCCESS)
-wait_for_file "$signal/manual-rollback.admitted"
-export OSS_HUB_JENKINS_HOST_LOCK=1
-
-edge_id=$(docker inspect -f '{{.Id}}' "$nginx_id")
-candidate_generation=$(readlink "$SECRETS_DIR/current")
-sha256sum "$OSS_HUB_NGINX_CONF_DIR/"*.conf > "$work/before-fallback.sha"
-test_docker=$(command -v docker)
-mkdir "$work/fault-bin"
-cat > "$work/fault-bin/docker" <<'EOF'
-#!/usr/bin/env bash
-set -euo pipefail
-if [[ "$1" == start && "$2" != "$REHEARSAL_EDGE_ID" && $("$REHEARSAL_DOCKER" inspect -f '{{index .Config.Labels "com.docker.compose.service"}}' "$2") == nginx ]]; then
-  systemctl is-active --quiet nginx
-  # Temporarily reserve the legacy bind only during its real Docker start.
-  node -e 'require("node:net").createServer().listen(8081, "127.0.0.1", () => console.log("ready"))' > "$REHEARSAL_FAULT_READY" &
-  child=$!
-  trap 'kill "$child"; wait "$child" || :' EXIT
-  until grep -qx ready "$REHEARSAL_FAULT_READY"; do kill -0 "$child"; sleep .1; done
-  "$REHEARSAL_DOCKER" "$@"
-else
-  exec "$REHEARSAL_DOCKER" "$@"
+if docker image inspect oss-hub-backend:v0.0.4 >/dev/null 2>&1; then
+  echo 'Failed release image survived cleanup' >&2
+  exit 1
 fi
-EOF
-chmod +x "$work/fault-bin/docker"
-check_fallback() {
-  local phase=$1
-  grep -q 'listener transfer failed; compose edge restored' "$work/$phase.log"
-  [[ $(docker inspect -f '{{.State.Running}}' "$edge_id") == true ]]
-  [[ $(readlink "$SECRETS_DIR/current") == "$candidate_generation" ]]
-  sha256sum -c "$work/before-fallback.sha"
-  node deploy/jenkins/probe-release-state.mjs "$RELEASE_TAG" "$RELEASE_SHA" --verify "$work/$RELEASE_TAG/state.json" "$SECRETS_DIR"
-  sleep 2
-  stop_probes "$phase" "$RELEASE_TAG" 90
-  printf 'ROLLBACK_FALLBACK_PASS phase=%s edge_id=%s\n' "$phase" "$edge_id"
-}
-start_probes fallback-start "$RELEASE_TAG"
-if PATH="$work/fault-bin:$PATH" REHEARSAL_EDGE_ID="$edge_id" REHEARSAL_DOCKER="$test_docker" REHEARSAL_FAULT_READY="$work/fault-ready" \
-  bash deploy/edge/edge-rollback.sh "$record" > "$work/fallback-start.log" 2>&1; then exit 1; fi
-cat "$work/fallback-start.log"
-grep -q 'address already in use\|port is already allocated' "$work/fallback-start.log"
-check_fallback fallback-start
-rm -- "$work/fault-bin/docker"
-bundle=$(jq -er .bundle "$record")
-prior_attempt=$(<"$bundle/transfer-attempt")
-rm -- "$runtime/deploy-hold"
-activation_env 5
-docker build --quiet --build-arg TAG="$RELEASE_TAG" --label "org.opencontainers.image.version=$RELEASE_TAG" \
-  --label "org.opencontainers.image.revision=$RELEASE_SHA" -t "oss-hub-backend:$RELEASE_TAG" "$work/backend"
-bash deploy/jenkins/activate-release.sh
-state "$RELEASE_TAG"
-candidate_generation=$(readlink "$SECRETS_DIR/current")
-sha256sum "$OSS_HUB_NGINX_CONF_DIR/"*.conf > "$work/later-fallback.sha"
-if cmp -s "$work/before-fallback.sha" "$work/later-fallback.sha"; then exit 1; fi
-mv "$work/later-fallback.sha" "$work/before-fallback.sha"
-cat > "$work/fault-bin/mv" <<'EOF'
-#!/usr/bin/env bash
-set -euo pipefail
-if [[ ${!#} == */rollback-phase && $(<"${@: -2:1}") == restored ]]; then
-  /usr/bin/mv "$@"
-  kill -KILL "$PPID"
-else
-  exec /usr/bin/mv "$@"
-fi
-EOF
-chmod +x "$work/fault-bin/mv"
-start_probes fallback-resumed "$RELEASE_TAG"
-crash_status=0
-PATH="$work/fault-bin:$PATH" bash deploy/edge/edge-rollback.sh "$record" > "$work/rollback-crash.log" 2>&1 || crash_status=$?
-[[ "$crash_status" == 137 && $(<"$bundle/rollback-phase") == restored ]]
-[[ $(docker inspect -f '{{.State.Running}}' "$edge_id") == false ]]
-current_attempt=$(<"$bundle/transfer-attempt")
-[[ "$current_attempt" != "$prior_attempt" && ! -e "$bundle/$prior_attempt" ]]
-first_t2=$(<"$bundle/T2")
-cp /etc/nginx/conf.d/oss-hub.conf "$work/host-nginx.conf"
-sed -i 's/127\.0\.0\.1:8081/127.0.0.1:65534/g' /etc/nginx/conf.d/oss-hub.conf
-cmp -s /etc/nginx/conf.d/oss-hub.conf "$work/host-nginx.conf" && exit 1
-systemctl reload nginx
-if bash deploy/edge/edge-rollback.sh "$record" > "$work/fallback-resumed.log" 2>&1; then exit 1; fi
-grep -q 'resumed legacy authenticated TLS health deteriorated' "$work/fallback-resumed.log"
-[[ $(<"$bundle/transfer-attempt") == "$current_attempt" && $(<"$bundle/T2") == "$first_t2" ]]
-check_fallback fallback-resumed
-printf 'ROLLBACK_RETRY_SNAPSHOT_PASS old_attempt=%s resumed_attempt=%s later_tag=%s first_t2=%s\n' "$prior_attempt" "$current_attempt" "$RELEASE_TAG" "$first_t2"
-cp "$work/host-nginx.conf" /etc/nginx/conf.d/oss-hub.conf
-start_probes fallback-free "$RELEASE_TAG"
-crash_status=0
-PATH="$work/fault-bin:$PATH" bash deploy/edge/edge-rollback.sh "$record" > "$work/rollback-crash-free.log" 2>&1 || crash_status=$?
-[[ "$crash_status" == 137 && $(<"$bundle/rollback-phase") == restored ]]
-free_attempt=$(<"$bundle/transfer-attempt")
-systemctl stop nginx
-[[ -z $(ss -H -ltn '( sport = :80 or sport = :443 )') ]]
-if bash deploy/edge/edge-rollback.sh "$record" > "$work/fallback-free.log" 2>&1; then exit 1; fi
-grep 'resumed legacy public listeners are free' "$work/fallback-free.log"
-[[ $(<"$bundle/transfer-attempt") == "$free_attempt" && $(<"$bundle/T2") == "$first_t2" ]]
-check_fallback fallback-free
-sed -i 's/127\.0\.0\.1:8081/127.0.0.1:65534/g' /etc/nginx/conf.d/oss-hub.conf
-start_probes fallback-serving "$RELEASE_TAG"
-if bash deploy/edge/edge-rollback.sh "$record" > "$work/fallback-serving.log" 2>&1; then exit 1; fi
-cp "$work/host-nginx.conf" /etc/nginx/conf.d/oss-hub.conf
-cat "$work/fallback-serving.log"
-grep -q 'restored TLS health did not stabilize' "$work/fallback-serving.log"
-check_fallback fallback-serving
-start_probes rollback "$previous"
-bash deploy/edge/edge-rollback.sh "$record"
-sleep 2
-stop_probes rollback "$previous" 90
-systemctl is-active nginx
-test -f "$runtime/deploy-hold"
-node deploy/jenkins/probe-release-state.mjs "$previous" "$(<"$work/$previous/sha")" \
-  --verify "$work/$previous/state.json" "$SECRETS_DIR"
-printf '0\n' > "$signal/manual-rollback.status"
-rollback_build=$(jenkins_result manual-rollback "$rollback_queue" SUCCESS)
-printf 'ADMISSION_OVERLAP_PASS activation_queue_id=%s activation_build_id=%s rollback_queue_id=%s rollback_build_id=%s\n' \
-  "$admitted_queue" "$admitted_build" "$rollback_queue" "$rollback_build"
-ss -ltnp '( sport = :80 or sport = :443 )'
-printf 'ROLLBACK_PIN=%s tag=%s\n' "$pin" "$previous"
-webhook rollback
-isolation rollback
 printf 'REHEARSAL_PASS evidence=%s\n' "$work"

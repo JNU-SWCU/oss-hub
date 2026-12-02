@@ -278,7 +278,7 @@ test('VERIFY never deploys, prebuilds or schedules cleanup', () => {
   );
   assert.match(
     stageBody('main 이미지 미리 빌드'),
-    /env\.DEPLOY_NOOP == 'true' && env\.DEPLOY_EVENT != 'VERIFY' && env\.RELEASE_STALE != 'true' && env\.RELEASE_BACKOFF != 'true' && env\.RELEASE_HOLD != 'true'/,
+    /env\.DEPLOY_NOOP == 'true' && env\.DEPLOY_EVENT != 'VERIFY' && env\.RELEASE_STALE != 'true' && env\.RELEASE_BACKOFF != 'true'/,
   );
   assert.match(
     stageBody('실행 분류'),
@@ -335,14 +335,6 @@ test('release and cleanup jobs share the waiting host lock', () => {
   assert.doesNotMatch(cleanupJenkinsfile, /triggers/);
 });
 
-test('deploy-hold stops RELEASE and MANUAL before any deployment side effect', () => {
-  const body = stageBody('credential 없는 실행 상태 판단');
-  const hold = body.indexOf('/var/lib/oss-hub/runtime/deploy-hold');
-  assert.ok(hold > 0);
-  assert.ok(hold < body.indexOf("env.DEPLOY_NOOP = 'false'"));
-  assert.match(body, /env\.RELEASE_HOLD = 'true'/);
-});
-
 test('edge-watch is a daily alert job outside the deploy lock', () => {
   const watch = readFileSync(
     new URL('../../Jenkinsfile.edge-watch', import.meta.url),
@@ -352,16 +344,4 @@ test('edge-watch is a daily alert job outside the deploy lock', () => {
   assert.match(watch, /bash deploy\/edge\/edge-watch\.sh/);
   assert.match(watch, /emailext\(/);
   assert.doesNotMatch(watch, /lock\(|activate-release|docker /);
-});
-
-test('manual edge rollback runs only inside the host lock with an edge-handoff record', () => {
-  const job = readFileSync(
-    new URL('../../Jenkinsfile.edge-rollback', import.meta.url),
-    'utf8',
-  );
-  assert.match(job, /lock\('oss-hub-host'\)/);
-  assert.doesNotMatch(job, /triggers\s*\{/);
-  assert.match(job, /edge-handoff-\[A-Za-z0-9\]\+\\\.json/);
-  assert.match(job, /OSS_HUB_JENKINS_HOST_LOCK=1/);
-  assert.match(job, /bash deploy\/edge\/edge-rollback\.sh "\$PROTECT_RECORD"/);
 });

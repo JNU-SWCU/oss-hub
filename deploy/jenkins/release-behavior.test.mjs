@@ -1126,21 +1126,25 @@ test('edge activation cannot replace a nonstable nginx mount', (t) => {
   assert.ok(!f.ledger().some(isBackendUp));
 });
 
-test('edge definition drift fails closed without touching serving containers', (t) => {
-  const f = fixture(t);
-  f.capture();
-  f.change((s) => {
-    s.containers.nginx.Config.Labels['com.docker.compose.config-hash'] =
-      'b'.repeat(64);
+for (const defect of ['nginx hash drift', 'missing certbot']) {
+  test(`edge preflight rejects ${defect} without touching serving containers`, (t) => {
+    const f = fixture(t);
+    f.capture();
+    f.change((s) => {
+      if (defect === 'missing certbot') delete s.containers.certbot;
+      else
+        s.containers.nginx.Config.Labels['com.docker.compose.config-hash'] =
+          'b'.repeat(64);
+    });
+    const previous = f.state();
+    const r = f.activate();
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /EDGE_DEFINITION_CHANGE_UNAPPROVED/);
+    assert.deepEqual(f.state(), previous);
+    assert.ok(!f.ledger().some(isNginxUp));
+    assert.ok(!f.ledger().some(isBackendUp));
   });
-  const previous = f.state();
-  const r = f.activate();
-  assert.equal(r.status, 1);
-  assert.match(r.stderr, /EDGE_DEFINITION_CHANGE_UNAPPROVED/);
-  assert.deepEqual(f.state(), previous);
-  assert.ok(!f.ledger().some(isNginxUp));
-  assert.ok(!f.ledger().some(isBackendUp));
-});
+}
 
 for (const invalid of [false, true]) {
   test(`isolated preflight leaves the stable mount intact when nginx -t ${invalid ? 'fails' : 'passes'}`, (t) => {
@@ -1214,7 +1218,6 @@ test('stable rollout verifies the new backend before draining the old one and ne
   f.capture();
   const r = f.activate();
   assert.equal(r.status, 0, r.stderr);
-  assert.doesNotMatch(r.stdout, /EDGE_HANDOFF=/);
   const calls = f.ledger();
   assert.equal(calls.filter(isNginxUp).length, 0);
   assert.ok(

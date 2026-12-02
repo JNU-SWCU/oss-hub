@@ -10,7 +10,6 @@ retain="${BACKUP_RETENTION_N:?BACKUP_RETENTION_N is required}"
 cache_cap="${BUILD_CACHE_MAX_SPACE:?BUILD_CACHE_MAX_SPACE is required}"
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 pending_dir="$runtime/cleanup/pending.d"
-protect_dir="$runtime/protect.d"
 
 mkdir -p "$pending_dir"
 work="$(mktemp -d)"
@@ -103,21 +102,6 @@ while IFS= read -r container; do
   docker inspect -f '{{.Image}}' "$container" > "$work/container-image"
   keep_ids+=("$(cat "$work/container-image")")
 done < "$work/containers"
-
-if [ -e "$protect_dir" ]; then
-  list_json "$protect_dir" "$work/protect"
-  while IFS= read -r -d '' protect; do
-    jq -er '.images | arrays | .[] | strings' "$protect" > "$work/protect-images" \
-      || { printf 'FAIL_CLOSED cleanup: invalid protect record %s\n' "$protect" >&2; exit 1; }
-    while IFS= read -r value; do
-      case "$value" in
-        sha256:*) keep_ids+=("$value") ;;
-        oss-hub-backend:*) keep_tags+=("${value#oss-hub-backend:}") ;;
-        *) keep_tags+=("$value") ;;
-      esac
-    done < <(read_lines "$work/protect-images")
-  done < "$work/protect"
-fi
 
 # The operator-staged rehearsal names the next required-migration candidate and its
 # previous image; both must survive until that release consumes them.

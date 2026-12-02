@@ -114,7 +114,6 @@ jobs:
           node --test deploy/jenkins/release-trigger.test.mjs
           bash deploy/jenkins/cleanup-retention.test.sh
           node --test deploy/checks/health-probe.test.mjs
-          bash deploy/edge/edge-handoff.test.sh
           bash deploy/edge/edge-watch.test.sh
           node --test deploy/jenkins/user-consolidation*.test.mjs
           node --test deploy/jenkins/program-migration/*.test.mjs
