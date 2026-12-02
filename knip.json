@@ -15,6 +15,9 @@
       "entry": [
         "deploy/**/*.test.mjs",
         "deploy/edge/check-edge-subnet.mjs",
+        "deploy/jenkins-controller/fixture/backend.cjs",
+        "deploy/jenkins-controller/fixture/bridge-proxy.cjs",
+        "deploy/jenkins-controller/fixture/frontend.cjs",
         "deploy/jenkins/probe-release-state.mjs",
         "deploy/jenkins/program-migration/bounded.mjs",
         "deploy/jenkins/program-migration/manifest.mjs",

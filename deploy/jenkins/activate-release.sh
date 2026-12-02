@@ -93,13 +93,16 @@ preflight() (
   check_assets
   printf 'EDGE_NGINX_BIND=%s\n' "$OSS_HUB_NGINX_CONF_DIR" >&2
   local image status=0
-  preflight_scratch=$(mktemp -d)
+  mkdir -p -- "$runtime/tmp"
+  preflight_scratch=$(mktemp -d "$runtime/tmp/nginx-preflight.XXXXXXXX")
   trap 'rm -rf -- "$preflight_scratch"' EXIT
   cp -- "${CANDIDATE_COMPOSE%/*}/deploy/nginx/"*.conf "$preflight_scratch/"
   image=$("${compose[@]}" config --format json | jq -er .services.nginx.image)
   docker run --rm --network none --add-host backend:127.0.0.1 --add-host jenkins-bridge:127.0.0.1 \
-    -v "$preflight_scratch:/etc/nginx/conf.d:ro" -v "$edge/letsencrypt:/etc/letsencrypt:ro" \
-    -v "$edge/oss-hub-origin.htpasswd:/etc/nginx/oss-hub-origin.htpasswd:ro" "$image" nginx -t >&2 || status=$?
+    --mount "type=bind,src=$preflight_scratch,dst=/etc/nginx/conf.d,readonly" \
+    --mount "type=bind,src=$edge/letsencrypt,dst=/etc/letsencrypt,readonly" \
+    --mount "type=bind,src=$edge/oss-hub-origin.htpasswd,dst=/etc/nginx/oss-hub-origin.htpasswd,readonly" \
+    "$image" nginx -t >&2 || status=$?
   if ((status != 0)); then
     printf 'FAIL_CLOSED EDGE_NGINX_PRECHECK_FAILED\n' >&2
     return "$status"

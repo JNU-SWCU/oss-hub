@@ -25,16 +25,23 @@ upstream_address() {
   docker inspect "$1" | jq -er '.[0].NetworkSettings.Networks | to_entries | map(.value.IPAddress | select(length > 0)) | if length == 1 then .[0] + ":4000" else error("expected one backend address") end'
 }
 
+nginx_namespace_curl() {
+  local nginx=$1
+  shift
+  docker run --rm --pull never -i --network "container:$nginx" --entrypoint curl \
+    "oss-hub-backend:${IMAGE_TAG:?}" --noproxy '*' "$@"
+}
+
 health_through_nginx() {
   local headers
-  headers="$(curl --noproxy '*' --fail --silent --max-time 2 -D - -o /dev/null -H 'Host: localhost' -H 'X-Vercel-Forwarded-For: rollout-probe' "${NGINX_HEALTH_URL:-http://127.0.0.1:8081/api/v1/health}")" || return $?
-  [[ -z "${1:-}" ]] || printf '%s\n' "$headers" | tr -d '\r' | grep -Fxiq "X-Oss-Hub-Upstream: $1"
+  headers="$(nginx_namespace_curl "$1" --fail --silent --max-time 2 -D - -o /dev/null -H 'Host: localhost' -H 'X-Vercel-Forwarded-For: rollout-probe' http://127.0.0.1:8081/api/v1/health)" || return $?
+  printf '%s\n' "$headers" | tr -d '\r' | grep -Fxiq "X-Oss-Hub-Upstream: $2"
 }
 
 wait_nginx_health() {
-  local expected=$1 deadline=$((SECONDS + $2))
+  local nginx=$1 expected=$2 deadline=$((SECONDS + $3))
   while (( SECONDS < deadline )); do
-    if health_through_nginx "$expected"; then return 0; fi
+    if health_through_nginx "$nginx" "$expected"; then return 0; fi
     sleep 1
   done
   echo 'FAIL_CLOSED nginx did not serve expected backend' >&2
@@ -55,7 +62,7 @@ reload_and_drain() {
     for pid in $old; do
       if [[ $'\n'"$current"$'\n' == *$'\n'"$pid"$'\n'* ]]; then pending=true; fi
     done
-    if ! "$pending" && health_through_nginx "$expected"; then return 0; fi
+    if ! "$pending" && health_through_nginx "$nginx" "$expected"; then return 0; fi
     sleep 1
   done
   echo 'FAIL_CLOSED nginx old workers did not drain or new upstream was not confirmed' >&2

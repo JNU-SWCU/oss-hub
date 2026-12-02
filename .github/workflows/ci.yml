@@ -123,6 +123,12 @@ jobs:
           ! grep -rlE 'oss-hub-release-c[d]|JENKINS[_]' .github/workflows
           bash deploy/jenkins/prune-deploy-backups.test.sh
 
+      - name: Jenkins controller integration
+        if: ${{ steps.scope.outputs.jenkins == 'true' }}
+        run: |
+          node --test deploy/jenkins-controller/mount-inventory.test.mjs verify/scope.test.mjs
+          sudo env CONTROLLER_FIXTURE_HOST=1 bash deploy/jenkins-controller/verify-local.sh
+
       - name: 의존성 설치
         if: ${{ steps.scope.outputs.frontend == 'true' || steps.scope.outputs.backend == 'true' || steps.scope.outputs.jenkins == 'true' }}
         run: pnpm install --frozen-lockfile

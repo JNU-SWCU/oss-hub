@@ -27,7 +27,7 @@ const JENKINS_PATTERNS = [
   /^apps\/[^/]+\/Dockerfile$/,
   /^\.dockerignore$/,
   /^\.env\.example$/,
-  /^deploy\/(?:jenkins|jenkins-bridge|nginx|edge)\//,
+  /^deploy\/(?:jenkins|jenkins-controller|jenkins-bridge|nginx|edge)\//,
 ];
 const SHELL_PATTERNS = [
   /^dev\.sh$/,

@@ -5,12 +5,14 @@ source "$here/backend-swap.sh"
 work="$(mktemp -d)"
 work="$(cd "$work" && pwd -P)"
 project="oss-hub-rehearsal-$$"
+export IMAGE_TAG="$project"
 export OSS_HUB_NGINX_CONF_DIR="$work/nginx"
 export REHEARSAL_GENERATION=A
 compose=(docker compose -p "$project" -f "$work/compose.yml")
 cleanup() {
   if [[ -n "${load_pid:-}" ]]; then kill "$load_pid" 2>/dev/null || true; wait "$load_pid" 2>/dev/null || true; fi
   "${compose[@]}" down --timeout 2 --remove-orphans >/dev/null 2>&1 || true
+  docker image rm "oss-hub-backend:$IMAGE_TAG" >/dev/null 2>&1 || true
   rm -rf -- "$work"
 }
 trap cleanup EXIT
@@ -20,10 +22,14 @@ certificate_dir="$work/certs/live/origin.jnu-oss-hub.com"
 mkdir -p "$certificate_dir"
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=origin.jnu-oss-hub.com' \
   -keyout "$certificate_dir/privkey.pem" -out "$certificate_dir/fullchain.pem" >/dev/null 2>&1
+docker build -t "oss-hub-backend:$IMAGE_TAG" - <<'DOCKERFILE'
+FROM node:24-alpine
+RUN apk add --no-cache curl
+DOCKERFILE
 cat > "$work/compose.yml" <<'YAML'
 services:
   backend:
-    image: node:24-alpine
+    image: oss-hub-backend:${IMAGE_TAG}
     command: [node, /app.cjs]
     environment:
       GENERATION: ${REHEARSAL_GENERATION}
@@ -96,9 +102,8 @@ write_upstream "$old"
 "${compose[@]}" up -d --no-deps nginx
 nginx_id="$("${compose[@]}" ps -q nginx)"
 origin="http://$("${compose[@]}" port nginx 8081)"
-export NGINX_HEALTH_URL="$origin/api/v1/health"
 expected="$(upstream_address "$old")"
-wait_nginx_health "$expected" 20
+wait_nginx_health "$nginx_id" "$expected" 20
 node "$work/load.cjs" "$origin" "$work/stop" &
 load_pid=$!
 for generation in B R; do

@@ -41,7 +41,14 @@ if (a[0] === 'ps') {
   if (service === 'backend' && state.injectInventory) { state.injectInventory = false; save(); process.exit(47); }
   output(Object.entries(state.containers).filter(([, c]) =>
     (!service || service === c.Config.Labels['com.docker.compose.service']) && (a.includes('--all') || a.includes('-aq') || c.State.Running)
-  ).map(([id]) => id).join('\n'));
+  ).map(([id]) => service === 'nginx' && a.includes('--quiet') && !a.includes('--all') ? 'abcdef012345' : id).join('\n'));
+}
+else if (a[0] === 'run' && a.includes('curl')) {
+  const netns = a[a.indexOf('--network')+1];
+  const entry = a.indexOf('--entrypoint');
+  if (!['container:nginx','container:abcdef012345'].includes(netns) || !state.images[a[entry+2]]) process.exit(53);
+  const result = require('node:child_process').spawnSync('curl', a.slice(entry+3), {stdio:'inherit'});
+  process.exit(result.status ?? 1);
 }
 else if (a[0] === 'inspect') {
   if (state.failure === 'inspect') process.exit(41);
@@ -172,7 +179,14 @@ else if (a[0] === 'inspect') {
   } else if (op === 'rm' && a.at(-1) === 'mail-worker') {
     delete state.containers['mail-worker']; save();
   } else process.exit(49);
-} else if (a[0] === 'run' && a.at(-1) === '-t') process.exit(state.failure === 'candidate-nginx-syntax' ? 48 : 0);
+} else if (a[0] === 'run' && a.at(-1) === '-t') {
+  const bind = a.find(v => v.endsWith(',dst=/etc/nginx/conf.d,readonly'));
+  if (!bind || a[a.indexOf(bind) - 1] !== '--mount') process.exit(49);
+  const source = bind.slice('type=bind,src='.length, -',dst=/etc/nginx/conf.d,readonly'.length);
+  if (path.dirname(source) !== path.join(process.env.OSS_HUB_RUNTIME_DIR, 'tmp')) process.exit(49);
+  const config = fs.readFileSync(path.join(source, 'default.conf'), 'utf8');
+  process.exit(config.includes('fixture_unknown_directive;') ? 48 : 0);
+}
 else process.exit(50);
 `;
 const fakeCurl = String.raw`#!/usr/bin/env node
@@ -180,7 +194,7 @@ const fs=require('node:fs'), path=require('node:path');
 const a=process.argv.slice(2), root=process.env.FIXTURE, s=JSON.parse(fs.readFileSync(path.join(root,'state.json')));
 const url=a.at(-1), method=a[a.indexOf('--request')+1];
 const file=a.find(v=>v.startsWith('file=@'));
-const bytes=file ? fs.statSync(file.slice(6).split(';')[0]).size : null;
+const bytes=file ? fs.readFileSync(0).length : null;
 fs.appendFileSync(path.join(root,'ledger.jsonl'),JSON.stringify({command:'curl',url,method,bytes,args:a.filter(v=>!v.startsWith('file=@'))})+'\n');
 if (a.includes('-D')) {
   const address = s.containers[s.upstream]?.NetworkSettings.Networks.default.IPAddress;
@@ -382,6 +396,7 @@ function fixture(t) {
     OSS_HUB_RUNTIME_DIR: join(root, 'runtime'),
     OSS_HUB_EDGE_DIR: edge,
     RELEASE_TAG: 'v1.1.0',
+    IMAGE_TAG: 'v1.1.0',
     RELEASE_SHA: candidateSha,
     RELEASE_SOURCE: source,
     R2_STORAGE_ACCESS_KEY_ID: 'synthetic-access',
@@ -1050,15 +1065,34 @@ test('quoted CRLF storage uses strict parser and compares active tuple', (t) => 
     0,
   );
 });
-test('activation smokes the origin the running backend serves', (t) => {
+test('activation proves nginx netns health before retiring the old backend and smokes the public origin', (t) => {
   const f = fixture(t);
   f.capture();
   const r = f.activate();
   assert.equal(r.status, 0, r.stderr);
+  const ledger = f.ledger();
+  const stop = ledger.findIndex(
+    (c) =>
+      c.command === 'docker' &&
+      c.args[0] === 'stop' &&
+      c.args.at(-1) === 'backend',
+  );
+  assert.ok(stop > 0);
   assert.ok(
-    f
-      .ledger()
-      .some((c) => c.url === 'https://public.example.test/api/v1/health'),
+    ledger
+      .slice(0, stop)
+      .some(
+        ({ command, args }) =>
+          command === 'docker' &&
+          args[0] === 'run' &&
+          args.includes('container:nginx') &&
+          args.includes('oss-hub-backend:v1.1.0') &&
+          args.includes('-D') &&
+          args.at(-1) === 'http://127.0.0.1:8081/api/v1/health',
+      ),
+  );
+  assert.ok(
+    ledger.some((c) => c.url === 'https://public.example.test/api/v1/health'),
   );
 });
 
@@ -1151,9 +1185,10 @@ for (const invalid of [false, true]) {
     const f = fixture(t);
     f.capture();
     if (invalid)
-      f.change((state) => {
-        state.failure = 'candidate-nginx-syntax';
-      });
+      writeFileSync(
+        join(f.candidate, 'deploy/nginx/default.conf'),
+        'fixture_unknown_directive;\n',
+      );
     const config = join(f.env.OSS_HUB_NGINX_CONF_DIR, 'default.conf');
     const before = {
       bytes: readFileSync(config),
@@ -1166,13 +1201,15 @@ for (const invalid of [false, true]) {
     ]);
     assert.equal(r.status, invalid ? 48 : 0, r.stderr);
     const run = f.ledger().find(({ args }) => args?.[0] === 'run');
-    const bind = run.args.find((arg) => arg.endsWith(':/etc/nginx/conf.d:ro'));
-    assert.ok(bind);
-    assert.notEqual(
-      bind,
-      `${f.env.OSS_HUB_NGINX_CONF_DIR}:/etc/nginx/conf.d:ro`,
+    const prefix = `type=bind,src=${f.env.OSS_HUB_RUNTIME_DIR}/tmp/`;
+    const suffix = ',dst=/etc/nginx/conf.d,readonly';
+    const bind = run.args.find(
+      (arg) => arg.startsWith(prefix) && arg.endsWith(suffix),
     );
-    assert.ok(!existsSync(bind.slice(0, -':/etc/nginx/conf.d:ro'.length)));
+    assert.ok(bind);
+    assert.ok(!existsSync(bind.slice('type=bind,src='.length, -suffix.length)));
+    assert.ok(!f.ledger().some(isNginxUp));
+    assert.ok(!f.ledger().some(isBackendUp));
     assert.deepEqual(
       {
         bytes: readFileSync(config),
@@ -1552,8 +1589,8 @@ for (const mode of ['ok', 'status', 'transport'])
     });
     assert.equal(r.status === 0, mode === 'ok');
     if (mode === 'ok') {
-      const calls = f.ledger();
-      assert.equal(calls.filter((c) => c.command === 'curl').length, 16);
+      const calls = f.ledger().filter((c) => c.command === 'curl');
+      assert.equal(calls.length, 16);
       assert.ok(calls.some((c) => c.url === 'https://public.example.test/'));
       assert.ok(
         calls.some(
@@ -1737,6 +1774,18 @@ test('every smoke request including uploads has finite curl deadlines', (t) => {
   assert.equal(r.status, 0, r.stderr);
   const calls = f.ledger().filter((c) => c.command === 'curl');
   assert.equal(calls.length, 16);
+  const networkCalls = f
+    .ledger()
+    .filter((c) => c.command === 'docker' && c.args[0] === 'run');
+  assert.equal(networkCalls.length, 8);
+  assert.ok(
+    networkCalls.every(
+      ({ args }) =>
+        args.includes('container:abcdef012345') &&
+        args.includes('oss-hub-backend:v1.1.0') &&
+        args.at(-1).startsWith('http://127.0.0.1:8081/'),
+    ),
+  );
   for (const call of calls) {
     for (const option of [
       '--connect-timeout',

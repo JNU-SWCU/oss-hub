@@ -56,6 +56,10 @@ test('classifyFiles owns the supporting CI lanes too', () => {
   assert.equal(classifyFiles(['Jenkinsfile.cleanup']).jenkins, true);
   assert.equal(classifyFiles(['Jenkinsfile.edge-watch']).jenkins, true);
   assert.equal(classifyFiles(['deploy/edge/reload.sh']).jenkins, true);
+  assert.equal(
+    classifyFiles(['deploy/jenkins-controller/casc/jenkins.yaml']).jenkins,
+    true,
+  );
   assert.equal(classifyFiles(['deploy/edge/reload.sh']).nginx, true);
   assert.equal(classifyFiles(['compose.yml']).nginx, true);
   assert.equal(
