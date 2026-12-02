@@ -6,24 +6,8 @@ controller_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # shellcheck source=deploy/jenkins/backend-swap.sh
 source "$controller_dir/deploy/jenkins/backend-swap.sh"
 curl_limits=(--connect-timeout 5 --max-time 15 --retry-max-time 30 --retry 5 --retry-connrefused)
-serving_certificate() {
-  timeout 4 openssl s_client -connect 127.0.0.1:443 -servername "$domain" -verify_hostname "$domain" -verify_return_error </dev/null 2>/dev/null \
-    | openssl x509 "$@"
-}
-
-check_serving_certificate() {
-  local served expected
-  local edge=${OSS_HUB_EDGE_DIR:-/var/lib/oss-hub/edge}
-  local domain=origin.jnu-oss-hub.com
-  local certificate=${OSS_HUB_EDGE_CERTIFICATE:-$edge/letsencrypt/live/$domain/fullchain.pem}
-  expected=$(openssl x509 -in "$certificate" -noout -fingerprint -sha256) || return 1
-  served=$(serving_certificate -noout -fingerprint -sha256) || return 1
-  [[ "$expected" == "$served" ]] || return 1
-  if ! openssl x509 -in "$certificate" -checkend 1209600 -noout >/dev/null; then
-    printf 'CERT_EXPIRY_WARNING origin certificate expires within 14 days\n' >&2
-  fi
-}
-
+# shellcheck source=deploy/edge/check-serving-certificate.sh
+source "$controller_dir/deploy/edge/check-serving-certificate.sh"
 if [[ ${CHECK_EDGE_CERTIFICATE:-0} == 1 ]]; then
   check_serving_certificate || { echo 'FAIL_CLOSED invalid or mismatched serving certificate' >&2; exit 1; }
 fi

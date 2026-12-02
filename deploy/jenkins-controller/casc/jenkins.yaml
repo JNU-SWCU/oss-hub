@@ -79,8 +79,7 @@ jobs:
       [
         'oss-hub-release-cd': 'Jenkinsfile',
         'oss-hub-cleanup': 'Jenkinsfile.cleanup',
-        'oss-hub-edge-watch': 'Jenkinsfile.edge-watch',
-        'oss-hub-edge-rollback': 'Jenkinsfile.edge-rollback'
+        'oss-hub-edge-watch': 'Jenkinsfile.edge-watch'
       ].each { name, pipeline ->
         pipelineJob(name) {
           definition {

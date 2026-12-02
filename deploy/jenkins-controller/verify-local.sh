@@ -91,8 +91,8 @@ wrong=$(curl -sS -o /dev/null -w '%{http_code}' --user admin:wrong "$api/whoAmI/
 [[ $wrong == 401 || $wrong == 403 ]]
 [[ $(curl -sS -o /dev/null -w '%{http_code}' "$api/api/json") == 403 ]]
 printf '2 ADMIN_AUTH=ok (wrong=%s anonymous=403)\n' "$wrong"
-jobs=(oss-hub-release-cd oss-hub-cleanup oss-hub-edge-watch oss-hub-edge-rollback)
-paths=(Jenkinsfile Jenkinsfile.cleanup Jenkinsfile.edge-watch Jenkinsfile.edge-rollback)
+jobs=(oss-hub-release-cd oss-hub-cleanup oss-hub-edge-watch)
+paths=(Jenkinsfile Jenkinsfile.cleanup Jenkinsfile.edge-watch)
 [[ $(jq '.jobs | length' "$root/api.json") == "${#jobs[@]}" ]]
 assert_job_sources
 request "$api/pluginManager/api/json?depth=1" | jq -r '.plugins[] | select(.active and .enabled) | .shortName + ":" + .version' | LC_ALL=C sort > "$root/plugins.txt"

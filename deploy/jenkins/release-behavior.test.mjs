@@ -1221,33 +1221,6 @@ for (const invalid of [false, true]) {
   });
 }
 
-test('controller denies legacy edge mutation before touching receipt, lock or live state', (t) => {
-  const f = fixture(t);
-  const edge = join(helpers, '../edge');
-  const runtime = f.env.OSS_HUB_RUNTIME_DIR;
-  const receipt = join(runtime, 'edge-handoff-active');
-  const lock = join(runtime, 'locks/edge.lock');
-  writeFileSync(receipt, 'active recovery record\n');
-  const live = f.state();
-  const ledger = f.ledger();
-  for (const args of [
-    ['edge-handoff.sh', '--protect', f.candidate],
-    ['edge-handoff.sh', '--run', receipt],
-    ['edge-handoff.sh', '--transfer', receipt],
-    ['edge-rollback.sh', receipt],
-  ]) {
-    const r = f.invoke('bash', [join(edge, args[0]), ...args.slice(1)], {
-      OSS_HUB_CONTAINER_CONTROLLER: '1',
-    });
-    assert.equal(r.status, 1, r.stderr);
-    assert.match(r.stderr, /REQUIRES_HOST_EDGE/);
-    assert.equal(readFileSync(receipt, 'utf8'), 'active recovery record\n');
-    assert.ok(!existsSync(lock));
-    assert.deepEqual(f.state(), live);
-    assert.deepEqual(f.ledger(), ledger);
-  }
-});
-
 test('failed candidate inventory invokes exactly one recovery', (t) => {
   const f = fixture(t);
   useStableNginx(f);

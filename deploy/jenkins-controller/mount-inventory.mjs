@@ -78,7 +78,6 @@ export function checkInventory(
     'Jenkinsfile',
     'Jenkinsfile.cleanup',
     'Jenkinsfile.edge-watch',
-    'Jenkinsfile.edge-rollback',
     ...scripts,
   ]) {
     const text = readFileSync(join(root, file), 'utf8');

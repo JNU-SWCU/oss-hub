@@ -97,7 +97,10 @@ printf 'upstream oss_hub_backend { server oss-hub-backend-1:4000; }\n' > "$OSS_H
 "${compose[@]}" up -d --wait postgres backend nginx
 nginx_id=$("${compose[@]}" ps -q nginx)
 docker inspect "$HOSTNAME" | jq -e '.[0].NetworkSettings.Networks | has("oss-hub_default") or has("oss-hub-edge") | not' >/dev/null
-bash "$repo/deploy/edge/edge-handoff.sh" --health 1
+bash "$repo/deploy/edge/check-serving-certificate.sh"
+edge_curl=(curl -q --noproxy '*' --max-time 3 --silent --show-error --connect-to "origin.jnu-oss-hub.com:443:${OSS_HUB_EDGE_CONNECT:-127.0.0.1:443}" -o /dev/null -w '%{http_code}')
+[[ $("${edge_curl[@]}" https://origin.jnu-oss-hub.com/api/v1/health) == 401 ]]
+[[ $("${edge_curl[@]}" --config "${OSS_HUB_EDGE_DIR:-/var/lib/oss-hub/edge}/origin-health.curl" -H 'X-Vercel-Forwarded-For: 192.0.2.1' https://origin.jnu-oss-hub.com/api/v1/health) == 200 ]]
 printf '8 GATEWAY_TLS=ok (certificate identity and authenticated health from outside the app networks)\n'
 node "$repo/deploy/jenkins-controller/fixture/frontend.cjs" "$SSL_CERT_FILE" "$work/fail-once" "$OSS_HUB_EDGE_CONNECT" &
 frontend=$!
@@ -126,10 +129,6 @@ deny() {
   [[ "$output" == "$expected" ]] || { printf 'Wrong rejection for %s %s\n' "${1##*/}" "${2:-}" >&2; return 1; }
   [[ $(state) == "$before" ]] || { printf 'State changed after denied %s %s\n' "${1##*/}" "${2:-}" >&2; return 1; }
 }
-for mode in --protect --run --transfer; do
-  deny 'FAIL_CLOSED EDGE_HANDOFF_REQUIRES_HOST_EDGE' "$repo/deploy/edge/edge-handoff.sh" "$mode" "$work"
-done
-deny 'FAIL_CLOSED EDGE_ROLLBACK_FAILED EDGE_ROLLBACK_REQUIRES_HOST_EDGE' "$repo/deploy/edge/edge-rollback.sh" "$work"
 for mode in --verify-prebuilt --start --rehearsal --execute --recover --hold; do
   deny 'FAIL_CLOSED USER_CONSOLIDATION_REQUIRES_HOST_EDGE' "$repo/deploy/jenkins/user-consolidation-migrate.sh" "$mode" "$work"
 done
