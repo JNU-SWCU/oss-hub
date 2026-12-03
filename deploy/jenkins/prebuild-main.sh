@@ -45,4 +45,8 @@ mv "$marker.tmp" "$marker"
 docker images --format '{{.Repository}}:{{.Tag}}' oss-hub-prebuilt \
   | { grep -v "^oss-hub-prebuilt:${main_sha}$" || true; } \
   | xargs -r docker image rm >/dev/null || true
+# Pushes without a release never reach the cleanup job, so drop this build's
+# records here too; see cleanup-retention.sh for why the store mount stays.
+docker buildx prune --all --force --filter 'type!=exec.cachemount' >/dev/null \
+  || printf 'BUILD_CACHE_PRUNE_FAILED\n' >&2
 printf 'PREBUILT %s\n' "$main_sha"

@@ -23,7 +23,6 @@ pipeline {
     UC_ISOLATED_HOST = '0'
     BACKUP_DIR = '/var/lib/oss-hub/backups'
     BACKUP_RETENTION_N = '30'
-    BUILD_CACHE_MAX_SPACE = '5GB'
     SECRETS_DIR = '/var/lib/oss-hub/secrets'
   }
   stages {
