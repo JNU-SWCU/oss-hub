@@ -248,6 +248,83 @@ describe('CollectionTriggerService', () => {
     expect(run.mock.calls[1]?.[0]).toBe(run.mock.calls[0]?.[0]);
   });
 
+  it('waits for the sweeps and skips new cron ticks after shutdown starts', async () => {
+    let finishOrg!: () => void;
+    let finishExternal!: () => void;
+    let finishPerson!: () => void;
+    run.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishOrg = () => resolve(completedRun());
+      }),
+    );
+    runExternal.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishExternal = () => resolve(completedRun());
+      }),
+    );
+    runUserActivity.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishPerson = () =>
+          resolve({
+            observedUserCount: 0,
+            upsertedRowCount: 0,
+            skippedPastYearCount: 0,
+            failedUserCount: 0,
+          });
+      }),
+    );
+    const running = service.runScheduled('hourly');
+    const drained = jest.fn();
+    const shutdown = service.beforeApplicationShutdown().then(drained);
+
+    try {
+      finishOrg();
+      await service.handleWeeklyCron();
+      expect(drained).not.toHaveBeenCalled();
+      expect(run).toHaveBeenCalledTimes(1);
+      expect(runExternal).toHaveBeenCalledTimes(1);
+      expect(runUserActivity).toHaveBeenCalledTimes(1);
+      finishExternal();
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(drained).not.toHaveBeenCalled();
+    } finally {
+      finishExternal();
+      finishPerson();
+      await Promise.all([running, shutdown]);
+    }
+    expect(drained).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not wait when idle or start sweeps after shutdown', async () => {
+    await service.beforeApplicationShutdown();
+    await service.handleWeeklyCron();
+    expect(run).not.toHaveBeenCalled();
+    expect(runExternal).not.toHaveBeenCalled();
+    expect(runUserActivity).not.toHaveBeenCalled();
+  });
+
+  it('skips an overlapping tick of the same kind without suppressing the other kind', async () => {
+    let finish!: () => void;
+    run.mockResolvedValue(completedRun());
+    run.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = () => resolve(completedRun());
+      }),
+    );
+    const hourly = service.runScheduled('hourly');
+    try {
+      await service.runScheduled('hourly');
+      await service.handleWeeklyCron();
+      expect(run.mock.calls.map((call) => call[2])).toEqual([
+        'hourly',
+        'weekly',
+      ]);
+    } finally {
+      finish();
+      await hourly;
+    }
+  });
+
   it('org sweep과 함께 E1 external sweep도 시작한다', async () => {
     run.mockResolvedValue(completedRun());
 

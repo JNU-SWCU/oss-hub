@@ -1,0 +1,1 @@
+export const SHUTDOWN_DEADLINE_MS = 25_000;

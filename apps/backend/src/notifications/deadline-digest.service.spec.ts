@@ -78,6 +78,44 @@ describe('deadline digest cron', () => {
       expect(sendDeadlineDigests).toHaveBeenCalledWith();
     });
 
+    it('waits for an active digest and skips runs after shutdown starts', async () => {
+      let finish!: () => void;
+      sendDeadlineDigests.mockReturnValueOnce(
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+      );
+      const running = scheduler.run();
+      const drained = jest.fn();
+      const shutdown = scheduler.beforeApplicationShutdown().then(drained);
+
+      try {
+        await scheduler.run();
+        expect(drained).not.toHaveBeenCalled();
+        expect(sendDeadlineDigests).toHaveBeenCalledTimes(1);
+      } finally {
+        finish();
+        await Promise.all([running, shutdown]);
+      }
+      expect(drained).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not wait when idle or start a digest after shutdown', async () => {
+      await scheduler.beforeApplicationShutdown();
+      await scheduler.run();
+      expect(sendDeadlineDigests).not.toHaveBeenCalled();
+    });
+
+    it('allows shutdown to finish when the running digest fails', async () => {
+      const failure = new Error('digest admission failed');
+      sendDeadlineDigests.mockRejectedValueOnce(failure);
+      const running = scheduler.run();
+      await Promise.all([
+        expect(running).rejects.toBe(failure),
+        expect(scheduler.beforeApplicationShutdown()).resolves.toBeUndefined(),
+      ]);
+    });
+
     it('run은 발송 실패를 감싸거나 삼키지 않는다', async () => {
       sendDeadlineDigests.mockRejectedValue(
         new Error('digest delivery failed'),

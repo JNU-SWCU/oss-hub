@@ -1,3 +1,4 @@
+import { ShutdownDeadlineService } from './platform/shutdown-deadline.service';
 import type { INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
@@ -45,6 +46,7 @@ describe('running maintenance state HTTP boundary', () => {
           useValue: { assertDatabaseReachable: databaseReady },
         },
         { provide: SchedulerRegistry, useValue: registry },
+        ShutdownDeadlineService,
         { provide: RUNTIME_CONFIG, useValue: loadRuntimeConfig({ PORT: '0' }) },
       ],
     }).compile();

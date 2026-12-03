@@ -1,4 +1,11 @@
-import { Injectable, Inject, Logger, Optional } from '@nestjs/common';
+import {
+  BeforeApplicationShutdown,
+  Injectable,
+  Inject,
+  Logger,
+  OnModuleDestroy,
+  Optional,
+} from '@nestjs/common';
 import { SequentialRepository } from '../platform/sequential.repository';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import {
@@ -41,11 +48,14 @@ const RETRY_DELAYS_MS = [
 const DEFAULT_BATCH_SIZE = 100;
 
 @Injectable()
-export class FileCleanupService {
+export class FileCleanupService
+  implements OnModuleDestroy, BeforeApplicationShutdown
+{
   private readonly sequential = new SequentialRepository();
 
   private readonly logger = new Logger(FileCleanupService.name);
-  private running = false;
+  private inFlight?: Promise<void>;
+  private shuttingDown = false;
 
   constructor(
     @Inject(FileCleanupRepository)
@@ -63,8 +73,25 @@ export class FileCleanupService {
     name: 'file-cleanup',
   })
   async run(): Promise<void> {
-    if (this.running) return;
-    this.running = true;
+    if (this.shuttingDown || this.inFlight) return;
+    this.inFlight = this.runScheduled();
+    try {
+      await this.inFlight;
+    } finally {
+      this.inFlight = undefined;
+    }
+  }
+
+  onModuleDestroy(): void {
+    this.shuttingDown = true;
+  }
+
+  async beforeApplicationShutdown(): Promise<void> {
+    this.onModuleDestroy();
+    await this.inFlight;
+  }
+
+  private async runScheduled(): Promise<void> {
     try {
       await this.runDue();
     } catch {
@@ -72,8 +99,6 @@ export class FileCleanupService {
         event: 'file.cleanup.run.failed',
         errorCode: 'MAINTENANCE_RUN_FAILED',
       });
-    } finally {
-      this.running = false;
     }
   }
 

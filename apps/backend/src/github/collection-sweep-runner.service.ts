@@ -19,21 +19,36 @@ export class CollectionSweepRunnerService {
     private readonly eventPrefix: 'collection.admin' | 'collection.scheduler',
   ) {}
 
-  start(ownerId: string, runId: string, kind: CollectionRunKind): void {
+  async start(
+    ownerId: string,
+    runId: string,
+    kind: CollectionRunKind,
+  ): Promise<void> {
     const startedAt = Date.now();
-    this.observeSweep(
-      'org',
-      runId,
-      startedAt,
-      this.sync.run(ownerId, runId, kind),
-    );
-    this.observeSweep(
-      'external',
-      runId,
-      startedAt,
-      this.sync.runExternal(ownerId, runId, kind),
-    );
-    this.observePersonSweep(runId, startedAt, this.userActivity.run());
+    const sweeps: Promise<void>[] = [];
+    try {
+      sweeps.push(
+        this.observeSweep(
+          'org',
+          runId,
+          startedAt,
+          this.sync.run(ownerId, runId, kind),
+        ),
+      );
+      sweeps.push(
+        this.observeSweep(
+          'external',
+          runId,
+          startedAt,
+          this.sync.runExternal(ownerId, runId, kind),
+        ),
+      );
+      sweeps.push(
+        this.observePersonSweep(runId, startedAt, this.userActivity.run()),
+      );
+    } finally {
+      await Promise.all(sweeps);
+    }
   }
 
   observeRepository(
@@ -41,7 +56,7 @@ export class CollectionSweepRunnerService {
     startedAt: number,
     sweep: Promise<CollectionSyncRunResult>,
   ): void {
-    this.observeSweep('repository', runId, startedAt, sweep);
+    void this.observeSweep('repository', runId, startedAt, sweep);
   }
 
   private observeSweep(
@@ -49,8 +64,8 @@ export class CollectionSweepRunnerService {
     runId: string,
     startedAt: number,
     sweep: Promise<CollectionSyncRunResult>,
-  ): void {
-    void sweep.then(
+  ): Promise<void> {
+    return sweep.then(
       (result) => {
         this.logger.log({
           event: `${this.eventPrefix}.completed`,
@@ -78,8 +93,8 @@ export class CollectionSweepRunnerService {
     runId: string,
     startedAt: number,
     sweep: Promise<CollectionUserActivitySweepResult>,
-  ): void {
-    void sweep.then(
+  ): Promise<void> {
+    return sweep.then(
       (result) => {
         this.logger.log({
           event: `${this.eventPrefix}.completed`,

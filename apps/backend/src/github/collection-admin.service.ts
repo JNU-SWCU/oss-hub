@@ -28,11 +28,14 @@ export class CollectionAdminService {
     fullScan: boolean | undefined,
   ): Promise<{ runId: string; status: 'PENDING' }> {
     const runId = randomUUID();
-    this.sweeps.start(
-      this.ownerId,
-      runId,
-      fullScan === true ? 'full' : 'hourly',
-    );
+    void this.sweeps
+      .start(this.ownerId, runId, fullScan === true ? 'full' : 'hourly')
+      .catch((error: unknown) => {
+        this.logger.error({
+          event: 'collection.admin.failed',
+          errorName: error instanceof Error ? error.name : 'UnknownError',
+        });
+      });
     return Promise.resolve({ runId, status: 'PENDING' });
   }
 }

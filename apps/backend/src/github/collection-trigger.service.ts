@@ -1,4 +1,9 @@
-import { Injectable, Logger } from '@nestjs/common';
+import {
+  BeforeApplicationShutdown,
+  Injectable,
+  Logger,
+  OnModuleDestroy,
+} from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { randomUUID } from 'node:crypto';
 import { CollectionSweepRunnerService } from './collection-sweep-runner.service';
@@ -26,10 +31,14 @@ const isWeeklyFullScanHour = (at: Date): boolean => {
 };
 
 @Injectable()
-export class CollectionTriggerService {
+export class CollectionTriggerService
+  implements OnModuleDestroy, BeforeApplicationShutdown
+{
   private readonly logger = new Logger('CollectionSchedulerService');
   private readonly ownerId = `scheduler:${randomUUID()}`;
   private readonly sweeps: CollectionSweepRunnerService;
+  private readonly inFlight = new Map<CollectionRunKind, Promise<void>>();
+  private shuttingDown = false;
 
   constructor(
     private readonly sync: CollectionSyncService,
@@ -63,8 +72,31 @@ export class CollectionTriggerService {
   }
 
   async runScheduled(kind: CollectionRunKind): Promise<void> {
+    if (this.shuttingDown || this.inFlight.has(kind)) return;
+    const running = this.runSweeps(randomUUID(), kind);
+    this.inFlight.set(kind, running);
     try {
-      await this.trigger(kind);
+      await running;
+    } finally {
+      this.inFlight.delete(kind);
+    }
+  }
+
+  onModuleDestroy(): void {
+    this.shuttingDown = true;
+  }
+
+  async beforeApplicationShutdown(): Promise<void> {
+    this.onModuleDestroy();
+    await Promise.all(this.inFlight.values());
+  }
+
+  private async runSweeps(
+    runId: string,
+    kind: CollectionRunKind,
+  ): Promise<void> {
+    try {
+      await this.sweeps.start(this.ownerId, runId, kind);
     } catch (error) {
       this.logger.error({
         event: 'collection.scheduler.failed',
@@ -77,7 +109,7 @@ export class CollectionTriggerService {
     kind: CollectionRunKind,
   ): Promise<{ runId: string; status: 'PENDING' }> {
     const runId = randomUUID();
-    this.sweeps.start(this.ownerId, runId, kind);
+    void this.runSweeps(runId, kind);
     return Promise.resolve({ runId, status: 'PENDING' });
   }
 

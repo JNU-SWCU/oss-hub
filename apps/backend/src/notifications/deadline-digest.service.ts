@@ -9,7 +9,12 @@ import {
   type BuiltDeadlineMail,
   DeadlineDigestMailService,
 } from './deadline-digest-mail.service';
-import { Inject, Injectable } from '@nestjs/common';
+import {
+  BeforeApplicationShutdown,
+  Inject,
+  Injectable,
+  OnModuleDestroy,
+} from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import {
   type DeadlineDigestRepositoryPort,
@@ -154,8 +159,12 @@ export type DeadlineDigestSendRequest = DeadlineDigestGuidance & {
 const DEADLINE_PREVIEW_TTL_MS = 10 * 60 * 1000;
 
 @Injectable()
-export class DeadlineDigestService {
+export class DeadlineDigestService
+  implements OnModuleDestroy, BeforeApplicationShutdown
+{
   private readonly sequential = new SequentialRepository();
+  private inFlight?: Promise<void>;
+  private shuttingDown = false;
 
   constructor(
     @Inject(DeadlineDigestRepository)
@@ -172,7 +181,22 @@ export class DeadlineDigestService {
 
   @Cron(CronExpression.EVERY_DAY_AT_9AM, { timeZone: 'Asia/Seoul' })
   async run(): Promise<void> {
-    await this.sendDeadlineDigests();
+    if (this.shuttingDown || this.inFlight) return;
+    this.inFlight = this.sendDeadlineDigests();
+    try {
+      await this.inFlight;
+    } finally {
+      this.inFlight = undefined;
+    }
+  }
+
+  onModuleDestroy(): void {
+    this.shuttingDown = true;
+  }
+
+  async beforeApplicationShutdown(): Promise<void> {
+    this.onModuleDestroy();
+    await this.inFlight?.catch(() => undefined);
   }
 
   previewProgramFromRequest(

@@ -90,6 +90,45 @@ describe('RepositoryOutboxConsumerService scheduling', () => {
       });
     });
 
+    it('waits for an active batch and skips polls after shutdown starts', async () => {
+      const service = new RepositoryOutboxConsumerService(
+        {} as RepositoriesRepository,
+        { runNext: jest.fn() },
+        new RepositoryProvisionEventService(),
+      );
+      let finish!: () => void;
+      const batch = jest.spyOn(service, 'runBatch').mockReturnValue(
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+      );
+      const running = service.poll();
+      const drained = jest.fn();
+      const shutdown = service.beforeApplicationShutdown().then(drained);
+
+      await service.poll();
+      expect(drained).not.toHaveBeenCalled();
+      expect(batch).toHaveBeenCalledTimes(1);
+      finish();
+      await Promise.all([running, shutdown]);
+      expect(drained).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not wait when idle or start a batch after shutdown', async () => {
+      const service = new RepositoryOutboxConsumerService(
+        {} as RepositoriesRepository,
+        { runNext: jest.fn() },
+        new RepositoryProvisionEventService(),
+      );
+      const batch = jest.spyOn(service, 'runBatch');
+      service.onModuleDestroy();
+      await service.poll();
+      expect(batch).not.toHaveBeenCalled();
+      await service.beforeApplicationShutdown();
+      await service.poll();
+      expect(batch).not.toHaveBeenCalled();
+    });
+
     it('outbox와 job을 각각 빈 결과까지 bounded batch로 처리한다', async () => {
       const worker = {
         runNext: jest
