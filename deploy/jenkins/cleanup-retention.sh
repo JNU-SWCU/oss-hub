@@ -7,7 +7,6 @@ set -euo pipefail
 runtime="${OSS_HUB_RUNTIME_DIR:-/var/lib/oss-hub/runtime}"
 backup_dir="${BACKUP_DIR:?BACKUP_DIR is required}"
 retain="${BACKUP_RETENTION_N:?BACKUP_RETENTION_N is required}"
-cache_cap="${BUILD_CACHE_MAX_SPACE:?BUILD_CACHE_MAX_SPACE is required}"
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 pending_dir="$runtime/cleanup/pending.d"
 
@@ -160,8 +159,11 @@ for ref in "${prebuilt_rm[@]}"; do
   docker image rm "$ref" >/dev/null
 done
 
+# Each main commit rebuilds every layer, so finished build records are never
+# reused; only the pnpm store cache mount pays for itself. A size cap
+# (--max-used-space) keeps shared records and let the cache grow past 20GB.
 if [ "$prune_cache" = true ]; then
-  docker buildx prune --all --force --max-used-space "$cache_cap"
+  docker buildx prune --all --force --filter 'type!=exec.cachemount'
 fi
 bash "$script_dir/prune-deploy-backups.sh" "$backup_dir" "$retain"
 bash "$script_dir/prune-deploy-backups.sh" "$backup_dir/objects" "$retain" --objects

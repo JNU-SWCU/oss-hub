@@ -475,7 +475,7 @@ activation_env 3
 jq -n --arg tag "$RELEASE_TAG" --arg sha "$RELEASE_SHA" --arg id "$(jq -r .imageId "$work/$RELEASE_TAG/state.json")" \
   --arg previous "$(jq -r .tag "$PREVIOUS_STATE")" --arg old_id "$(jq -r .imageId "$PREVIOUS_STATE")" \
   '{tag:$tag,sha:$sha,imageId:$id,prevTag:$previous,prevImageId:$old_id,userConsolidation:"ordinary"}' > "$runtime/cleanup/pending.d/$RELEASE_TAG.json"
-BACKUP_DIR=$work/backups BACKUP_RETENTION_N=2 BUILD_CACHE_MAX_SPACE=10GB bash deploy/jenkins/cleanup-retention.sh
+BACKUP_DIR=$work/backups BACKUP_RETENTION_N=2 bash deploy/jenkins/cleanup-retention.sh
 previous=$(jq -er .tag "$PREVIOUS_STATE")
 pin=$(jq -er .imageId "$PREVIOUS_STATE")
 [[ $(docker image inspect -f '{{.Id}}' "oss-hub-backend:$previous") == "$pin" ]]
