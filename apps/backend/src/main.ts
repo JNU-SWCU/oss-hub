@@ -9,6 +9,8 @@ import type { RequestHandler } from 'express';
 import { HealthService } from './platform/health.service';
 import { MaintenanceConfig } from './github/maintenance.config';
 import { MAINTENANCE_STATE_PATH } from './platform/maintenance-state.config';
+import { ShutdownDeadlineService } from './platform/shutdown-deadline.service';
+import type { Server } from 'node:http';
 
 export async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule);
@@ -55,8 +57,17 @@ export async function bootstrap(): Promise<void> {
     };
     app.use(MAINTENANCE_STATE_PATH, handler);
   }
+  const removeDeadlineListeners = app.get(ShutdownDeadlineService).install();
   app.enableShutdownHooks();
-  await app.listen(listenPort);
+  const server = app.getHttpServer() as Server;
+  server.once('close', removeDeadlineListeners);
+  try {
+    await app.listen(listenPort);
+  } catch (error) {
+    server.off('close', removeDeadlineListeners);
+    removeDeadlineListeners();
+    throw error;
+  }
 }
 
 if (require.main === module) {

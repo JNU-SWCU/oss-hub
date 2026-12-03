@@ -16,6 +16,7 @@ import { AuthSessionService } from './auth-session.service';
 import { HealthController } from './health.controller';
 import { HealthRepository } from './health.repository';
 import { HealthService } from './health.service';
+import { ShutdownDeadlineService } from './shutdown-deadline.service';
 import { S3ObjectStorageClient } from './s3-object-storage.client';
 import {
   ObjectStorageConfig,
@@ -61,6 +62,7 @@ export const AUDIT_LOG_READ_PROVIDERS = [
     HealthRepository,
     LockProgramTreeRepository,
     HealthService,
+    ShutdownDeadlineService,
     HistoryMetadataService,
     ...AUDIT_LOG_READ_PROVIDERS,
     RolesGuard,

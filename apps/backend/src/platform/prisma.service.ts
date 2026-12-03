@@ -1,5 +1,6 @@
 import {
   Injectable,
+  Logger,
   OnApplicationShutdown,
   OnModuleInit,
 } from '@nestjs/common';
@@ -7,6 +8,8 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@prisma/client';
 import { loadPrismaPoolConfig } from './prisma-pool.config';
 import { loadPrismaQueryLintConfig } from './prisma-query-lint.config';
+
+const logger = new Logger('PrismaService');
 
 @Injectable()
 export class PrismaService
@@ -22,7 +25,8 @@ export class PrismaService
     await this.$connect();
   }
 
-  async onApplicationShutdown(): Promise<void> {
+  async onApplicationShutdown(signal?: string): Promise<void> {
     await this.$disconnect();
+    if (signal) logger.log({ event: 'database.disconnected', signal });
   }
 }

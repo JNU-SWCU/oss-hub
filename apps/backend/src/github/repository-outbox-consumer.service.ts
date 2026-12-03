@@ -1,6 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { SequentialRepository } from '../platform/sequential.repository';
-import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import {
+  BeforeApplicationShutdown,
+  Inject,
+  Injectable,
+  Logger,
+  OnModuleDestroy,
+  Optional,
+} from '@nestjs/common';
 import { Interval } from '@nestjs/schedule';
 import { RepositoryProvisionWorkerService } from './repository-provision-worker.service';
 import { RepositoriesRepository } from './repositories.repository';
@@ -23,13 +30,16 @@ export type RepositoryOutboxConsumeResult =
   | { readonly kind: 'FAILED'; readonly eventId: string };
 
 @Injectable()
-export class RepositoryOutboxConsumerService {
+export class RepositoryOutboxConsumerService
+  implements OnModuleDestroy, BeforeApplicationShutdown
+{
   private readonly sequential = new SequentialRepository();
 
   private readonly logger = new Logger(RepositoryOutboxConsumerService.name);
   private readonly schedulerLogger = new Logger('RepositoryProvisionScheduler');
   private readonly workerId = `repository-${randomUUID()}`;
-  private running = false;
+  private inFlight?: Promise<void>;
+  private shuttingDown = false;
 
   constructor(
     private readonly repository: RepositoriesRepository,
@@ -42,10 +52,25 @@ export class RepositoryOutboxConsumerService {
 
   @Interval('repository-provision', PROVISION_POLL_INTERVAL_MS)
   async poll(): Promise<void> {
-    if (this.running) {
-      return;
+    if (this.shuttingDown || this.inFlight) return;
+    this.inFlight = this.pollBatch();
+    try {
+      await this.inFlight;
+    } finally {
+      this.inFlight = undefined;
     }
-    this.running = true;
+  }
+
+  onModuleDestroy(): void {
+    this.shuttingDown = true;
+  }
+
+  async beforeApplicationShutdown(): Promise<void> {
+    this.onModuleDestroy();
+    await this.inFlight;
+  }
+
+  private async pollBatch(): Promise<void> {
     try {
       await this.runBatch();
     } catch (error) {
@@ -53,8 +78,6 @@ export class RepositoryOutboxConsumerService {
         event: 'repositories.provision.poll.failed',
         errorName: error instanceof Error ? error.name : 'UnknownError',
       });
-    } finally {
-      this.running = false;
     }
   }
 

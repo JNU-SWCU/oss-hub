@@ -80,6 +80,32 @@ describe('FileCleanupService cron', () => {
       expect(runDue).toHaveBeenCalledTimes(2);
     });
 
+    it('waits for active cleanup and skips ticks after shutdown starts', async () => {
+      const service = testingModule.get(FileCleanupService);
+      runDue.mockReturnValueOnce(
+        new Promise<number>((resolve) => {
+          releasePendingRun = () => resolve(0);
+        }),
+      );
+      const running = service.run();
+      const drained = jest.fn();
+      const shutdown = service.beforeApplicationShutdown().then(drained);
+
+      await service.run();
+      expect(drained).not.toHaveBeenCalled();
+      expect(runDue).toHaveBeenCalledTimes(1);
+      releasePendingRun?.();
+      await Promise.all([running, shutdown]);
+      expect(drained).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not wait when idle or start cleanup after shutdown', async () => {
+      const service = testingModule.get(FileCleanupService);
+      await service.beforeApplicationShutdown();
+      await service.run();
+      expect(runDue).not.toHaveBeenCalled();
+    });
+
     it.each([
       [
         'Error 실패는 고정 코드만',
