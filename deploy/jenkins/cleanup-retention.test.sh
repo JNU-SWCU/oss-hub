@@ -58,7 +58,7 @@ pending_count() { find "$work/runtime/cleanup/pending.d" -name '*.json' | wc -l 
 
 cleanup() {
   PATH="$work/bin:$PATH" OSS_HUB_RUNTIME_DIR="$work/runtime" BACKUP_DIR="$work/backups" \
-    BACKUP_RETENTION_N=30 BUILD_CACHE_MAX_SPACE=5GB \
+    BACKUP_RETENTION_N=30 \
     UC_STATE_ROOT="$work/uc" UC_ISOLATED_HOST=1 UC_REHEARSAL_RECEIPT="$work/rehearsal.json" \
     bash "$subject"
 }
@@ -101,7 +101,7 @@ release_consumes_and_second_run_keeps_previous() {
   has_image v1.0.0
   has_image v1.1.0
   [ "$(pending_count)" = 0 ]
-  grep -q 'buildx prune --all --force --max-used-space 5GB' "$work/docker.log"
+  grep -q 'buildx prune --all --force --filter type!=exec.cachemount' "$work/docker.log"
   [ "$(cleanup)" = CLEANUP_NOOP ]
   has_image v1.0.0
   has_image v1.1.0

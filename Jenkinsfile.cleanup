@@ -14,7 +14,6 @@ pipeline {
   environment {
     BACKUP_DIR = '/var/lib/oss-hub/backups'
     BACKUP_RETENTION_N = '30'
-    BUILD_CACHE_MAX_SPACE = '5GB'
   }
   stages {
     stage('이미지·백업 보존 정리') {

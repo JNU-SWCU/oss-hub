@@ -154,6 +154,7 @@ case "$1" in
   build) [ -e "${dir}/fail-build" ] && exit 1; exit 0 ;;
   image) [ "$2" = inspect ] || exit 0; [ -e "${dir}/no-image" ] && exit 1; echo '["sha256:layer"]'; exit 0 ;;
   images) exit 0 ;;
+  buildx) exit 0 ;;
 esac
 `,
     { mode: 0o755 },
@@ -188,8 +189,14 @@ test('prebuild marker is written only after a successful build, so a failed buil
   assert.match(again.stdout, /PREBUILT_CURRENT/);
   const builds = readFileSync(join(f.dir, 'docker.log'), 'utf8')
     .split('\n')
-    .filter((l) => l.startsWith('build'));
+    .filter((l) => l.startsWith('build '));
   assert.equal(builds.length, 2);
+  const prunes = readFileSync(join(f.dir, 'docker.log'), 'utf8')
+    .split('\n')
+    .filter((l) => l.startsWith('buildx prune'));
+  assert.deepEqual(prunes, [
+    'buildx prune --all --force --filter type!=exec.cachemount',
+  ]);
 
   writeFileSync(join(f.dir, 'no-image'), '');
   const missing = run(f.dir, 'prebuild-main.sh', [f.controller], env);
@@ -197,7 +204,7 @@ test('prebuild marker is written only after a successful build, so a failed buil
   assert.doesNotMatch(missing.stdout, /PREBUILT_CURRENT/);
   const rebuilt = readFileSync(join(f.dir, 'docker.log'), 'utf8')
     .split('\n')
-    .filter((l) => l.startsWith('build'));
+    .filter((l) => l.startsWith('build '));
   assert.equal(rebuilt.length, 3);
 });
 
