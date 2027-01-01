@@ -24,6 +24,27 @@
           },
           "args": "$ORIGIN_BASIC_AUTH",
           "env": ["ORIGIN_BASIC_AUTH"]
+        },
+        {
+          "type": "response.headers",
+          "op": "delete",
+          "target": {
+            "key": "x-railway-edge"
+          }
+        },
+        {
+          "type": "response.headers",
+          "op": "delete",
+          "target": {
+            "key": "x-railway-request-id"
+          }
+        },
+        {
+          "type": "response.headers",
+          "op": "delete",
+          "target": {
+            "key": "x-hikari-trace"
+          }
         }
       ]
     }

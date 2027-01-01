@@ -262,7 +262,7 @@ describe('production Vercel origin authentication', () => {
 });
 
 describe('Vercel production config', () => {
-  it('Git 자동배포를 끄고 browser authorization을 허용된 runtime secret으로 대체한다', () => {
+  it('Git 자동배포를 끄고 browser authorization을 runtime secret으로 대체하고 원본 공급자 헤더를 지운다', () => {
     const vercelConfig: unknown = JSON.parse(
       readFileSync(join(__dirname, 'vercel.json'), 'utf8'),
     );
@@ -288,6 +288,21 @@ describe('Vercel production config', () => {
               target: { key: 'authorization' },
               args: '$ORIGIN_BASIC_AUTH',
               env: ['ORIGIN_BASIC_AUTH'],
+            },
+            {
+              type: 'response.headers',
+              op: 'delete',
+              target: { key: 'x-railway-edge' },
+            },
+            {
+              type: 'response.headers',
+              op: 'delete',
+              target: { key: 'x-railway-request-id' },
+            },
+            {
+              type: 'response.headers',
+              op: 'delete',
+              target: { key: 'x-hikari-trace' },
             },
           ],
         },
