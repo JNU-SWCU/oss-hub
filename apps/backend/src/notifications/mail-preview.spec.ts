@@ -28,11 +28,20 @@ it('preserves inclusive legacy expiry without accepting future or invalid previe
   expect(
     previews.legacyIsCurrent(
       previewedAt,
-      new Date(previewedAt.getTime() - 1),
+      new Date(previewedAt.getTime() - 60_001),
       600_000,
     ),
   ).toBe(false);
   expect(
     previews.legacyIsCurrent(new Date('invalid'), previewedAt, 600_000),
   ).toBe(false);
+});
+
+test('accepts a preview stamped by an API clock slightly ahead of the database', () => {
+  const now = new Date('2026-07-20T00:00:00.000Z');
+  const ahead = new Date(now.getTime() + 11_000);
+
+  expect(new MailPreviewService().legacyIsCurrent(ahead, now, 600_000)).toBe(
+    true,
+  );
 });
