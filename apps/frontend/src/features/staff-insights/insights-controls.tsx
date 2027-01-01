@@ -11,6 +11,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
+import { currentSeoulYear } from '@/lib/current-seoul-year';
 import { cn } from '@/lib/utils';
 import {
   insightsPageHref,
@@ -69,7 +70,11 @@ export function PeriodSelect({
   readonly onChange: (scope: InsightsYearScope) => void;
 }): ReactElement {
   const options = [
-    ...new Set(scope.kind === 'calendar' ? [...years, scope.year] : years),
+    ...new Set([
+      currentSeoulYear(),
+      ...years,
+      ...(scope.kind === 'calendar' ? [scope.year] : []),
+    ]),
   ].sort((left, right) => right - left);
 
   return (
