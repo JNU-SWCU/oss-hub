@@ -101,6 +101,7 @@ jobs:
         if: ${{ steps.scope.outputs.nginx == 'true' }}
         run: |
           bash deploy/checks/origin-nginx-docker.test.sh
+          bash deploy/railway/health-edge/edge.test.sh
           bash deploy/checks/check-origin-nginx.test.sh
           bash deploy/checks/check-origin-nginx.sh
           bash deploy/checks/check-submission-upload-route.test.sh

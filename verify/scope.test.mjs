@@ -61,6 +61,10 @@ test('classifyFiles owns the supporting CI lanes too', () => {
     true,
   );
   assert.equal(classifyFiles(['deploy/edge/reload.sh']).nginx, true);
+  assert.equal(
+    classifyFiles(['deploy/railway/health-edge/nginx.conf']).nginx,
+    true,
+  );
   assert.equal(classifyFiles(['compose.yml']).nginx, true);
   assert.equal(
     classifyFiles(['deploy/jenkins-bridge/x.service']).jenkins,
