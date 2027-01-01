@@ -9,7 +9,7 @@ import {
 } from '@/features/programs/catalog/queries';
 import type { ProgramOverview } from '@/features/programs/catalog/program-overview-dto';
 import type { ProgramNavigationMilestone } from '@/features/programs/catalog/program-navigation-dto';
-import { currentRankingYear } from '@/features/ranking/types';
+import { currentSeoulYear } from '@/lib/current-seoul-year';
 import { featureKey } from '@/lib/query-keys';
 import { SECTION_FACETS, type SectionFacetData } from './section-facets';
 import type { ProgramScopeViewerRole, ShellSection } from './sidebar-menu';
@@ -73,10 +73,10 @@ export function useProductShellData({
     queryFn: facetLoader ? ({ signal }) => facetLoader(signal) : skipToken,
   });
   const [rankingCurrentYear, setRankingCurrentYear] =
-    useState(currentRankingYear);
+    useState(currentSeoulYear);
   useEffect(() => {
     if (section !== 'ranking') return;
-    const updateYear = () => setRankingCurrentYear(currentRankingYear());
+    const updateYear = () => setRankingCurrentYear(currentSeoulYear());
     updateYear();
     const interval = setInterval(updateYear, 1000);
     return () => clearInterval(interval);

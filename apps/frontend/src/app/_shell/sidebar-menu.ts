@@ -6,11 +6,11 @@ import {
 import { PROGRAM_LIST_STATUS_LABELS } from '@/features/programs/catalog/program-list-labels';
 import { buildProgramListHref } from '@/features/programs/catalog/program-list-url-state';
 import {
-  currentRankingYear,
   parseRankingYearSearchParam,
   RANKING_YEAR_ALL,
   rankingListHref,
 } from '@/features/ranking/types';
+import { currentSeoulYear } from '@/lib/current-seoul-year';
 import type { MemberAccess, MemberSurface } from './member-access';
 import { memberSurfaces } from './member-access';
 import { ADMIN_MENU, STAFF_MENU, STUDENT_MENU } from './role-menus';
@@ -100,7 +100,7 @@ export function programSidebarGroup(
 export function rankingSidebarGroup(
   years: readonly number[] = [],
   counts?: Partial<Record<'all' | number, number>>,
-  { currentYear = currentRankingYear(), search = '' } = {},
+  { currentYear = currentSeoulYear(), search = '' } = {},
 ): SidebarGroup {
   const options = [
     currentYear,
