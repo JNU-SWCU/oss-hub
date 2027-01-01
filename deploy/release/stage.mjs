@@ -1,34 +1,41 @@
-import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const SOURCE = 'deploy/railway';
+const SOURCES = [
+  'apps/backend',
+  'package.json',
+  'pnpm-lock.yaml',
+  'pnpm-workspace.yaml',
+  '.dockerignore',
+];
 const WORKER_STAGE = '\nFROM backend AS worker\n';
-const BASE_ARG = /^ARG BASE_IMAGE=.*$/m;
+const BASE = /^ARG BASE_IMAGE=.*\nFROM \$\{BASE_IMAGE\} AS backend$/m;
+const VERSION = /^ARG APP_VERSION=dev$/m;
 
 // Railway는 마지막 stage를 배포하므로 API용 Dockerfile에서는 worker stage를 뺀다.
-export function backendDockerfile(source, service, image) {
-  if (!/^ghcr\.io\/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$/.test(image ?? ''))
-    throw new Error('digest로 고정된 백엔드 이미지가 필요합니다');
-  const parts = source.split(WORKER_STAGE);
-  if (parts.length !== 2 || !BASE_ARG.test(source))
-    throw new Error('deploy/railway/Dockerfile 구조가 바뀌었습니다');
-  return (service === 'api' ? parts[0] : source).replace(
-    BASE_ARG,
-    `ARG BASE_IMAGE=${image}`,
-  );
+export function backendDockerfile(app, railway, service, tag) {
+  const [backend, worker, ...rest] = railway.split(WORKER_STAGE);
+  if (!worker || rest.length || !BASE.test(backend) || !VERSION.test(app))
+    throw new Error('백엔드 Dockerfile 구조가 바뀌었습니다');
+  const stages = service === 'api' ? backend : railway;
+  return [
+    app.replace(VERSION, `ARG APP_VERSION=${tag}`),
+    stages.replace(BASE, 'FROM runtime AS backend'),
+  ].join('\n');
 }
 
-export function stageBackend(service, image, directory) {
+export function stageBackend(service, tag, directory) {
+  for (const path of SOURCES)
+    cpSync(path, join(directory, path), { recursive: true });
+  for (const file of ['runtime.cjs', 'worker.sh'])
+    copyFileSync(join('deploy/railway', file), join(directory, file));
   writeFileSync(
     join(directory, 'Dockerfile'),
     backendDockerfile(
-      readFileSync(join(SOURCE, 'Dockerfile'), 'utf8'),
+      readFileSync('apps/backend/Dockerfile', 'utf8'),
+      readFileSync('deploy/railway/Dockerfile', 'utf8'),
       service,
-      image,
+      tag,
     ),
   );
-  const files =
-    service === 'worker' ? ['runtime.cjs', 'worker.sh'] : ['runtime.cjs'];
-  for (const file of files)
-    copyFileSync(join(SOURCE, file), join(directory, file));
 }

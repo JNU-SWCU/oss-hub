@@ -86,7 +86,7 @@ async function deployRailway(service, sha) {
   const directory = mkdtempSync(join(tmpdir(), `release-${service}-`));
   try {
     if (service === 'api' || service === 'worker')
-      stageBackend(service, process.env.BACKEND_IMAGE, directory);
+      stageBackend(service, tag, directory);
     else
       cpSync(
         service === 'edge'
