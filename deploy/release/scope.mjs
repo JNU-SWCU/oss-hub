@@ -11,7 +11,6 @@ const MANIFESTS = [
 const BACKEND_IMAGE = [
   /^apps\/backend\//,
   /^\.dockerignore$/,
-  /^deploy\/jenkins\/user-consolidation-watchdog-state\.mjs$/,
   /^deploy\/railway\/(?:Dockerfile|runtime\.cjs)$/,
   ...MANIFESTS,
 ];
