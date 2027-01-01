@@ -4,7 +4,7 @@ umask 077
 : "${1:?Pass a custom-format pg_dump archive}"
 : "${APP_IMAGE:?Set APP_IMAGE to the verified backend image}"
 archive=$1
-verify=$(dirname "$0")/verify-snapshot.sql
+verify=$(dirname "$0")/backup/verify-snapshot.sql
 net="oss-rehearsal-$(openssl rand -hex 8)"
 primary="$net-source"
 standby="$net-standby"
