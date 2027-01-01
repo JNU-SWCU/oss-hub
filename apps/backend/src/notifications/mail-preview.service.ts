@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 
+const CLOCK_SKEW_MS = 60_000;
+
 @Injectable()
 export class MailPreviewService {
   version(value: Readonly<Record<string, unknown>>): string {
@@ -10,7 +12,7 @@ export class MailPreviewService {
   legacyIsCurrent(previewedAt: Date, now: Date, ttlMs: number): boolean {
     return (
       Number.isFinite(previewedAt.getTime()) &&
-      previewedAt <= now &&
+      previewedAt.getTime() <= now.getTime() + CLOCK_SKEW_MS &&
       now.getTime() <= previewedAt.getTime() + ttlMs
     );
   }
