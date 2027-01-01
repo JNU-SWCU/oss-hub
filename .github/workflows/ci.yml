@@ -344,11 +344,9 @@ jobs:
       contents: read
       actions: read
       deployments: write
-      packages: write
     env:
       GH_TOKEN: ${{ github.token }}
       RELEASE_TAG: ${{ github.event.release.tag_name }}
-      IMAGE: ghcr.io/jnu-swcu/oss-hub-backend
     steps:
       - name: 체크아웃
         uses: actions/checkout@v4
@@ -380,33 +378,10 @@ jobs:
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
         run: node deploy/release/run.mjs plan
 
-      - name: 백엔드 이미지 빌드
-        id: image
-        if: ${{ steps.scope.outputs.api == 'true' || steps.scope.outputs.worker == 'true' }}
-        env:
-          SHA: ${{ steps.release.outputs.sha }}
-        run: |
-          set -euo pipefail
-          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          docker buildx build --push --provenance=false \
-            --file apps/backend/Dockerfile \
-            --build-arg "APP_VERSION=$RELEASE_TAG" \
-            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
-            --tag "$IMAGE:$SHA" \
-            --metadata-file "$RUNNER_TEMP/image.json" .
-          docker logout ghcr.io
-          ref="$IMAGE@$(jq -er '."containerimage.digest"' "$RUNNER_TEMP/image.json")"
-          docker buildx imagetools inspect "$ref" > /dev/null || {
-            echo "Railway가 인증 없이 받을 수 있도록 GHCR 패키지를 공개해야 한다: $IMAGE" >&2
-            exit 1
-          }
-          echo "ref=$ref" >> "$GITHUB_OUTPUT"
-
       - name: api 배포
         if: ${{ steps.scope.outputs.api == 'true' }}
         env:
           RELEASE_SHA: ${{ steps.release.outputs.sha }}
-          BACKEND_IMAGE: ${{ steps.image.outputs.ref }}
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
         run: node deploy/release/run.mjs deploy api
 
@@ -414,7 +389,6 @@ jobs:
         if: ${{ steps.scope.outputs.worker == 'true' }}
         env:
           RELEASE_SHA: ${{ steps.release.outputs.sha }}
-          BACKEND_IMAGE: ${{ steps.image.outputs.ref }}
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
         run: node deploy/release/run.mjs deploy worker
 

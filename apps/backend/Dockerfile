@@ -12,8 +12,7 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/backend/package.json apps/backend/package.json
 COPY apps/backend/prisma/schema.prisma apps/backend/prisma/schema.prisma
 
-RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
-	pnpm install --frozen-lockfile --filter backend... --store-dir /pnpm/store
+RUN pnpm install --frozen-lockfile --filter backend...
 
 FROM dependencies AS builder
 
