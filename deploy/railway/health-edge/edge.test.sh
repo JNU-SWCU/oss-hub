@@ -55,14 +55,8 @@ expect() {
 # 같은 주소에서 동시에 보낸 요청의 상태 코드별 개수
 burst() {
   local path=$1 count=$2 ip=$3
-  docker exec "$id-edge" sh -c "
-    for _ in \$(seq $count); do
-      curl --silent --output /dev/null --max-time 10 --write-out '%{http_code}\n' \
-        --header 'Host: $host' --header 'X-Vercel-Forwarded-For: $ip' \
-        --user '$auth' 'http://127.0.0.1:8080$path' &
-    done
-    wait
-  "
+  run --parallel --parallel-immediate --parallel-max 300 --output /dev/null --write-out '%{http_code}\n' \
+    --user "$auth" --header "X-Vercel-Forwarded-For: $ip" "http://127.0.0.1:8080$path?[1-$count]"
 }
 count() { grep -c "^$1$" || true; }
 
@@ -95,10 +89,12 @@ echo '통과: 원본 인증과 주소 헤더를 넘기지 않고 서버 버전�
 
 result="$(burst /api/v1/programs 20 192.0.2.10)"
 expect '같은 주소의 정상 동시 요청 20개' 20 "$(count 200 <<< "$result")"
-result="$(burst /api/v1/programs 120 192.0.2.11)"
+result="$(burst /api/v1/programs 210 192.0.2.13)"
+expect '같은 주소에서 30명이 동시에 프로그램 화면 열기' 210 "$(count 200 <<< "$result")"
+result="$(burst /api/v1/programs 600 192.0.2.11)"
 limited="$(count 429 <<< "$result")"
 if ((limited < 1)); then echo '실패: 버스트가 제한되지 않음' >&2; exit 1; fi
-echo "통과: 버스트 120개 중 $limited개 제한"
+echo "통과: 버스트 600개 중 $limited개 제한"
 expect '다른 주소는 영향 없음' 200 "$(status /api/v1/programs --user "$auth" --header 'X-Vercel-Forwarded-For: 192.0.2.12')"
 sleep 4
 expect '제한 뒤 회복' 200 "$(status /api/v1/programs --user "$auth" --header 'X-Vercel-Forwarded-For: 192.0.2.11')"
