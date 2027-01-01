@@ -1,5 +1,8 @@
 \set ON_ERROR_STOP on
 BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
+\if :{?snapshot}
+SET TRANSACTION SNAPSHOT :'snapshot';
+\endif
 SET LOCAL timezone = 'UTC';
 SET LOCAL datestyle = 'ISO, MDY';
 SET LOCAL extra_float_digits = 3;
