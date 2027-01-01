@@ -89,7 +89,7 @@ async function createApplication(
     data: {
       startAt: new Date('2026-01-01T00:00:00.000Z'),
       endAt: new Date(
-        new Date('2026-12-31T00:00:00.000Z').getTime() + 365 * 86400000,
+        new Date('2099-12-31T00:00:00.000Z').getTime() + 365 * 86400000,
       ),
       id: programId,
       name: `program-${teamId}`,
@@ -98,7 +98,7 @@ async function createApplication(
       applicationTemplateKey: 'synthetic-template',
       applicationTemplateVersion: 1,
       applicationStartAt: new Date('2026-01-01T00:00:00.000Z'),
-      applicationEndAt: new Date('2026-12-31T00:00:00.000Z'),
+      applicationEndAt: new Date('2099-12-31T00:00:00.000Z'),
       description: 'synthetic-description',
       repositoryProvisioningEnabled,
     },
@@ -554,7 +554,7 @@ describe('TeamApplicationService integration', () => {
       data: {
         startAt: new Date('2026-01-01T00:00:00.000Z'),
         endAt: new Date(
-          new Date('2026-12-31T00:00:00.000Z').getTime() + 365 * 86400000,
+          new Date('2099-12-31T00:00:00.000Z').getTime() + 365 * 86400000,
         ),
         id: CREATE_PROGRAM_ID,
         name: 'synthetic-create-program',
@@ -563,7 +563,7 @@ describe('TeamApplicationService integration', () => {
         applicationTemplateKey: 'synthetic-template',
         applicationTemplateVersion: 1,
         applicationStartAt: new Date('2026-01-01T00:00:00.000Z'),
-        applicationEndAt: new Date('2026-12-31T00:00:00.000Z'),
+        applicationEndAt: new Date('2099-12-31T00:00:00.000Z'),
         description: 'synthetic-description',
         teamMinSize: 2,
         teamMaxSize: 4,
