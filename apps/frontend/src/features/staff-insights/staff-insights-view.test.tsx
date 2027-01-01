@@ -75,6 +75,18 @@ function tabBar(html: string): string {
 }
 
 describe('StaffInsightsView', () => {
+  it('활동 기록이 없는 새해도 기간 선택에 나온다', () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime('2027-12-31T15:00:00Z');
+      expect(render('students')).toContain(
+        '<option value="2028">2028년</option>',
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('shows four underline tabs above one calendar period control', () => {
     const html = render('students', { kind: 'calendar', year: 2026 });
     expect(html).toContain('인사이트');

@@ -302,6 +302,10 @@ describe('staff insights panels', () => {
   });
 
   it('offers only calendar periods in the same control and emits the selected scope', async () => {
+    vi.useFakeTimers({
+      toFake: ['Date'],
+      now: new Date('2026-07-01T00:00:00Z'),
+    });
     const onChange = vi.fn();
     await act(async () =>
       root.render(

@@ -104,10 +104,6 @@ export interface RankingYears {
   readonly years: readonly number[];
 }
 
-export function currentRankingYear(now: Date = new Date()): number {
-  return new Date(now.getTime() + 9 * 60 * 60 * 1000).getUTCFullYear();
-}
-
 export function rankingListHref(year: RankingYear, search = ''): string {
   const params = new URLSearchParams(search);
   params.delete('page');
