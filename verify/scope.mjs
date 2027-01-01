@@ -19,7 +19,10 @@ const BOTH_PATTERNS = [
   /^\.github\/workflows\//,
 ];
 
-const NGINX_PATTERNS = [/^deploy\/(?:nginx|edge|checks)\//, /^compose\.yml$/];
+const NGINX_PATTERNS = [
+  /^deploy\/(?:nginx|edge|checks|railway\/health-edge)\//,
+  /^compose\.yml$/,
+];
 const JENKINS_PATTERNS = [
   /^Jenkinsfile(?:\.cleanup|\.edge-watch)?$/,
   /^deploy\/checks\/health-probe\./,
