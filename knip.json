@@ -23,6 +23,7 @@
         "deploy/jenkins/program-migration/manifest.mjs",
         "deploy/jenkins/user-consolidation-watchdog-access.mjs",
         "deploy/jenkins/user-consolidation-watchdog-state.mjs",
+        "deploy/railway/runtime.cjs",
         "eslint.shared.mjs",
         "scripts/eslint.config.mjs",
         "eslint-rules/no-comments.mjs",
