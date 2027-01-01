@@ -1,3 +1,4 @@
+import { currentSeoulYear } from '@/lib/current-seoul-year';
 import { cn } from '@/lib/utils';
 
 interface FooterLink {
@@ -19,7 +20,7 @@ export function LandingFooter() {
         )}
       >
         <span>
-          © 2026 전남대학교 SW중심대학사업단 ·{' '}
+          © {currentSeoulYear()} 전남대학교 SW중심대학사업단 ·{' '}
           <a
             href="https://github.com/JNU-SWCU"
             target="_blank"
