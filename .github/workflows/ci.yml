@@ -370,6 +370,8 @@ jobs:
       - name: 배포 대상 판정
         id: scope
         env:
+          # 운영자가 첫 전체 배포를 승인한 태그 하나만 적는다.
+          PRODUCTION_INITIAL_TAG: ${{ vars.PRODUCTION_INITIAL_TAG }}
           RELEASE_SHA: ${{ steps.release.outputs.sha }}
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
