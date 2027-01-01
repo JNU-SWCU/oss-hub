@@ -5,6 +5,7 @@ import re
 import subprocess
 from datetime import datetime, timezone
 from urllib.parse import urlparse
+from urllib.request import Request, urlopen
 
 import boto3
 from botocore.config import Config
@@ -26,6 +27,36 @@ def capture(pg):
         manifest = subprocess.check_output(
             [*PSQL, '-v', f'snapshot={snapshot}', '-f', '/verify-snapshot.sql'], env=pg, timeout=300)
     return archive, manifest
+
+
+# 이름이나 주소 없이 건수만 보낸다. 요약이 오지 않는 날은 백업부터 확인한다.
+def summary_text(size, stats):
+    problems = []
+    if stats['mailFailed']:
+        problems.append(f"발송 실패·미확인 메일 {stats['mailFailed']}건")
+    if stats['mailOldestMinutes'] >= 60:
+        problems.append(f"메일이 {stats['mailOldestMinutes']}분째 대기 중")
+    return '\n'.join([
+        f"OSS Hub 일일 요약: {', '.join(problems) if problems else '이상 없음'}",
+        f"- 백업: 성공, {size / 1048576:.1f}MB",
+        f"- DB: {stats['databaseMb']}MB",
+        f"- 메일: 24시간 발송 {stats['mailSent']}건, 대기 {stats['mailWaiting']}건",
+    ])
+
+
+# 백업은 이미 끝났으므로 요약 전송 실패로 작업을 실패시키지 않는다.
+def report(pg, size):
+    url = os.getenv('SLACK_WEBHOOK_URL')
+    if not url:
+        return
+    try:
+        stats = json.loads(subprocess.check_output([*PSQL, '-f', '/summary.sql'], env=pg, timeout=60))
+        body = json.dumps({'text': summary_text(size, stats)}).encode()
+        with urlopen(Request(url, body, {'Content-Type': 'application/json'}), timeout=15):
+            print('SUMMARY=sent')
+    except Exception as error:
+        # 예외 문구에는 webhook 주소가 들어갈 수 있어 종류만 남긴다.
+        print(f'SUMMARY=failed {type(error).__name__}')
 
 
 def backup():
@@ -64,6 +95,7 @@ def backup():
         if hashlib.sha256(obj['Body'].read()).hexdigest() != sha256:
             raise RuntimeError('Remote checksum mismatch')
     print(json.dumps(dict(key=f'{key}.dump.age', sha256=digest, tables=tables, views=views)))
+    report(pg, len(encrypted[0]))
 
 
 if __name__ == '__main__':
