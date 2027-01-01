@@ -47,12 +47,24 @@ export function assertRequiredJobs(jobs) {
   }
 }
 
-export function selectReleaseScope({ targetSha, records, active, git }) {
+export function selectReleaseScope({
+  targetSha,
+  records,
+  active,
+  git,
+  initialize = false,
+}) {
   if (!SHA.test(targetSha)) throw new Error('Invalid release SHA');
   const deploy = {};
   let migrations = false;
   for (const [service, patterns] of Object.entries(SERVICES)) {
     const record = records[service];
+    // 승인된 태그에서만 기준을 증명할 수 없는 서비스를 처음부터 배포한다.
+    // API는 기준이 있어야 DB 변경 여부를 판정할 수 있으므로 제외한다.
+    if (!record && initialize && service !== 'api' && active[service]) {
+      deploy[service] = true;
+      continue;
+    }
     if (!record || !SHA.test(record.sha) || !record.platformId)
       throw new Error(`배포 기준이 없습니다: ${service}`);
     if (!active[service] || active[service] !== record.platformId)
