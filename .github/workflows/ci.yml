@@ -58,7 +58,7 @@ jobs:
           ' "$RUNNER_TEMP/verify-scope.json" >> "$GITHUB_OUTPUT"
 
       - name: 릴리스 배포 단위테스트
-        run: node --test deploy/release/*.test.mjs
+        run: node --test deploy/release/*.test.mjs deploy/watch/*.test.mjs
 
       - name: pnpm 설정
         if: ${{ steps.scope.outputs.frontend == 'true' || steps.scope.outputs.backend == 'true' || steps.scope.outputs.jenkins == 'true' }}
