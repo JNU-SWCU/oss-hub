@@ -15,7 +15,10 @@ const names = Object.keys(SERVICES);
 const each = (value) =>
   Object.fromEntries(names.map((name) => [name, value(name)]));
 
-function select(paths, { records = {}, active = {}, git = {} } = {}) {
+function select(
+  paths,
+  { records = {}, active = {}, git = {}, initialize } = {},
+) {
   return selectReleaseScope({
     targetSha,
     records: {
@@ -23,6 +26,7 @@ function select(paths, { records = {}, active = {}, git = {} } = {}) {
       ...records,
     },
     active: { ...each((name) => `${name}-1`), ...active },
+    initialize,
     git: {
       isAncestor: (from, to) => order.indexOf(from) <= order.indexOf(to),
       changedPaths: () => paths,
@@ -84,6 +88,46 @@ test('기준이 없거나 활성 배포와 다르면 중단한다', () => {
     () => select([], { active: { worker: null } }),
     /활성 배포가 다릅니다: worker/,
   );
+});
+
+test('승인된 첫 배포는 기준이 없는 서비스만 추가하고 다시 실행하면 제외한다', () => {
+  const missing = { edge: null, backup: null, frontend: null };
+  const first = select(['apps/backend/src/main.ts'], {
+    records: missing,
+    initialize: true,
+  });
+  assert.deepEqual(selected(first), names);
+
+  const retry = select(['apps/backend/src/main.ts'], {
+    records: {
+      ...missing,
+      ...Object.fromEntries(
+        ['api', 'worker', 'edge'].map((name) => [
+          name,
+          { sha: targetSha, platformId: `${name}-2` },
+        ]),
+      ),
+    },
+    active: { api: 'api-2', worker: 'worker-2', edge: 'edge-2' },
+    initialize: true,
+  });
+  assert.deepEqual(selected(retry), ['backup', 'frontend']);
+});
+
+test('승인된 첫 배포도 API 기준, 활성 배포, 기존 기록은 확인한다', () => {
+  for (const [change, error] of [
+    [{ records: { api: null } }, /기준이 없습니다: api/],
+    [
+      { records: { edge: null }, active: { edge: null } },
+      /기준이 없습니다: edge/,
+    ],
+    [{ active: { worker: 'worker-9' } }, /활성 배포가 다릅니다: worker/],
+    [
+      { records: { worker: { sha: newerSha, platformId: 'worker-1' } } },
+      /오래됐거나/,
+    ],
+  ])
+    assert.throws(() => select([], { ...change, initialize: true }), error);
 });
 
 test('오래된 릴리스와 이력 비교 실패는 중단한다', () => {

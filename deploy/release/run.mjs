@@ -56,10 +56,14 @@ async function plan(sha) {
   const latest = github(`repos/${repository}/releases/latest`);
   if (latest.tag_name !== tag)
     throw new Error(`최신 정식 릴리스가 아닙니다: ${latest.tag_name}`);
+  const active = await readActive();
+  // 실패했을 때 되돌릴 배포를 로그에서 찾을 수 있게 남긴다.
+  console.log(`RELEASE_PREVIOUS ${JSON.stringify(active)}`);
   return selectReleaseScope({
     targetSha: sha,
     records: readRecords(repository),
-    active: await readActive(),
+    active,
+    initialize: process.env.PRODUCTION_INITIAL_TAG === tag,
     git: {
       isAncestor: (from, to) => {
         try {
