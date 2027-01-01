@@ -30,7 +30,7 @@ ready() {
 }
 docker run -d --name "$primary" "${pg[@]}" postgres:17 >/dev/null
 ready "$primary"
-docker exec -i "$primary" pg_restore -U oss_hub -d oss_hub -e -1 < "$archive"
+docker exec -i "$primary" pg_restore -U oss_hub -d oss_hub --no-owner --no-acl -e -1 < "$archive"
 before=$(sql "$primary" < "$verify")
 [[ $(printf '%s\n' "$before" | wc -l) -eq 45 ]]
 subnet=$(docker network inspect -f '{{(index .IPAM.Config 0).Subnet}}' "$net")
