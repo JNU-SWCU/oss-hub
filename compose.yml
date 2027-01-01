@@ -120,8 +120,6 @@ services:
       - '80:80'
       - '443:443'
       - '127.0.0.1:8081:8081'
-    extra_hosts:
-      - jenkins-bridge:host-gateway
     networks:
       default: {}
       edge:

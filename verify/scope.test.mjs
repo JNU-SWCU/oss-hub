@@ -52,31 +52,18 @@ test('classifyFiles is the shared CI and pre-push scope policy', () => {
 
 test('classifyFiles owns the supporting CI lanes too', () => {
   assert.equal(classifyFiles(['deploy/nginx/nginx.conf']).nginx, true);
-  assert.equal(classifyFiles(['deploy/jenkins/release.mjs']).jenkins, true);
-  assert.equal(classifyFiles(['Jenkinsfile.cleanup']).jenkins, true);
-  assert.equal(classifyFiles(['Jenkinsfile.edge-watch']).jenkins, true);
-  assert.equal(classifyFiles(['deploy/edge/reload.sh']).jenkins, true);
-  assert.equal(
-    classifyFiles(['deploy/jenkins-controller/casc/jenkins.yaml']).jenkins,
-    true,
-  );
   assert.equal(classifyFiles(['deploy/edge/reload.sh']).nginx, true);
   assert.equal(
     classifyFiles(['deploy/railway/health-edge/nginx.conf']).nginx,
     true,
   );
   assert.equal(classifyFiles(['compose.yml']).nginx, true);
-  assert.equal(
-    classifyFiles(['deploy/jenkins-bridge/x.service']).jenkins,
-    true,
-  );
-  assert.equal(classifyFiles(['deploy/checks/health-probe.mjs']).jenkins, true);
+  assert.equal(classifyFiles(['deploy/checks/health-probe.mjs']).nginx, true);
   assert.equal(classifyFiles(['deploy/checks/check.sh']).shellScripts, true);
   assert.equal(classifyFiles(['deploy/frontend/check.mjs']).nodeScripts, true);
   const workflow = classifyFiles(['.github/workflows/ci.yml']);
   assert.equal(
     workflow.nginx &&
-      workflow.jenkins &&
       workflow.shellScripts &&
       workflow.nodeScripts &&
       workflow.rails,

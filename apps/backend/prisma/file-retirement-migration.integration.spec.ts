@@ -27,13 +27,7 @@ const apply = (sql: string) =>
 const migration = (name: string) =>
   readFileSync(resolve(__dirname, `migrations/${name}/migration.sql`), 'utf8');
 const manifestSql = (name: string) =>
-  readFileSync(
-    resolve(
-      __dirname,
-      `../../../deploy/jenkins/program-migration/files/${name}`,
-    ),
-    'utf8',
-  );
+  readFileSync(resolve(__dirname, `migration-checks/files/${name}`), 'utf8');
 const copySql = migration('20261105200000_unify_files');
 const retireSql = migration('20261105225000_retire_file_tables');
 const singleInteger = async (sql: string) => {

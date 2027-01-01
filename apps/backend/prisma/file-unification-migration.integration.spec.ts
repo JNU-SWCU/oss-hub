@@ -29,10 +29,7 @@ const copySql = readFileSync(
   'utf8',
 );
 const reconcileSql = readFileSync(
-  resolve(
-    __dirname,
-    '../../../deploy/jenkins/program-migration/files/check-copy.sql',
-  ),
+  resolve(__dirname, 'migration-checks/files/check-copy.sql'),
   'utf8',
 );
 

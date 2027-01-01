@@ -220,7 +220,7 @@ The apps run on the host with hot reload, and when one exits the other stops too
 | Data and files | PostgreSQL, private Cloudflare R2 |
 | Auth and integrations | GitHub OAuth, GitHub App for repository creation and activity collection, Gmail for mail |
 | Testing | Vitest, Jest, Playwright with Chrome, GitHub Actions |
-| Deployment | Vercel for the frontend, Docker Compose, nginx, and Jenkins for the backend |
+| Deployment | Vercel for the frontend, Railway for the backend |
 
 This is how the main requests flow in production.
 
@@ -234,7 +234,7 @@ flowchart LR
   Backend -->|Repositories and activity| GitHub[GitHub]
 ```
 
-The browser calls the API at `/api/v1` on the frontend's domain, and only the backend reaches the database and file storage. See [compose.yml](compose.yml) for the production setup and [app.module.ts](apps/backend/src/app.module.ts) for the backend modules.
+The browser calls the API at `/api/v1` on the frontend's domain, and only the backend reaches the database and file storage. See [deploy/railway](deploy/railway) for the production setup and [app.module.ts](apps/backend/src/app.module.ts) for the backend modules.
 
 <details>
 <summary><b>Repository layout</b></summary>
@@ -250,11 +250,10 @@ docs/
 skills/                  # Agent procedures for this repository
 guide/                   # User guide site (GitHub Pages)
 deploy/                  # Deployment tools, nginx configuration, checks
-.github/workflows/       # CI and frontend deployment
-Jenkinsfile              # Backend deployment
+.github/workflows/       # CI and production deployment
 dev.sh                   # Local development entry point
 compose.dev.yml          # Local development infrastructure
-compose.yml              # Production runtime
+compose.yml              # Self-hosted runtime
 ```
 
 </details>
@@ -262,16 +261,13 @@ compose.yml              # Production runtime
 <details>
 <summary><b>Deployment</b></summary>
 
-- **Frontend.** Publishing a `vX.Y.Z` Release from a tag on `main` makes GitHub Actions deploy to Vercel, but only when the frontend changed.
-- **Backend.** GitHub `release` webhooks and `push` webhooks for `main` trigger Jenkins; tag pushes are ignored. There is no periodic run. If a webhook is missed, redeliver it from GitHub or use Build with Parameters in Jenkins with `VERIFY_ONLY` cleared. Runs without parameters and `VERIFY_ONLY` runs only verify and never deploy. A `main` push prebuilds the backend image and a release promotes it. Every decision queries the latest GitHub Release live and checks the tag SHA and `main` ancestry. A failed tag is held back from redelivery for 10 minutes, and a release event older than the latest ends without deploying. Image and backup cleanup runs afterwards in the separate `oss-hub-cleanup` job once the new backend responds. After backups and migrations, an ordinary deploy starts the new backend beside the old one and verifies its health and mounted keys. nginx then routes to the new container by name. Jenkins confirms that nginx serves health from that container and that the old workers have drained before stopping the old backend and running smoke tests. A post-swap failure reverses the backend switchover. Migrations must be compatible with both versions during the overlap. The one-time mail cutover retains its separate pause and recovery steps.
+Publishing a `vX.Y.Z` Release from a commit on `main` makes GitHub Actions deploy only the services that changed, in this order: API, mail worker, edge, frontend, backup. Pushes to `main`, drafts, and prereleases never deploy.
 
-**One-time operator setup:** Follow the [Jenkins controller runbook](deploy/jenkins-controller/README.md) to provision secret files, start the separate controller Compose project, and register and verify the release webhook. Jenkins Configuration as Code installs the three jobs; no manual job or plugin creation is needed. The Jenkins UI is tailnet-only, and nginx forwards only `/hooks/jenkins` to the restricted bridge listener.
-
-During cutover, independently enable `oss-hub-jenkins-bridge-fw.service` so it runs before Docker restores listeners. After verifying the final backup, run `sudo systemctl disable --now jenkins oss-hub-production-agent` before starting the Compose controller. Re-enable those units only on rollback, after stopping the Compose controller.
-
-The application Compose project owns public :80/:443 and certbot webroot renewal. Keep certificates, the origin htpasswd file, and `bin/edge-reload` under the root-only `/var/lib/oss-hub/edge/`, and the external health-check curl config at `edge/origin-health.curl` (root, 0600). The stable nginx config lives at `/var/lib/oss-hub/runtime/nginx`. `oss-hub-edge-watch` runs daily and emails operators about expiring certificates, failed renewals, or stale reloads. Running user-consolidation in `required` mode needs the previous host topology and fails closed with `USER_CONSOLIDATION_REQUIRES_HOST_EDGE`.
-
-After `SIGKILL` or host loss, deployment does not resume automatically; `SPLIT_STATE` names conflicting containers for operator reconciliation.
+- The release commit must be on `main`, with `ci` and `verify` passing for that commit.
+- Each service's deployments are recorded in the `production-*` GitHub environments. A mismatch with the live deployment stops the run.
+- Releases with database migrations stop without deploying for now.
+- If a run fails, find the previous deployments in `RELEASE_PREVIOUS` in the job log and roll back in Railway or Vercel.
+- Before a release, run `bash deploy/railway/app-test/run.sh` to check sign-in through mail in an isolated environment.
 
 </details>
 

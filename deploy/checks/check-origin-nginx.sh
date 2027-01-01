@@ -137,23 +137,6 @@ only(require(http, 'location', '/')[2], 'return', '308', 'https://origin.jnu-oss
 if direct(list(each(http)), 'proxy_pass'):
     fail('port 80 cannot proxy to the API')
 
-webhook_path = ('=', '/hooks/jenkins')
-webhook = require(tls, 'location', *webhook_path)[2]
-only(only(webhook, 'limit_except', 'POST')[2], 'deny', 'all')
-for name, args in (
-    ('auth_basic', ('off',)),
-    ('client_max_body_size', ('1m',)),
-    ('limit_req', ('zone=oss_hub_webhook', 'burst=10', 'nodelay')),
-    ('limit_req_status', ('429',)),
-    ('error_log', ('/dev/null',)),
-    ('proxy_pass', ('http://jenkins-bridge:18080/generic-webhook-trigger/invoke',)),
-    ('proxy_set_header', ('Host', '$host')),
-):
-    only(webhook, name, *args)
-if len(webhook) != 8:
-    fail('unexpected webhook directive')
-require(tree, 'limit_req_zone', '$binary_remote_addr', 'zone=oss_hub_webhook:1m', 'rate=5r/s')
-
 rules = (
     (('=', '/api/v1/auth/github'), ('GET',), 'oauth', '5', '@origin_api'),
     (('=', '/api/v1/auth/github/callback'), ('GET',), 'oauth', '5', '@origin_oauth_callback'),
@@ -162,7 +145,7 @@ rules = (
 )
 paths = tuple(rule[0] for rule in rules)
 locations(internal, *paths, ('/',))
-locations(tls, *paths, ('/',), webhook_path, ('@origin_api',), ('@origin_api_upload',), ('@origin_oauth_callback',))
+locations(tls, *paths, ('/',), ('@origin_api',), ('@origin_api_upload',), ('@origin_oauth_callback',))
 for vhost in (internal, tls):
     only(require(vhost, 'location', '/')[2], 'return', '404')
 for zone, rate in (('api', '10r/s'), ('oauth', '10r/m'), ('admin_collection', '2r/m')):
@@ -223,7 +206,7 @@ for name, args, _ in each(tree):
         fail(f'forbidden access change: {name} {args}')
     if name == 'access_log' and args not in (('/var/log/nginx/access.log', 'query_safe'), ('/var/log/nginx/access.log', 'oauth_callback_safe')):
         fail('unexpected access log')
-if len(direct(list(each(tls)), 'auth_basic')) != 2:
-    fail('TLS basic auth exceptions must contain only the webhook')
+if len(direct(list(each(tls)), 'auth_basic')) != 1:
+    fail('TLS basic auth allows no exceptions')
 print('origin nginx contract: ok')
 PY

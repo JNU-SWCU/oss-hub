@@ -23,15 +23,6 @@ const NGINX_PATTERNS = [
   /^deploy\/(?:nginx|edge|checks|railway\/health-edge)\//,
   /^compose\.yml$/,
 ];
-const JENKINS_PATTERNS = [
-  /^Jenkinsfile(?:\.cleanup|\.edge-watch)?$/,
-  /^deploy\/checks\/health-probe\./,
-  /^compose\.yml$/,
-  /^apps\/[^/]+\/Dockerfile$/,
-  /^\.dockerignore$/,
-  /^\.env\.example$/,
-  /^deploy\/(?:jenkins|jenkins-controller|jenkins-bridge|nginx|edge)\//,
-];
 const SHELL_PATTERNS = [
   /^dev\.sh$/,
   /^deploy\/.*\.sh$/,
@@ -68,7 +59,6 @@ export function classifyFiles(files, pushesMain = false) {
     api: both || backend,
     queryGates: backendIntegration,
     nginx: workflow || matches(files, NGINX_PATTERNS),
-    jenkins: workflow || matches(files, JENKINS_PATTERNS),
     shellScripts: workflow || matches(files, SHELL_PATTERNS),
     nodeScripts: workflow || matches(files, NODE_SCRIPT_PATTERNS),
     rails: workflow || frontend || backend || sharedRails,

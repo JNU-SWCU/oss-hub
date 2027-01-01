@@ -190,7 +190,7 @@ pnpm --filter backend exec prisma db seed -- --profile demo --teardown
 
 `pnpm dev`는 필수 환경 변수 5개(`DATABASE_URL`, `SESSION_SECRET`, `FRONTEND_URL`, `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET`)와 포트 3000·4000을 확인합니다. 이어서 Docker로 PostgreSQL과 S3 호환 모의 파일 저장소를 띄우고, 마이그레이션을 적용한 뒤 프런트엔드와 백엔드를 시작합니다. 시드는 자동으로 넣지 않습니다.
 
-앱은 Docker가 아니라 호스트에서 hot reload로 돕니다. 프런트엔드와 백엔드 중 하나가 끝나면 나머지도 함께 멈춥니다. Prisma Client는 `pnpm install`이 생성합니다. `.envrc.example`의 `MAIL_MODE=dry-run`은 메일을 보내지 않고 로그만 남깁니다. [compose.dev.yml](compose.dev.yml)은 로컬 인프라, [compose.yml](compose.yml)은 운영 런타임입니다.
+앱은 Docker가 아니라 호스트에서 hot reload로 돕니다. 프런트엔드와 백엔드 중 하나가 끝나면 나머지도 함께 멈춥니다. Prisma Client는 `pnpm install`이 생성합니다. `.envrc.example`의 `MAIL_MODE=dry-run`은 메일을 보내지 않고 로그만 남깁니다. [compose.dev.yml](compose.dev.yml)은 로컬 인프라, [compose.yml](compose.yml)은 자체 서버용 런타임입니다.
 
 | 명령 | 결과 |
 | --- | --- |
@@ -210,7 +210,7 @@ pnpm --filter backend exec prisma db seed -- --profile demo --teardown
 | 데이터와 파일 | PostgreSQL, 비공개 Cloudflare R2 |
 | 인증과 연동 | GitHub OAuth, GitHub App(저장소 생성과 활동 수집), Gmail(메일 발송) |
 | 검증 | Vitest, Jest, Playwright와 Chrome, GitHub Actions |
-| 배포 | 프런트엔드 Vercel, 백엔드 Docker Compose·nginx·Jenkins |
+| 배포 | 프런트엔드 Vercel, 백엔드 Railway |
 
 운영 환경의 주요 요청 흐름입니다.
 
@@ -224,7 +224,7 @@ flowchart LR
   Backend -->|저장소 생성·활동 수집| GitHub[GitHub]
 ```
 
-브라우저는 프런트엔드와 같은 도메인의 `/api/v1`으로 API를 부릅니다. 데이터베이스와 파일 저장소에는 백엔드만 접근합니다. 운영 구성은 [compose.yml](compose.yml)에, 백엔드 모듈 구성은 [app.module.ts](apps/backend/src/app.module.ts)에 있습니다.
+브라우저는 프런트엔드와 같은 도메인의 `/api/v1`으로 API를 부릅니다. 데이터베이스와 파일 저장소에는 백엔드만 접근합니다. 운영 구성은 [deploy/railway](deploy/railway)에, 백엔드 모듈 구성은 [app.module.ts](apps/backend/src/app.module.ts)에 있습니다.
 
 <details>
 <summary><b>저장소 구조</b></summary>
@@ -240,11 +240,10 @@ docs/
 skills/                  # 저장소 전용 에이전트 작업 절차
 guide/                   # 사용자 가이드 사이트(GitHub Pages)
 deploy/                  # 배포 도구·nginx 설정·검증
-.github/workflows/       # CI와 프런트엔드 배포
-Jenkinsfile              # 백엔드 배포
+.github/workflows/       # CI와 운영 배포
 dev.sh                   # 로컬 개발 실행
 compose.dev.yml          # 로컬 개발 인프라
-compose.yml              # 운영 런타임
+compose.yml              # 자체 서버용 런타임
 ```
 
 </details>
@@ -252,16 +251,13 @@ compose.yml              # 운영 런타임
 <details>
 <summary><b>배포</b></summary>
 
-- **프런트엔드.** `main`의 태그로 `vX.Y.Z` Release를 게시하면 프런트엔드가 바뀐 경우에만 GitHub Actions가 Vercel에 배포합니다.
-- **백엔드.** GitHub의 `release` 웹훅과 `main`의 `push` 웹훅이 Jenkins를 실행하고, 태그 push는 무시합니다. 주기 실행은 없습니다. 웹훅을 놓치면 GitHub에서 Redeliver하거나 Jenkins의 Build with Parameters에서 `VERIFY_ONLY`를 해제해 실행합니다. 매개변수 없는 실행과 `VERIFY_ONLY` 실행은 검증만 하고 배포하지 않습니다. `main` push는 백엔드 이미지를 미리 빌드하고, release는 그 이미지를 승격합니다. 모든 판정은 매번 GitHub의 최신 Release를 직접 조회해 태그 SHA와 `main` 포함 여부를 확인합니다. 같은 태그가 실패하면 10분 동안 웹훅 재전달을 보류하고, 최신보다 오래된 release 이벤트는 배포 없이 끝냅니다. 이미지와 백업 정리는 새 백엔드가 응답한 뒤 별도 job `oss-hub-cleanup`이 합니다. 일반 배포에서는 백업과 마이그레이션 후 기존 백엔드를 유지한 채 새 백엔드를 시작하고 상태와 마운트된 키를 확인합니다. nginx는 새 컨테이너 이름으로 요청을 전달합니다. 새 컨테이너를 통한 상태 응답과 기존 nginx 워커 종료를 확인한 뒤 기존 백엔드를 중지하고 스모크 테스트를 실행합니다. 전환 후 실패하면 같은 절차를 역순으로 수행합니다. 두 백엔드가 동시에 동작하는 동안 마이그레이션은 두 버전과 호환되어야 합니다. 최초 메일 전환은 별도의 일시 중지 및 복구 절차를 따릅니다.
+`main`의 커밋에 `vX.Y.Z` 정식 Release를 게시하면 GitHub Actions가 바뀐 서비스만 운영에 배포합니다. 순서는 API, 메일 워커, 중계 서버, 프런트엔드, 백업입니다. `main` push, draft, prerelease로는 배포하지 않습니다.
 
-**운영자 최초 설정:** [Jenkins 컨트롤러 운영 안내](deploy/jenkins-controller/README.md)에 따라 시크릿 파일을 준비하고 별도의 컨트롤러 Compose 프로젝트를 시작한 뒤 릴리스 웹훅을 등록하고 확인합니다. Jenkins Configuration as Code가 작업 3개를 구성하므로 작업과 플러그인을 따로 설치하지 않습니다. Jenkins UI는 tailnet에서만 열고, nginx는 `/hooks/jenkins`만 접근이 제한된 브리지로 전달합니다.
-
-전환 시 `oss-hub-jenkins-bridge-fw.service`를 독립적으로 활성화하여 Docker가 리스너를 복원하기 전에 방화벽이 적용되도록 하세요. 최종 백업을 검증한 뒤 Compose 컨트롤러를 시작하기 전에 `sudo systemctl disable --now jenkins oss-hub-production-agent`를 실행하세요. 롤백할 때만 Compose 컨트롤러를 중지한 뒤 두 유닛을 다시 활성화하세요.
-
-앱 Compose가 공개 :80/:443과 certbot의 webroot 갱신을 맡습니다. 인증서, 원본 서버 htpasswd, `bin/edge-reload`는 root 전용 `/var/lib/oss-hub/edge/`에, 외부 health 확인용 curl 설정은 `edge/origin-health.curl`(root, 0600)에 둡니다. nginx 설정 경로는 `/var/lib/oss-hub/runtime/nginx`입니다. `oss-hub-edge-watch`는 인증서 만료 임박, 갱신 실패, reload 지연을 매일 확인해 운영자에게 메일로 알립니다. 사용자 통합 migration의 `required` 경로는 이전 호스트 구성이 필요하므로 `USER_CONSOLIDATION_REQUIRES_HOST_EDGE` 오류로 중단합니다.
-
-`SIGKILL` 또는 호스트 장애 후에는 배포가 자동으로 재개되지 않습니다. 운영자는 `SPLIT_STATE`에 표시된 컨테이너를 확인하고 정리해야 합니다.
+- 릴리스 커밋이 `main`에 있고 같은 커밋의 `ci`와 `verify`가 성공해야 합니다.
+- 서비스별 배포 기록은 GitHub Deployments의 `production-*` 환경에 남습니다. 기록과 실제 배포가 다르면 멈춥니다.
+- DB 마이그레이션이 든 릴리스는 아직 배포하지 않고 멈춥니다.
+- 실패하면 작업 로그의 `RELEASE_PREVIOUS`에서 직전 배포를 확인해 Railway나 Vercel에서 되돌립니다.
+- 릴리스 전에 `bash deploy/railway/app-test/run.sh`로 로그인부터 메일까지 격리 환경에서 확인합니다.
 
 </details>
 

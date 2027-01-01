@@ -8,9 +8,6 @@
 /apps/backend/prisma/   @GoBeromsu
 /apps/backend/test/run-integration*.sh @GoBeromsu
 
-/Jenkinsfile     @GoBeromsu
-/Jenkinsfile.cleanup @GoBeromsu
-/Jenkinsfile.edge-watch @GoBeromsu
 /compose*.yml       @GoBeromsu
 /.env.example       @GoBeromsu
 /deploy/            @GoBeromsu
