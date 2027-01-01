@@ -196,6 +196,18 @@ describe('landing page sections', () => {
     }
   });
 
+  it('한국 시간으로 해가 바뀌면 하단 연도도 바뀐다', () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime('2027-12-31T14:59:59Z');
+      expect(renderToStaticMarkup(<LandingFooter />)).toContain('© 2027 ');
+      vi.setSystemTime('2027-12-31T15:00:00Z');
+      expect(renderToStaticMarkup(<LandingFooter />)).toContain('© 2028 ');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('renders the footer with copyright and policy links', () => {
     const html = renderToStaticMarkup(<LandingFooter />);
 
