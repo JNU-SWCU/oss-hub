@@ -6,9 +6,16 @@ const env = process.env;
 assert.equal(env.RAILWAY_REPLICA_REGION, 'asia-southeast1-eqsg3a');
 const worker = env.RAILWAY_SERVICE_NAME === 'mail-worker';
 assert(worker || env.RAILWAY_SERVICE_NAME === 'origin-sg');
-const config = JSON.parse(env.SG_CONFIG);
+let config;
+let database;
+try {
+  config = JSON.parse(env.SG_CONFIG);
+  database = new URL(config.DATABASE_URL);
+} catch {
+  // 원래 오류에는 접속 정보가 들어 있을 수 있다.
+  throw new Error('SG_CONFIG 형식이 잘못됐습니다');
+}
 delete env.SG_CONFIG;
-const database = new URL(config.DATABASE_URL);
 assert(env.DATABASE_HOST);
 assert.equal(database.hostname, env.DATABASE_HOST);
 if (env.OSS_HUB_MAINTENANCE === '1') {

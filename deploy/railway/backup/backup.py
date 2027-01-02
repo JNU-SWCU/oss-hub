@@ -2,6 +2,7 @@ import hashlib
 import json
 import os
 import re
+import signal
 import subprocess
 from datetime import datetime, timezone
 from urllib.parse import urlparse
@@ -11,21 +12,27 @@ import boto3
 from botocore.config import Config
 
 
+LIMIT_SECONDS = 1200
 PSQL = ['psql', '-XqAt', '-v', 'ON_ERROR_STOP=1']
 
 
 # 백업과 대조 기준이 같은 시점을 보도록 스냅샷 하나를 공유한다.
 def capture(pg):
     with subprocess.Popen(PSQL, env=pg, text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as holder:
-        holder.stdin.write('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; SELECT pg_export_snapshot();\n')
-        holder.stdin.flush()
-        snapshot = holder.stdout.readline().strip()
-        if not re.fullmatch(r'[0-9A-F-]+', snapshot):
-            raise RuntimeError('Snapshot export failed')
-        archive = subprocess.check_output(
-            ['pg_dump', '-Fc', '--no-password', '--lock-wait-timeout=10s', f'--snapshot={snapshot}'], env=pg, timeout=300)
-        manifest = subprocess.check_output(
-            [*PSQL, '-v', f'snapshot={snapshot}', '-f', '/verify-snapshot.sql'], env=pg, timeout=300)
+        try:
+            holder.stdin.write('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; SELECT pg_export_snapshot();\n')
+            holder.stdin.flush()
+            snapshot = holder.stdout.readline().strip()
+            if not re.fullmatch(r'[0-9A-F-]+', snapshot):
+                raise RuntimeError('Snapshot export failed')
+            archive = subprocess.check_output(
+                ['pg_dump', '-Fc', '--no-password', '--lock-wait-timeout=10s', f'--snapshot={snapshot}'], env=pg, timeout=300)
+            manifest = subprocess.check_output(
+                [*PSQL, '-v', f'snapshot={snapshot}', '-f', '/verify-snapshot.sql'], env=pg, timeout=300)
+        except BaseException:
+            # 응답 없는 psql을 기다리느라 실패 알림이 막히지 않게 한다.
+            holder.kill()
+            raise
     return archive, manifest
 
 
@@ -81,6 +88,10 @@ def report(pg, size):
         print(f'SUMMARY=failed {type(error).__name__}')
 
 
+def expire(*_):
+    raise TimeoutError('Backup timed out')
+
+
 def backup():
     env = os.environ
     if env.get('RAILWAY_REPLICA_REGION') != 'asia-southeast1-eqsg3a':
@@ -121,6 +132,9 @@ def backup():
 
 
 if __name__ == '__main__':
+    # 끝나지 않은 실행이 남으면 Railway가 다음 백업을 건너뛴다.
+    signal.signal(signal.SIGALRM, expire)
+    signal.alarm(LIMIT_SECONDS)
     try:
         backup()
     except Exception:

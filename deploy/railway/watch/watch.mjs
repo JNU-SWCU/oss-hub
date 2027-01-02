@@ -1,6 +1,12 @@
 // 매시간 공개 화면과 API를 확인하고 중단과 회복을 Slack으로 한 번씩 알린다.
 // Railway 전체가 멈추면 이 작업도 멈춘다. 그때는 일일 요약이 오지 않는다.
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 
@@ -79,6 +85,12 @@ async function failure(url, attempts, delay) {
   }
 }
 
+// 쓰다가 멈춰도 읽을 수 없는 파일이 남지 않게 통째로 바꾼다.
+function save(state, value) {
+  writeFileSync(`${state}.next`, JSON.stringify(value));
+  renameSync(`${state}.next`, state);
+}
+
 export async function watch({
   site,
   webhook,
@@ -102,7 +114,7 @@ export async function watch({
   if (!down && previous === null) return 'ok';
   const event = down ? 'down' : previous === 'sent' ? 'up' : 'missed';
   // 전송에 실패해도 중단 사실이 남아 다음 점검에서 다시 알린다.
-  if (down) writeFileSync(state, JSON.stringify(['unsent', since]));
+  if (down) save(state, ['unsent', since]);
   const response = await fetch(webhook, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -112,7 +124,7 @@ export async function watch({
   // 예외 문구에는 webhook 주소가 들어갈 수 있어 상태만 남긴다.
   if (!response?.ok)
     throw new Error(`Slack 전송 실패 ${response?.status ?? '연결 안 됨'}`);
-  if (down) writeFileSync(state, JSON.stringify(['sent', since]));
+  if (down) save(state, ['sent', since]);
   else rmSync(state);
   return event;
 }
