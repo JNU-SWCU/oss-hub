@@ -11,7 +11,7 @@ const MANIFESTS = [
 const BACKEND_IMAGE = [
   /^apps\/backend\//,
   /^\.dockerignore$/,
-  /^deploy\/railway\/(?:Dockerfile|runtime\.cjs)$/,
+  /^deploy\/(?:railway\/(?:Dockerfile|runtime\.cjs)|release\/stage\.mjs)$/,
   ...MANIFESTS,
 ];
 const MIGRATIONS = /^apps\/backend\/prisma\/migrations\//;
@@ -20,7 +20,7 @@ const MIGRATIONS = /^apps\/backend\/prisma\/migrations\//;
 export const SERVICES = {
   api: BACKEND_IMAGE,
   worker: [...BACKEND_IMAGE, /^deploy\/railway\/worker\.sh$/],
-  edge: [/^deploy\/railway\/health-edge\//],
+  edge: [/^deploy\/railway\/health-edge\/(?!.*\.test\.sh$)/],
   backup: [/^deploy\/railway\/backup\//],
   watch: [/^deploy\/railway\/watch\/(?!.*\.test\.mjs$)/],
   frontend: [/^apps\/frontend\//, ...MANIFESTS],

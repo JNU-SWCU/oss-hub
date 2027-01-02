@@ -42,6 +42,8 @@ for (const [path, expected] of [
   ['deploy/railway/runtime.cjs', ['api', 'worker']],
   ['deploy/railway/Dockerfile', ['api', 'worker']],
   ['deploy/railway/worker.sh', ['worker']],
+  ['deploy/release/stage.mjs', ['api', 'worker']],
+  ['deploy/railway/health-edge/edge.test.sh', []],
   ['deploy/railway/health-edge/nginx.conf', ['edge']],
   ['deploy/railway/backup/backup.py', ['backup']],
   ['deploy/railway/watch/watch.mjs', ['watch']],

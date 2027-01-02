@@ -107,7 +107,6 @@ jobs:
           bash deploy/checks/check-submission-upload-route.sh
           docker compose --env-file /dev/null -f compose.yml config --no-interpolate --quiet
           node --test deploy/checks/health-probe.test.mjs verify/scope.test.mjs
-          bash deploy/edge/edge-watch.test.sh
 
       - name: 의존성 설치
         if: ${{ steps.scope.outputs.frontend == 'true' || steps.scope.outputs.backend == 'true' }}

@@ -75,8 +75,8 @@ async function plan(sha) {
         }
       },
       changedPaths: (from, to) =>
-        git('diff', '--no-renames', '--name-only', from, to)
-          .split('\n')
+        git('diff', '--no-renames', '--name-only', '-z', from, to)
+          .split('\0')
           .filter(Boolean),
     },
   });
@@ -114,6 +114,8 @@ async function deployRailway(service, sha) {
     );
     const { deploymentId } = JSON.parse(output.split('\n').at(-1));
     if (!deploymentId) throw new Error('Railway 배포 ID를 받지 못했습니다');
+    // 이후 단계가 실패해도 어떤 배포를 요청했는지 로그에 남긴다.
+    console.log(`RELEASE_REQUESTED service=${service} id=${deploymentId}`);
     for (let attempt = 0; attempt < 120; attempt += 1) {
       const status = railwayDeployments(service).find(
         ({ id }) => id === deploymentId,
@@ -150,6 +152,9 @@ async function deployFrontend() {
   );
   if (readyState !== 'READY')
     throw new Error(`Vercel 배포가 준비되지 않았습니다: ${readyState}`);
+  const project = await vercel(`/v9/projects/${process.env.VERCEL_PROJECT_ID}`);
+  if (project.targets?.production?.id !== id)
+    throw new Error(`Vercel 운영 배포가 바뀌지 않았습니다: ${id}`);
   return id;
 }
 

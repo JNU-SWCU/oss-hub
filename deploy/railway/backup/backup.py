@@ -29,23 +29,41 @@ def capture(pg):
     return archive, manifest
 
 
+def railway_link(label):
+    project, service, environment = (os.getenv(f'RAILWAY_{name}_ID', '') for name in ('PROJECT', 'SERVICE', 'ENVIRONMENT'))
+    return f'<https://railway.com/project/{project}/service/{service}?environmentId={environment}|{label}>'
+
+
+# 첫 줄은 알림 미리보기에도 보이므로 결과를 먼저 쓴다. 색 막대로 이상 여부를 구분한다.
+def message(title, good, body, fields=(), footer=None):
+    def text(value):
+        return {'type': 'mrkdwn', 'text': value}
+    blocks = [{'type': 'section', 'text': text(body)}]
+    if fields:
+        blocks.append({'type': 'section', 'fields': [text(f'*{name}*\n{value}') for name, value in fields]})
+    if footer:
+        blocks.append({'type': 'context', 'elements': [text(footer)]})
+    return {'text': f'*{title}*', 'unfurl_links': False,
+            'attachments': [{'color': '#079455' if good else '#D92D20', 'blocks': blocks}]}
+
+
 # 이름이나 주소 없이 건수만 보낸다. 요약이 오지 않는 날은 백업부터 확인한다.
-def summary_text(size, stats):
+def summary(size, stats):
     problems = []
     if stats['mailFailed']:
-        problems.append(f"발송 실패·미확인 메일 {stats['mailFailed']}건")
+        problems.append(f"발송에 실패했거나 결과를 모르는 메일이 *{stats['mailFailed']}건* 있습니다.")
     if stats['mailOldestMinutes'] >= 60:
-        problems.append(f"메일이 {stats['mailOldestMinutes']}분째 대기 중")
-    return '\n'.join([
-        f"OSS Hub 일일 요약: {', '.join(problems) if problems else '이상 없음'}",
-        f"- 백업: 성공, {size / 1048576:.1f}MB",
-        f"- DB: {stats['databaseMb']}MB",
-        f"- 메일: 24시간 발송 {stats['mailSent']}건, 대기 {stats['mailWaiting']}건",
-    ])
+        problems.append(f"메일이 *{stats['mailOldestMinutes']}분째* 대기 중입니다.")
+    return message(
+        f"OSS Hub 일일 요약: {'확인 필요' if problems else '이상 없음'}", not problems,
+        '\n'.join(problems) or '백업을 저장했고 밀리거나 실패한 메일이 없습니다.',
+        [('백업', f'{size / 1048576:.1f}MB 저장'), ('DB 크기', f"{stats['databaseMb']:,}MB"),
+         ('메일 발송 (24시간)', f"{stats['mailSent']}건"), ('메일 대기', f"{stats['mailWaiting']}건")],
+        f"{railway_link('백업 기록')} · <https://jnu-oss-hub.com|OSS Hub>")
 
 
-def send(text):
-    body = json.dumps({'text': text}).encode()
+def send(payload):
+    body = json.dumps(payload).encode()
     with urlopen(Request(os.environ['SLACK_WEBHOOK_URL'], body, {'Content-Type': 'application/json'}), timeout=15):
         pass
 
@@ -56,7 +74,7 @@ def report(pg, size):
         return
     try:
         stats = json.loads(subprocess.check_output([*PSQL, '-f', '/summary.sql'], env=pg, timeout=60))
-        send(summary_text(size, stats))
+        send(summary(size, stats))
         print('SUMMARY=sent')
     except Exception as error:
         # 예외 문구에는 webhook 주소가 들어갈 수 있어 종류만 남긴다.
@@ -108,7 +126,8 @@ if __name__ == '__main__':
     except Exception:
         # 알림을 보내지 못해도 원래 오류로 실패한다.
         try:
-            send('OSS Hub 백업 실패: 오늘 백업이 저장되지 않았을 수 있습니다. Railway의 r2-backup 로그를 확인하세요.')
+            send(message('OSS Hub 백업 실패', False,
+                         f"오늘 백업이 저장되지 않았을 수 있습니다. {railway_link('백업 로그')}에서 원인을 확인하세요."))
         except Exception as error:
             print(f'ALERT=failed {type(error).__name__}')
         raise

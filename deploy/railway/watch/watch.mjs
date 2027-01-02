@@ -4,22 +4,77 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 
-const PATHS = ['/', '/api/v1/health', '/api/v1/programs'];
-const TEXT = {
-  down: 'OSS Hub 접속 실패: 공개 화면이나 API가 응답하지 않습니다. Railway와 Vercel 상태를 확인하세요.',
-  up: 'OSS Hub 접속 회복: 공개 화면과 API가 다시 응답합니다.',
-  missed:
-    'OSS Hub 접속 회복: 앞선 점검에서 접속에 실패했지만 알림을 보내지 못했습니다. 지금은 공개 화면과 API가 응답합니다.',
+const PLACES = {
+  '/': '홈 화면',
+  '/api/v1/health': 'API 상태',
+  '/api/v1/programs': '프로그램 목록 API',
 };
+const CONSOLE = [
+  `<https://railway.com/project/${process.env.RAILWAY_PROJECT_ID ?? ''}|Railway 프로젝트>`,
+  '<https://vercel.com/dashboard|Vercel 대시보드>',
+].join(' · ');
 
-async function responds(url, attempts, delay) {
+const clock = (time) =>
+  new Intl.DateTimeFormat('ko-KR', {
+    timeZone: 'Asia/Seoul',
+    month: 'long',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(new Date(time));
+
+// 첫 줄은 알림 미리보기에도 보이므로 결과를 먼저 쓴다. 색 막대로 중단과 회복을 구분한다.
+function message(event, { site, failures, since, now }) {
+  const down = event === 'down';
+  const body = down
+    ? failures
+        .map(
+          ({ path, reason }) => `*<${site}${path}|${PLACES[path]}>*  ${reason}`,
+        )
+        .join('\n')
+    : `<${site}|공개 화면>과 API가 다시 응답합니다.` +
+      (event === 'missed'
+        ? '\n앞선 점검에서 접속에 실패했지만 그때 알림을 보내지 못했습니다.'
+        : '');
+  const fields = [`*처음 실패*\n${clock(since)}`];
+  if (!down) fields.push(`*회복 확인*\n${clock(now)}`);
+  return {
+    text: `*OSS Hub 접속 ${down ? '실패' : '회복'}*`,
+    unfurl_links: false,
+    attachments: [
+      {
+        color: down ? '#D92D20' : '#079455',
+        blocks: [
+          { type: 'section', text: { type: 'mrkdwn', text: body } },
+          {
+            type: 'section',
+            fields: fields.map((text) => ({ type: 'mrkdwn', text })),
+          },
+          ...(down
+            ? [
+                {
+                  type: 'context',
+                  elements: [{ type: 'mrkdwn', text: CONSOLE }],
+                },
+              ]
+            : []),
+        ],
+      },
+    ],
+  };
+}
+
+// 응답하면 null, 아니면 이유를 돌려준다.
+async function failure(url, attempts, delay) {
   for (let attempt = 1; ; attempt += 1) {
     const response = await fetch(url, {
       signal: AbortSignal.timeout(20_000),
     }).catch(() => null);
     await response?.body?.cancel();
-    if (response?.ok) return true;
-    if (attempt === attempts) return false;
+    if (response?.ok) return null;
+    if (attempt === attempts)
+      return response ? `응답 코드 ${response.status}` : '응답 없음';
     await sleep(delay);
   }
 }
@@ -31,26 +86,33 @@ export async function watch({
   attempts = 5,
   delay = 30_000,
 }) {
+  const now = Date.now();
   const results = await Promise.all(
-    PATHS.map((path) => responds(site + path, attempts, delay)),
+    Object.keys(PLACES).map(async (path) => ({
+      path,
+      reason: await failure(site + path, attempts, delay),
+    })),
   );
-  const down = results.includes(false);
-  const previous = existsSync(state) ? readFileSync(state, 'utf8') : null;
+  const failures = results.filter(({ reason }) => reason);
+  const down = failures.length > 0;
+  const [previous, since = now] = existsSync(state)
+    ? JSON.parse(readFileSync(state, 'utf8'))
+    : [null];
   if (down && previous === 'sent') return 'still-down';
   if (!down && previous === null) return 'ok';
   const event = down ? 'down' : previous === 'sent' ? 'up' : 'missed';
   // 전송에 실패해도 중단 사실이 남아 다음 점검에서 다시 알린다.
-  if (down) writeFileSync(state, 'unsent');
+  if (down) writeFileSync(state, JSON.stringify(['unsent', since]));
   const response = await fetch(webhook, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text: TEXT[event] }),
+    body: JSON.stringify(message(event, { site, failures, since, now })),
     signal: AbortSignal.timeout(15_000),
   }).catch(() => null);
   // 예외 문구에는 webhook 주소가 들어갈 수 있어 상태만 남긴다.
   if (!response?.ok)
     throw new Error(`Slack 전송 실패 ${response?.status ?? '연결 안 됨'}`);
-  if (down) writeFileSync(state, 'sent');
+  if (down) writeFileSync(state, JSON.stringify(['sent', since]));
   else rmSync(state);
   return event;
 }
