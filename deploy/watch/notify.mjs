@@ -15,7 +15,7 @@ export function transition(previous, current) {
 
 // 취소된 실행은 서비스 상태를 말해 주지 않으므로 건너뛴다.
 export async function previousResult({ api, repository, runId, token }) {
-  const url = `${api}/repos/${repository}/actions/workflows/watch.yml/runs?branch=main&status=completed&per_page=20`;
+  const url = `${api}/repos/${repository}/actions/workflows/service-check.yml/runs?branch=main&status=completed&per_page=20`;
   const response = await fetch(url, {
     headers: { Authorization: `Bearer ${token}` },
     signal: AbortSignal.timeout(15_000),
