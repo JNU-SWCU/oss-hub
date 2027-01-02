@@ -267,6 +267,7 @@ Publishing a `vX.Y.Z` Release from a commit on `main` makes GitHub Actions deplo
 - Each service's deployments are recorded in the `production-*` GitHub environments. A mismatch with the live deployment stops the run.
 - Releases with database migrations stop without deploying for now.
 - If a run fails, find the previous deployments in `RELEASE_PREVIOUS` in the job log and roll back in Railway or Vercel.
+- A rollback or a Railway settings change replaces the live deployment, so the next release stops. Confirm the commit that is live, then run `GITHUB_REPOSITORY=JNU-SWCU/oss-hub node deploy/release/run.mjs record <service> <commit>` to match the record.
 - Before a release, run `bash deploy/railway/app-test/run.sh` to check sign-in through mail in an isolated environment.
 
 </details>

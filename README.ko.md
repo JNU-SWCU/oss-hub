@@ -257,6 +257,7 @@ compose.yml              # 자체 서버용 런타임
 - 서비스별 배포 기록은 GitHub Deployments의 `production-*` 환경에 남습니다. 기록과 실제 배포가 다르면 멈춥니다.
 - DB 마이그레이션이 든 릴리스는 아직 배포하지 않고 멈춥니다.
 - 실패하면 작업 로그의 `RELEASE_PREVIOUS`에서 직전 배포를 확인해 Railway나 Vercel에서 되돌립니다.
+- 되돌리거나 Railway 설정을 바꾸면 활성 배포가 달라져 다음 릴리스가 멈춥니다. 실제로 떠 있는 커밋을 확인한 뒤 `GITHUB_REPOSITORY=JNU-SWCU/oss-hub node deploy/release/run.mjs record <서비스> <커밋>`으로 기록을 맞춥니다.
 - 릴리스 전에 `bash deploy/railway/app-test/run.sh`로 로그인부터 메일까지 격리 환경에서 확인합니다.
 
 </details>
