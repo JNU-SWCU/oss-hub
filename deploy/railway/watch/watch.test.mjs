@@ -22,7 +22,7 @@ before(async () => {
     let body = '';
     for await (const chunk of req) body += chunk;
     if (req.method === 'POST') {
-      received.push(JSON.parse(body).text);
+      received.push(JSON.parse(body));
       res.writeHead(slackStatus).end();
       return;
     }
@@ -58,9 +58,18 @@ test('중단이 이어져도 한 번만 알리고 회복과 재발을 각각 한
 
   assert.deepEqual(results, ['ok', 'down', 'still-down', 'up', 'ok', 'down']);
   assert.equal(received.length, 3);
-  assert.match(received[0], /접속 실패/);
-  assert.match(received[1], /접속 회복/);
-  assert.match(received[2], /접속 실패/);
+  assert.deepEqual(
+    received.map(({ text }) => text),
+    ['*OSS Hub 접속 실패*', '*OSS Hub 접속 회복*', '*OSS Hub 접속 실패*'],
+  );
+  const [failed, recovered] = received.map(({ attachments }) =>
+    JSON.stringify(attachments[0].blocks),
+  );
+  assert.match(failed, /programs\|프로그램 목록 API>\*  응답 코드 502/);
+  assert.doesNotMatch(failed, /홈 화면/);
+  // 회복 알림은 처음 실패한 시각을 그대로 보여 준다.
+  const since = /처음 실패\*\\n([^"]+)/;
+  assert.equal(since.exec(recovered)[1], since.exec(failed)[1]);
 });
 
 test('한 번 실패했다가 바로 응답하면 알리지 않는다', async () => {
@@ -93,6 +102,6 @@ test('중단 알림을 보내지 못한 채 회복되면 중단이 있었음을 
   slackStatus = 200;
   received = [];
   assert.equal(await check(false), 'missed');
-  assert.match(received[0], /앞선 점검에서 접속에 실패/);
+  assert.match(JSON.stringify(received[0]), /앞선 점검에서 접속에 실패/);
   assert.equal(await check(false), 'ok');
 });
