@@ -1,6 +1,6 @@
 // 매시간 공개 화면과 API를 확인하고 중단과 회복을 Slack으로 한 번씩 알린다.
 // Railway 전체가 멈추면 이 작업도 멈춘다. 그때는 일일 요약이 오지 않는다.
-import { existsSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 
@@ -8,6 +8,8 @@ const PATHS = ['/', '/api/v1/health', '/api/v1/programs'];
 const TEXT = {
   down: 'OSS Hub 접속 실패: 공개 화면이나 API가 응답하지 않습니다. Railway와 Vercel 상태를 확인하세요.',
   up: 'OSS Hub 접속 회복: 공개 화면과 API가 다시 응답합니다.',
+  missed:
+    'OSS Hub 접속 회복: 앞선 점검에서 접속에 실패했지만 알림을 보내지 못했습니다. 지금은 공개 화면과 API가 응답합니다.',
 };
 
 async function responds(url, attempts, delay) {
@@ -33,8 +35,12 @@ export async function watch({
     PATHS.map((path) => responds(site + path, attempts, delay)),
   );
   const down = results.includes(false);
-  if (down === existsSync(state)) return down ? 'still-down' : 'ok';
-  const event = down ? 'down' : 'up';
+  const previous = existsSync(state) ? readFileSync(state, 'utf8') : null;
+  if (down && previous === 'sent') return 'still-down';
+  if (!down && previous === null) return 'ok';
+  const event = down ? 'down' : previous === 'sent' ? 'up' : 'missed';
+  // 전송에 실패해도 중단 사실이 남아 다음 점검에서 다시 알린다.
+  if (down) writeFileSync(state, 'unsent');
   const response = await fetch(webhook, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -42,10 +48,9 @@ export async function watch({
     signal: AbortSignal.timeout(15_000),
   }).catch(() => null);
   // 예외 문구에는 webhook 주소가 들어갈 수 있어 상태만 남긴다.
-  // 상태 파일은 전송 뒤에만 바꿔, 실패한 알림을 다음 점검에서 다시 보낸다.
   if (!response?.ok)
     throw new Error(`Slack 전송 실패 ${response?.status ?? '연결 안 됨'}`);
-  if (down) writeFileSync(state, '');
+  if (down) writeFileSync(state, 'sent');
   else rmSync(state);
   return event;
 }

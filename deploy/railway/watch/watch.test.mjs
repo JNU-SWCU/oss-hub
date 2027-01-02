@@ -85,3 +85,14 @@ test('Slack 전송에 실패하면 주소를 남기지 않고 다음 점검에�
   slackStatus = 200;
   assert.equal(await check(false), 'up');
 });
+
+test('중단 알림을 보내지 못한 채 회복되면 중단이 있었음을 알린다', async () => {
+  slackStatus = 500;
+  await check(true);
+  assert.equal(await check(false), 'Slack 전송 실패 500');
+  slackStatus = 200;
+  received = [];
+  assert.equal(await check(false), 'missed');
+  assert.match(received[0], /앞선 점검에서 접속에 실패/);
+  assert.equal(await check(false), 'ok');
+});
