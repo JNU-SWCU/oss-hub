@@ -7,6 +7,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { stageBackend } from './stage.mjs';
 import {
   RAILWAY,
+  activeRailwayDeployment,
   command,
   github,
   railwayDeployments,
@@ -17,6 +18,7 @@ import {
 } from './platform.mjs';
 import {
   SERVICES,
+  SHA,
   assertReleaseIdentity,
   assertRequiredJobs,
   selectReleaseScope,
@@ -169,7 +171,7 @@ async function checkApi() {
   throw new Error(`운영 API 버전이 ${tag}로 바뀌지 않았습니다`);
 }
 
-const [action, service] = process.argv.slice(2);
+const [action, service, recordSha] = process.argv.slice(2);
 if (action === 'verify') {
   const sha = verify();
   appendFileSync(process.env.GITHUB_OUTPUT, `sha=${sha}\n`);
@@ -189,6 +191,21 @@ if (action === 'verify') {
   if (service === 'api') await checkApi();
   writeRecord(repository, service, sha, platformId);
   console.log(`RELEASE_DEPLOY service=${service} sha=${sha} id=${platformId}`);
+} else if (
+  action === 'record' &&
+  Object.hasOwn(SERVICES, service) &&
+  SHA.test(recordSha)
+) {
+  // 되돌리거나 설정을 바꿔 활성 배포가 달라졌을 때 사람이 확인한 커밋으로 기록을 맞춘다.
+  const platformId =
+    service === 'frontend'
+      ? (await readActive()).frontend
+      : activeRailwayDeployment(railwayDeployments(service));
+  if (!platformId) throw new Error(`활성 배포가 없습니다: ${service}`);
+  writeRecord(repository, service, recordSha, platformId);
+  console.log(`RELEASE_RECORD service=${service} id=${platformId}`);
 } else {
-  throw new Error('사용법: run.mjs verify | plan | deploy <service>');
+  throw new Error(
+    '사용법: run.mjs verify | plan | deploy <service> | record <service> <sha>',
+  );
 }
