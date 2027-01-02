@@ -44,16 +44,20 @@ def summary_text(size, stats):
     ])
 
 
+def send(text):
+    body = json.dumps({'text': text}).encode()
+    with urlopen(Request(os.environ['SLACK_WEBHOOK_URL'], body, {'Content-Type': 'application/json'}), timeout=15):
+        pass
+
+
 # 백업은 이미 끝났으므로 요약 전송 실패로 작업을 실패시키지 않는다.
 def report(pg, size):
-    url = os.getenv('SLACK_WEBHOOK_URL')
-    if not url:
+    if not os.getenv('SLACK_WEBHOOK_URL'):
         return
     try:
         stats = json.loads(subprocess.check_output([*PSQL, '-f', '/summary.sql'], env=pg, timeout=60))
-        body = json.dumps({'text': summary_text(size, stats)}).encode()
-        with urlopen(Request(url, body, {'Content-Type': 'application/json'}), timeout=15):
-            print('SUMMARY=sent')
+        send(summary_text(size, stats))
+        print('SUMMARY=sent')
     except Exception as error:
         # 예외 문구에는 webhook 주소가 들어갈 수 있어 종류만 남긴다.
         print(f'SUMMARY=failed {type(error).__name__}')
@@ -99,7 +103,12 @@ def backup():
 
 
 if __name__ == '__main__':
-    if os.getenv('BACKUP_CONFIG'):
+    try:
         backup()
-    else:
-        raise SystemExit('Missing BACKUP_CONFIG')
+    except Exception:
+        # 알림을 보내지 못해도 원래 오류로 실패한다.
+        try:
+            send('OSS Hub 백업 실패: 오늘 백업이 저장되지 않았을 수 있습니다. Railway의 r2-backup 로그를 확인하세요.')
+        except Exception as error:
+            print(f'ALERT=failed {type(error).__name__}')
+        raise
