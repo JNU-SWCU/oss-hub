@@ -89,9 +89,7 @@ async function deployRailway(service, sha) {
       stageBackend(service, tag, directory);
     else
       cpSync(
-        service === 'edge'
-          ? 'deploy/railway/health-edge'
-          : 'deploy/railway/backup',
+        `deploy/railway/${service === 'edge' ? 'health-edge' : service}`,
         directory,
         { recursive: true },
       );

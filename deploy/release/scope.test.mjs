@@ -44,6 +44,8 @@ for (const [path, expected] of [
   ['deploy/railway/worker.sh', ['worker']],
   ['deploy/railway/health-edge/nginx.conf', ['edge']],
   ['deploy/railway/backup/backup.py', ['backup']],
+  ['deploy/railway/watch/watch.mjs', ['watch']],
+  ['deploy/railway/watch/watch.test.mjs', []],
   ['apps/frontend/src/app/page.tsx', ['frontend']],
   ['pnpm-lock.yaml', ['api', 'worker', 'frontend']],
   ['package.json', ['api', 'worker', 'frontend']],
@@ -91,7 +93,7 @@ test('기준이 없거나 활성 배포와 다르면 중단한다', () => {
 });
 
 test('승인된 첫 배포는 기준이 없는 서비스만 추가하고 다시 실행하면 제외한다', () => {
-  const missing = { edge: null, backup: null, frontend: null };
+  const missing = { edge: null, backup: null, watch: null, frontend: null };
   const first = select(['apps/backend/src/main.ts'], {
     records: missing,
     initialize: true,
@@ -111,7 +113,7 @@ test('승인된 첫 배포는 기준이 없는 서비스만 추가하고 다시 
     active: { api: 'api-2', worker: 'worker-2', edge: 'edge-2' },
     initialize: true,
   });
-  assert.deepEqual(selected(retry), ['backup', 'frontend']);
+  assert.deepEqual(selected(retry), ['backup', 'watch', 'frontend']);
 });
 
 test('승인된 첫 배포도 API 기준, 활성 배포, 기존 기록은 확인한다', () => {

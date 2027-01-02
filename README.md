@@ -261,7 +261,7 @@ compose.yml              # Self-hosted runtime
 <details>
 <summary><b>Deployment</b></summary>
 
-Publishing a `vX.Y.Z` Release from a commit on `main` makes GitHub Actions deploy only the services that changed, in this order: API, mail worker, edge, frontend, backup. Pushes to `main`, drafts, and prereleases never deploy.
+Publishing a `vX.Y.Z` Release from a commit on `main` makes GitHub Actions deploy only the services that changed, in this order: API, mail worker, edge, frontend, backup, hourly check. Pushes to `main`, drafts, and prereleases never deploy.
 
 - The release commit must be on `main`, with `ci` and `verify` passing for that commit.
 - Each service's deployments are recorded in the `production-*` GitHub environments. A mismatch with the live deployment stops the run.

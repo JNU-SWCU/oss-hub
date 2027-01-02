@@ -9,6 +9,7 @@ export const RAILWAY = {
     worker: 'mail-worker',
     edge: 'health-edge',
     backup: 'r2-backup',
+    watch: 'service-watch',
   },
 };
 const FINISHED = new Set(['FAILED', 'CRASHED', 'REMOVED', 'SKIPPED']);
