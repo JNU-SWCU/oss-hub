@@ -132,10 +132,7 @@ describe('application data cutover', () => {
 
   it('flags a review history whose actor differs from its source, including NULL against non-NULL', async () => {
     const reconcile = readFileSync(
-      join(
-        __dirname,
-        '../../../deploy/jenkins/program-migration/team-application/reconcile.sql',
-      ),
+      join(__dirname, 'migration-checks/team-application/reconcile.sql'),
       'utf8',
     );
     const mismatches = () =>

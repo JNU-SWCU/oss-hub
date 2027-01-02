@@ -37,12 +37,8 @@ auth_basic_user_file /etc/nginx/oss-hub-origin.htpasswd;
 last-line" always;'
 mutate 'rejects OAuth POST over TLS' 'limit_except GET { deny all; }' 'limit_except GET POST { deny all; }' 1
 mutate 'rejects generic PUT over TLS' 'limit_except GET HEAD POST PATCH DELETE { deny all; }' 'limit_except GET HEAD POST PUT PATCH DELETE { deny all; }' 1
-mutate 'rejects public Jenkins UI route' 'location / {' 'location = /job/oss-hub-release-cd/build {' 1
-mutate 'requires exact TLS webhook' 'location = /hooks/jenkins {' 'location = /disabled-hook {'
-mutate 'rejects webhook GET' 'limit_except POST { deny all; }' 'limit_except GET POST { deny all; }'
-mutate 'requires webhook query passthrough' '/generic-webhook-trigger/invoke;' '/generic-webhook-trigger/invoke?;'
+mutate 'rejects public job route' 'location / {' 'location = /job/build {' 1
 mutate 'rejects query strings in origin access logs' '$request_method $uri' '$request_method $request_uri'
-mutate 'requires webhook error log suppression' 'error_log /dev/null;' 'error_log /var/log/nginx/error.log;'
 mutate 'rejects auth bypass on other TLS paths' 'location /api/v1/ {' $'location /api/v1/ {\n        auth_basic off;' 1
 mutate 'rejects proxy-peer rate key' '$vercel_client_key zone=api:10m' '$binary_remote_addr zone=api:10m'
 mutate 'rejects missing client guard in internal server' 'if ($vercel_client_key = "") { return 403; }' 'if ($vercel_client_key = "blocked") { return 403; }'

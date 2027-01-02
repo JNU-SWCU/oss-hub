@@ -30,11 +30,7 @@ const prepareSql = migrationSql('20261105220000_prepare_audit_history_events');
 const copySql = migrationSql('20261105220100_copy_audit_log_to_domain_history');
 const retireSql = migrationSql('20261106000000_retire_audit_log');
 const toolingPath = (file: string) =>
-  resolve(
-    __dirname,
-    '../../../deploy/jenkins/program-migration/audit-log',
-    file,
-  );
+  resolve(__dirname, 'migration-checks/audit-log', file);
 const checkBeforeSql = readFileSync(toolingPath('check-before.sql'), 'utf8');
 const checkCopySql = readFileSync(toolingPath('check-copy.sql'), 'utf8');
 const checkRetiredSql = readFileSync(toolingPath('check-retired.sql'), 'utf8');

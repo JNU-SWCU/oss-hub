@@ -18,7 +18,7 @@ export const migrationId = '20261102160000_consolidate_user_domain';
 const backend = process.cwd();
 const sqlDirectory = resolve(
   backend,
-  '../../deploy/jenkins/user-consolidation',
+  'prisma/migration-checks/user-consolidation',
 );
 const configuredUrl = process.env.DATABASE_URL;
 assertIsolatedIntegrationDatabase({

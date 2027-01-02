@@ -33,13 +33,8 @@ server {
     client_max_body_size 8m;
     location / { return 200 "backend $request_method $request_uri $http_authorization $http_x_real_ip $http_x_forwarded_for $http_x_forwarded_proto"; }
 }
-server {
-    listen 18080;
-    access_log off;
-    location = /generic-webhook-trigger/invoke { return 202 "$request_uri"; }
-}
 NGINX
-opts=(--add-host backend:127.0.0.1 --add-host jenkins-bridge:127.0.0.1
+opts=(--add-host backend:127.0.0.1
   --mount "type=bind,src=$fixture/conf,dst=/etc/nginx/conf.d,readonly"
   --mount "type=bind,src=$fixture/certs,dst=/etc/letsencrypt,readonly"
   --mount "type=bind,src=$fixture/htpasswd,dst=/etc/nginx/oss-hub-origin.htpasswd,readonly"
@@ -94,11 +89,6 @@ assert_status 404 -H 'Host: invalid.example' "$http/api/v1/health"
 assert_status 308 "$http/api/v1/health"
 assert_status 200 "$http/.well-known/acme-challenge/check"
 [[ $(<"$fixture/response") == 'fixture-challenge' ]]
-assert_status 403 "$https/hooks/jenkins"
-assert_status 202 -X POST "$https/hooks/jenkins?token=fixture-token"
-[[ $(<"$fixture/response") == '/generic-webhook-trigger/invoke?token=fixture-token' ]]
-logs=$(docker logs "$container" 2>&1)
-[[ "$logs" != *fixture-token* ]]
 if curl --noproxy '*' --silent --insecure --max-time 3 --resolve "invalid.example:$tls_port:127.0.0.1" "https://invalid.example:$tls_port"; then
   printf 'wrong SNI must reject the handshake\n' >&2
   exit 1

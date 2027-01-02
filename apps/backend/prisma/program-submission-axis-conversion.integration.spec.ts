@@ -29,10 +29,7 @@ const convertSql = readFileSync(
   'utf8',
 );
 const reconcileSql = readFileSync(
-  resolve(
-    __dirname,
-    '../../../deploy/jenkins/program-migration/submission-axis/check-conversion.sql',
-  ),
+  resolve(__dirname, 'migration-checks/submission-axis/check-conversion.sql'),
   'utf8',
 );
 
