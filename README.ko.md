@@ -251,7 +251,7 @@ compose.yml              # 자체 서버용 런타임
 <details>
 <summary><b>배포</b></summary>
 
-`main`의 커밋에 `vX.Y.Z` 정식 Release를 게시하면 GitHub Actions가 바뀐 서비스만 운영에 배포합니다. 순서는 API, 메일 워커, 중계 서버, 프런트엔드, 백업입니다. `main` push, draft, prerelease로는 배포하지 않습니다.
+`main`의 커밋에 `vX.Y.Z` 정식 Release를 게시하면 GitHub Actions가 바뀐 서비스만 운영에 배포합니다. 순서는 API, 메일 워커, 중계 서버, 프런트엔드, 백업, 매시간 점검입니다. `main` push, draft, prerelease로는 배포하지 않습니다.
 
 - 릴리스 커밋이 `main`에 있고 같은 커밋의 `ci`와 `verify`가 성공해야 합니다.
 - 서비스별 배포 기록은 GitHub Deployments의 `production-*` 환경에 남습니다. 기록과 실제 배포가 다르면 멈춥니다.

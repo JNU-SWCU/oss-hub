@@ -57,7 +57,7 @@ jobs:
           ' "$RUNNER_TEMP/verify-scope.json" >> "$GITHUB_OUTPUT"
 
       - name: 릴리스 배포 단위테스트
-        run: node --test deploy/release/*.test.mjs deploy/watch/*.test.mjs
+        run: node --test deploy/release/*.test.mjs deploy/railway/watch/*.test.mjs
 
       - name: pnpm 설정
         if: ${{ steps.scope.outputs.frontend == 'true' || steps.scope.outputs.backend == 'true' }}
@@ -393,3 +393,10 @@ jobs:
           RELEASE_SHA: ${{ steps.release.outputs.sha }}
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
         run: node deploy/release/run.mjs deploy backup
+
+      - name: watch 배포
+        if: ${{ steps.scope.outputs.watch == 'true' }}
+        env:
+          RELEASE_SHA: ${{ steps.release.outputs.sha }}
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+        run: node deploy/release/run.mjs deploy watch

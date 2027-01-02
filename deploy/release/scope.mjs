@@ -22,6 +22,7 @@ export const SERVICES = {
   worker: [...BACKEND_IMAGE, /^deploy\/railway\/worker\.sh$/],
   edge: [/^deploy\/railway\/health-edge\//],
   backup: [/^deploy\/railway\/backup\//],
+  watch: [/^deploy\/railway\/watch\/(?!.*\.test\.mjs$)/],
   frontend: [/^apps\/frontend\//, ...MANIFESTS],
 };
 

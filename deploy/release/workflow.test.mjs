@@ -21,6 +21,7 @@ test('정식 릴리스에서만 잠금 하나로 순서대로 배포한다', () 
       'deploy edge',
       'deploy frontend',
       'deploy backup',
+      'deploy watch',
     ],
   );
 });
