@@ -7,7 +7,6 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { stageBackend } from './stage.mjs';
 import {
   RAILWAY,
-  activeRailwayDeployment,
   command,
   github,
   railwayDeployments,
@@ -65,7 +64,6 @@ async function plan(sha) {
     targetSha: sha,
     records: readRecords(repository),
     active,
-    initialize: process.env.PRODUCTION_INITIAL_TAG === tag,
     git: {
       isAncestor: (from, to) => {
         try {
@@ -152,6 +150,7 @@ async function deployFrontend() {
   const { id, readyState } = await vercel(
     `/v13/deployments/${new URL(url).hostname}`,
   );
+  console.log(`RELEASE_REQUESTED service=frontend id=${id}`);
   if (readyState !== 'READY')
     throw new Error(`Vercel 배포가 준비되지 않았습니다: ${readyState}`);
   const project = await vercel(`/v9/projects/${process.env.VERCEL_PROJECT_ID}`);
@@ -171,7 +170,7 @@ async function checkApi() {
   throw new Error(`운영 API 버전이 ${tag}로 바뀌지 않았습니다`);
 }
 
-const [action, service, recordSha] = process.argv.slice(2);
+const [action, service, recordSha, recordId] = process.argv.slice(2);
 if (action === 'verify') {
   const sha = verify();
   appendFileSync(process.env.GITHUB_OUTPUT, `sha=${sha}\n`);
@@ -194,18 +193,14 @@ if (action === 'verify') {
 } else if (
   action === 'record' &&
   Object.hasOwn(SERVICES, service) &&
-  SHA.test(recordSha)
+  SHA.test(recordSha) &&
+  recordId
 ) {
-  // 되돌리거나 설정을 바꿔 활성 배포가 달라졌을 때 사람이 확인한 커밋으로 기록을 맞춘다.
-  const platformId =
-    service === 'frontend'
-      ? (await readActive()).frontend
-      : activeRailwayDeployment(railwayDeployments(service));
-  if (!platformId) throw new Error(`활성 배포가 없습니다: ${service}`);
-  writeRecord(repository, service, recordSha, platformId);
-  console.log(`RELEASE_RECORD service=${service} id=${platformId}`);
+  // 되돌리거나 설정을 바꾼 뒤 사람이 확인한 커밋과 배포 ID로 기록을 맞춘다.
+  // ID가 활성 배포와 다르면 다음 릴리스가 멈춘다.
+  writeRecord(repository, service, recordSha, recordId);
 } else {
   throw new Error(
-    '사용법: run.mjs verify | plan | deploy <service> | record <service> <sha>',
+    '사용법: run.mjs verify | plan | deploy <service> | record <service> <sha> <id>',
   );
 }
